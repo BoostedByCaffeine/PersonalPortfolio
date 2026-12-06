@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Fraunces, Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
+import { resolveAssetUrl } from '../src/lib/imageLoader';
 import './globals.css';
 
 const fraunces = Fraunces({
@@ -24,10 +25,26 @@ const jetbrainsMono = JetBrains_Mono({
   display: 'swap',
 });
 
+const isGitHubPages =
+  process.env.GITHUB_PAGES === 'true' || process.env.GITHUB_ACTIONS === 'true';
+const rawBasePath = (process.env.NEXT_PUBLIC_BASE_PATH ?? '').trim();
+const normalizedBasePath =
+  isGitHubPages && rawBasePath
+    ? `/${rawBasePath.replace(/^\/+|\/+$/g, '')}`
+    : '';
+
 export const metadata: Metadata = {
   title: 'Anton Valois — UI/UX Designer & Creative Developer',
   description:
     'Editorial portfolio of Anton Valois — designing tactile UI/UX systems, relational architecture, and interactive Three.js WebGL experiences.',
+  icons: {
+    icon: [
+      {
+        url: resolveAssetUrl('/favicon.svg', normalizedBasePath),
+        type: 'image/svg+xml',
+      },
+    ],
+  },
   openGraph: {
     title: 'Anton Valois — UI/UX Designer & Creative Developer',
     description:

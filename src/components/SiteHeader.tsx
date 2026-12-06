@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Menu, X } from 'lucide-react';
-import AvMonogram from './AvMonogram';
+import BrandMark from './BrandMark';
 import ThemeToggle from './ThemeToggle';
 
 const NAV_LINKS = [
@@ -13,19 +13,27 @@ const NAV_LINKS = [
 
 export default function SiteHeader() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [brandHovered, setBrandHovered] = useState(false);
+  const [brandFocused, setBrandFocused] = useState(false);
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-[#E4E4E7] bg-white/92 backdrop-blur-[6px] dark:border-[#27272A] dark:bg-[#09090B]/92 transition-colors duration-200">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-6 lg:px-8">
-        {/* Zone 1: Modernized AV Monogram + Anton Valois wordmark */}
+        {/* Zone 1: Interactive geometric SVG BrandMark (< / > <-> AV) */}
         <a
           href="#top"
-          className="group inline-flex items-center gap-3 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+          aria-label="Home"
+          onMouseEnter={() => setBrandHovered(true)}
+          onMouseLeave={() => setBrandHovered(false)}
+          onFocus={() => setBrandFocused(true)}
+          onBlur={() => setBrandFocused(false)}
+          className="inline-flex h-10 shrink-0 items-center text-[#09090B] transition-colors duration-150 dark:text-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
         >
-          <AvMonogram className="h-7 w-7" />
-          <span className="font-sans text-sm font-semibold tracking-[-0.015em] text-[#09090B] dark:text-[#FAFAFA]">
-            Anton Valois
-          </span>
+          <BrandMark
+            isHovered={brandHovered}
+            isFocused={brandFocused}
+            className="h-8 w-[88px]"
+          />
         </a>
 
         {/* Zone 2: Single-line editorial navigation links */}
