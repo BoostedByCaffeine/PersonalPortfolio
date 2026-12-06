@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "export:gh-pages": "NODE_ENV=production GITHUB_PAGES=true NEXT_PUBLIC_BASE_PATH=/PersonalPortfolio next build",
     "start": "next start",
     "lint": "eslint .",
     "clean": "next clean"
