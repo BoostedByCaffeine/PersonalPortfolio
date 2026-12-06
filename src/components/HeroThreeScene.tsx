@@ -162,6 +162,10 @@ export default function HeroThreeScene() {
       domElement.style.width = '100%';
       domElement.style.height = '100%';
       domElement.style.display = 'block';
+      domElement.style.opacity = prefersReducedMotion ? '1' : '0';
+      domElement.style.transition = prefersReducedMotion
+        ? 'none'
+        : 'opacity 550ms cubic-bezier(0.22, 1, 0.36, 1)';
       domElement.setAttribute('aria-hidden', 'true');
       mount.innerHTML = '';
       mount.appendChild(domElement);
@@ -492,6 +496,9 @@ export default function HeroThreeScene() {
       const pointerCurrent = { x: 0, y: 0 };
       let scrollTarget = 0;
       let scrollCurrent = 0;
+      let lastScrollY = window.scrollY;
+      let scrollVelocity = 0;
+      let gimbalImpulseOffset = 0;
 
       const handlePointerMove = (event: PointerEvent) => {
         const rect = container.getBoundingClientRect();
@@ -502,37 +509,65 @@ export default function HeroThreeScene() {
         pointerTarget.y = Math.max(-1, Math.min(1, ny));
       };
 
-      const handlePointerLeave = () => {
+      const handlePointerReset = () => {
         pointerTarget.x = 0;
         pointerTarget.y = 0;
       };
 
       const handleScroll = () => {
         const heroHeight = Math.max(container.clientHeight, 1);
-        scrollTarget = Math.max(0, Math.min(1.5, window.scrollY / heroHeight));
+        const currentY = window.scrollY;
+        const deltaY = currentY - lastScrollY;
+        lastScrollY = currentY;
+        const clampedDelta = Math.max(-2.2, Math.min(2.2, deltaY * 0.014));
+        scrollVelocity = Math.max(
+          -2.2,
+          Math.min(2.2, scrollVelocity + clampedDelta),
+        );
+        scrollTarget = Math.max(0, Math.min(1.5, currentY / heroHeight));
       };
 
       const renderFrame = (elapsed: number, dt: number) => {
         if (!renderer || !scene || !camera) return;
 
         // Exponential damping for weighty, jitter-free pointer & scroll response
-        const dampAlpha = 1 - Math.exp(-4.5 * Math.min(dt, 0.1));
+        const safeDt = Math.min(dt, 0.1);
+        const dampAlpha = 1 - Math.exp(-4.5 * safeDt);
         pointerCurrent.x += (pointerTarget.x - pointerCurrent.x) * dampAlpha;
         pointerCurrent.y += (pointerTarget.y - pointerCurrent.y) * dampAlpha;
         scrollCurrent += (scrollTarget - scrollCurrent) * dampAlpha;
 
-        // Subtle continuous idle rotation on offset axes
+        // Scroll-velocity gimbal torque with smooth exponential decay
+        scrollVelocity *= Math.exp(-5.0 * safeDt);
+        if (Math.abs(scrollVelocity) < 0.0001) {
+          scrollVelocity = 0;
+        }
+        gimbalImpulseOffset += scrollVelocity * safeDt * 1.45;
+
+        const scrollClamped = Math.min(scrollCurrent, 1);
+
+        // Exploded blueprint scroll mechanics: subtle camera dolly + geometric separation
+        camera.position.z = 7.6 - scrollClamped * 0.65;
+        camera.position.y = 0.08 - scrollClamped * 0.24;
+        camera.lookAt(0, 0, 0);
+
+        cageLines.scale.setScalar(1 + scrollClamped * 0.14);
+        haloGroup.scale.setScalar(1 + scrollClamped * 0.1);
+        topCap.position.y = 1.04 + scrollClamped * 0.18;
+        bottomCap.position.y = -1.04 - scrollClamped * 0.18;
+
+        // Subtle continuous idle rotation on offset axes + damped gimbal torque
         coreGroup.rotation.y = elapsed * 0.24 + scrollCurrent * 0.85;
         coreGroup.rotation.x = Math.sin(elapsed * 0.18) * 0.22 + 0.22;
 
-        gimbalGroup.rotation.y = -elapsed * 0.16;
-        gimbalGroup.rotation.z = elapsed * 0.11;
+        gimbalGroup.rotation.y = -elapsed * 0.16 + gimbalImpulseOffset * 0.85;
+        gimbalGroup.rotation.z = elapsed * 0.11 + gimbalImpulseOffset * 0.5;
 
         cageLines.rotation.y = -elapsed * 0.14 - scrollCurrent * 0.45;
         cageLines.rotation.x = 0.32 + elapsed * 0.09;
         cageLines.rotation.z = 0.14 + Math.cos(elapsed * 0.16) * 0.08;
 
-        haloGroup.rotation.z = elapsed * 0.12;
+        haloGroup.rotation.z = elapsed * 0.12 - gimbalImpulseOffset * 0.65;
 
         // Pointer parallax & gentle scroll-linked vertical drift
         sculptureGroup.rotation.y = pointerCurrent.x * 0.34;
@@ -600,13 +635,21 @@ export default function HeroThreeScene() {
 
       applyThemePalette();
 
-      // Initial crisp static pose
+      // Initial crisp static pose, followed by smooth opacity fade-in
       updateAccentInstances(0.6);
       renderFrame(0.6, 0.016);
+      if (!prefersReducedMotion) {
+        window.requestAnimationFrame(() => {
+          if (!disposed) {
+            domElement.style.opacity = '1';
+          }
+        });
+      }
 
       container.dataset.webglStatus = prefersReducedMotion
         ? 'reduced-motion'
         : 'ready';
+      container.dataset.rafState = 'paused';
 
       // Software-WebGL GPU-sync pacing helper
       const afterDraw = (cb: () => void) => {
@@ -661,6 +704,7 @@ export default function HeroThreeScene() {
       const startLoop = () => {
         if (disposed || prefersReducedMotion || isRunning || !isVisible) return;
         isRunning = true;
+        container.dataset.rafState = 'running';
         lastTime = performance.now();
         if (isSoftwareGl) {
           timeoutId = window.setTimeout(tick, 60);
@@ -671,6 +715,7 @@ export default function HeroThreeScene() {
 
       const stopLoop = () => {
         isRunning = false;
+        container.dataset.rafState = 'paused';
         if (frameId) {
           window.cancelAnimationFrame(frameId);
           frameId = 0;
@@ -726,9 +771,12 @@ export default function HeroThreeScene() {
         window.addEventListener('pointermove', handlePointerMove, {
           passive: true,
         });
-        window.addEventListener('pointerleave', handlePointerLeave, {
-          passive: true,
-        });
+        document.documentElement.addEventListener(
+          'mouseleave',
+          handlePointerReset,
+          { passive: true },
+        );
+        window.addEventListener('blur', handlePointerReset, { passive: true });
         window.addEventListener('scroll', handleScroll, { passive: true });
         handleScroll();
         startLoop();
@@ -741,7 +789,11 @@ export default function HeroThreeScene() {
         intersectionObserver.disconnect();
         themeObserver.disconnect();
         window.removeEventListener('pointermove', handlePointerMove);
-        window.removeEventListener('pointerleave', handlePointerLeave);
+        document.documentElement.removeEventListener(
+          'mouseleave',
+          handlePointerReset,
+        );
+        window.removeEventListener('blur', handlePointerReset);
         window.removeEventListener('scroll', handleScroll);
 
         for (const item of disposables) {
@@ -792,6 +844,12 @@ export default function HeroThreeScene() {
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[#FAFAFA]/76 dark:bg-[#09090B]/74 md:bg-transparent md:dark:bg-transparent"
+      />
+
+      {/* Bottom edge dissolution veil so dot grid & floating particles transition cleanly */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#FAFAFA] via-[#FAFAFA]/60 to-transparent dark:from-[#09090B] dark:via-[#09090B]/60"
       />
     </div>
   );

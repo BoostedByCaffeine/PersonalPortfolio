@@ -1,19 +1,31 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
   Code2,
   Layers,
   Maximize2,
   X,
 } from 'lucide-react';
 import type { ProjectItem, ProjectScreenItem } from '../data/projects';
+import {
+  cycleScreenIndex,
+  formatLightboxCounter,
+  getDrawerSections,
+  type DrawerSectionId,
+} from '../lib/drawerNavigation';
 import { getProjectTierLabel } from '../lib/portfolio';
+import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import ProjectPlaceholderFrame from './ProjectPlaceholderFrame';
 import ThemeAwareImage from './ThemeAwareImage';
+
+const DRAWER_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 interface CaseStudyDrawerProps {
   project: ProjectItem | null;
@@ -74,7 +86,12 @@ export function CaseStudyBody({
       </div>
 
       {/* 3. Prominent "Project Specs & Build Transparency" Card (2x2 metadata grid + optional evaluation strip) */}
-      <section aria-labelledby="drawer-specs-heading">
+      <section
+        id="drawer-section-specs"
+        data-drawer-section="specs"
+        aria-labelledby="drawer-specs-heading"
+        className="scroll-mt-6"
+      >
         <div className="mb-3 flex items-baseline justify-between">
           <h3
             id="drawer-specs-heading"
@@ -167,7 +184,12 @@ export function CaseStudyBody({
       </section>
 
       {/* 4. Problem & UX Goal */}
-      <section aria-labelledby="drawer-problem-heading">
+      <section
+        id="drawer-section-problem"
+        data-drawer-section="problem"
+        aria-labelledby="drawer-problem-heading"
+        className="scroll-mt-6"
+      >
         <h3
           id="drawer-problem-heading"
           className="font-serif text-xl font-medium tracking-[-0.015em] text-[#09090B] dark:text-[#FAFAFA]"
@@ -181,7 +203,12 @@ export function CaseStudyBody({
 
       {/* 4b. System Architecture Blueprint (when documented) */}
       {project.architectureLayers && project.architectureLayers.length > 0 && (
-        <section aria-labelledby="drawer-architecture-heading">
+        <section
+          id="drawer-section-architecture"
+          data-drawer-section="architecture"
+          aria-labelledby="drawer-architecture-heading"
+          className="scroll-mt-6"
+        >
           <div className="flex items-baseline justify-between gap-2">
             <h3
               id="drawer-architecture-heading"
@@ -218,7 +245,12 @@ export function CaseStudyBody({
       )}
 
       {/* 5. Production Interface Showcase (Screenshots) OR Visual Wireframe Exploration */}
-      <section aria-labelledby="drawer-wireframes-heading">
+      <section
+        id="drawer-section-screens"
+        data-drawer-section="screens"
+        aria-labelledby="drawer-wireframes-heading"
+        className="scroll-mt-6"
+      >
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3
             id="drawer-wireframes-heading"
@@ -357,7 +389,12 @@ export function CaseStudyBody({
       </section>
 
       {/* 6. Key UX & Engineering Decisions */}
-      <section aria-labelledby="drawer-decisions-heading">
+      <section
+        id="drawer-section-decisions"
+        data-drawer-section="decisions"
+        aria-labelledby="drawer-decisions-heading"
+        className="scroll-mt-6"
+      >
         <h3
           id="drawer-decisions-heading"
           className="font-serif text-xl font-medium tracking-[-0.015em] text-[#09090B] dark:text-[#FAFAFA]"
@@ -389,125 +426,337 @@ export default function CaseStudyDrawer({
   onClose,
   onNavigate,
 }: CaseStudyDrawerProps) {
+  const prefersReducedMotion = useSafeReducedMotion();
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-  const [inspectedScreen, setInspectedScreen] =
-    useState<ProjectScreenItem | null>(null);
-  const isOpen = project !== null;
-  const activeScreen =
-    project && inspectedScreen && project.galleryScreens?.some((s) => s.id === inspectedScreen.id)
-      ? inspectedScreen
-      : null;
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const isJumpingRef = useRef(false);
+  const jumpTimeoutRef = useRef<number | null>(null);
+  const [inspectedScreenId, setInspectedScreenId] = useState<string | null>(
+    null,
+  );
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [activeSection, setActiveSection] = useState<DrawerSectionId>('specs');
 
-  // Lock background body scroll while drawer is open
+  const isOpen = project !== null;
+  const galleryScreens = useMemo(
+    () => project?.galleryScreens ?? [],
+    [project?.galleryScreens],
+  );
+  const activeScreenIndex =
+    project && inspectedScreenId
+      ? galleryScreens.findIndex((s) => s.id === inspectedScreenId)
+      : -1;
+  const activeScreen: ProjectScreenItem | null =
+    activeScreenIndex >= 0 ? galleryScreens[activeScreenIndex] : null;
+  const drawerSections = useMemo(
+    () => (project ? getDrawerSections(project) : []),
+    [project],
+  );
+
+  // Scrollbar-compensated body lock + focus capture & restoration
   useEffect(() => {
     if (!isOpen) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
+    const prevPaddingRight = document.body.style.paddingRight;
+    const scrollbarWidth =
+      window.innerWidth - document.documentElement.clientWidth;
+
     document.body.style.overflow = 'hidden';
+    if (scrollbarWidth > 0) {
+      document.body.style.paddingRight = `${scrollbarWidth}px`;
+    }
+
     return () => {
       document.body.style.overflow = prevOverflow;
+      document.body.style.paddingRight = prevPaddingRight;
+      const target = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (target && target.isConnected) {
+        target.focus();
+      }
     };
   }, [isOpen]);
 
-  // Close lightbox first on Escape, otherwise close drawer
+  const handleStepLightbox = useCallback(
+    (direction: -1 | 1) => {
+      if (galleryScreens.length <= 1 || activeScreenIndex < 0) return;
+      const nextIdx = cycleScreenIndex(
+        activeScreenIndex,
+        galleryScreens.length,
+        direction,
+      );
+      if (nextIdx >= 0 && galleryScreens[nextIdx]) {
+        setInspectedScreenId(galleryScreens[nextIdx].id);
+      }
+    },
+    [activeScreenIndex, galleryScreens],
+  );
+
+  // Keyboard handling: Esc closes lightbox first then drawer; ArrowLeft/Right cycles lightbox
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
         if (activeScreen) {
-          setInspectedScreen(null);
+          setInspectedScreenId(null);
         } else {
           onClose();
+        }
+        return;
+      }
+      if (activeScreen && galleryScreens.length > 1) {
+        if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          handleStepLightbox(1);
+        } else if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          handleStepLightbox(-1);
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, activeScreen, onClose]);
+  }, [isOpen, activeScreen, galleryScreens.length, handleStepLightbox, onClose]);
 
-  // Reset drawer scroll position when cycling projects & focus close button on open
+  // Reset drawer scroll position when switching projects & focus close button on open
   useEffect(() => {
     if (!project) return;
     if (scrollAreaRef.current) {
       scrollAreaRef.current.scrollTop = 0;
     }
-    closeButtonRef.current?.focus();
+    const rafId = window.requestAnimationFrame(() => {
+      closeButtonRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(rafId);
   }, [project]);
 
+  useEffect(() => {
+    return () => {
+      if (jumpTimeoutRef.current !== null) {
+        window.clearTimeout(jumpTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  // Track drawer scroll progress and active jump-nav section
+  const handleDrawerScroll = useCallback(() => {
+    const el = scrollAreaRef.current;
+    if (!el) return;
+    const maxScroll = Math.max(el.scrollHeight - el.clientHeight, 1);
+    const ratio = Math.max(0, Math.min(1, el.scrollTop / maxScroll));
+    setScrollProgress(ratio);
+
+    if (isJumpingRef.current) {
+      if (jumpTimeoutRef.current !== null) {
+        window.clearTimeout(jumpTimeoutRef.current);
+      }
+      jumpTimeoutRef.current = window.setTimeout(() => {
+        isJumpingRef.current = false;
+        jumpTimeoutRef.current = null;
+      }, 140);
+      return;
+    }
+
+    const sections = el.querySelectorAll<HTMLElement>('[data-drawer-section]');
+    const containerTop = el.getBoundingClientRect().top;
+    let current: DrawerSectionId = 'specs';
+
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 4 && sections.length > 0) {
+      const lastId = sections[sections.length - 1].dataset
+        .drawerSection as DrawerSectionId | undefined;
+      if (lastId) {
+        setActiveSection(lastId);
+        return;
+      }
+    }
+
+    sections.forEach((sec) => {
+      const offsetTop = sec.getBoundingClientRect().top - containerTop;
+      if (offsetTop <= 140) {
+        const id = sec.dataset.drawerSection as DrawerSectionId | undefined;
+        if (id) current = id;
+      }
+    });
+    setActiveSection(current);
+  }, []);
+
+  const handleJumpToSection = (sectionId: DrawerSectionId, domId: string) => {
+    const container = scrollAreaRef.current;
+    if (!container) return;
+    const target = container.querySelector<HTMLElement>(`#${domId}`);
+    if (!target) return;
+    if (jumpTimeoutRef.current !== null) {
+      window.clearTimeout(jumpTimeoutRef.current);
+      jumpTimeoutRef.current = null;
+    }
+    if (!prefersReducedMotion) {
+      isJumpingRef.current = true;
+      jumpTimeoutRef.current = window.setTimeout(() => {
+        isJumpingRef.current = false;
+        jumpTimeoutRef.current = null;
+      }, 900);
+    } else {
+      isJumpingRef.current = false;
+    }
+    setActiveSection(sectionId);
+    const topOffset =
+      target.getBoundingClientRect().top -
+      container.getBoundingClientRect().top +
+      container.scrollTop -
+      20;
+    container.scrollTo({
+      top: Math.max(0, topOffset),
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    });
+  };
+
   const handleCloseDrawer = () => {
-    setInspectedScreen(null);
+    setInspectedScreenId(null);
+    setScrollProgress(0);
+    setActiveSection('specs');
     onClose();
   };
 
   const handleNavigateProject = (target: ProjectItem) => {
-    setInspectedScreen(null);
+    setInspectedScreenId(null);
+    setScrollProgress(0);
+    setActiveSection('specs');
     onNavigate(target);
   };
 
+  const transitionDuration = prefersReducedMotion ? 0.01 : 0.34;
+
   return (
     <>
-      <div
-        aria-hidden={!isOpen}
-        className={`fixed inset-0 z-50 transition-opacity duration-200 ${
-          isOpen
-            ? 'pointer-events-auto opacity-100'
-            : 'pointer-events-none opacity-0'
-        }`}
-      >
-        {/* Translucent charcoal backdrop overlay */}
-        <div
-          onClick={handleCloseDrawer}
-          aria-hidden="true"
-          className="absolute inset-0 bg-black/35 backdrop-blur-[2px] dark:bg-black/60"
-        />
+      <AnimatePresence>
+        {project && (
+          <motion.div
+            key="case-study-drawer-root"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{
+              duration: prefersReducedMotion ? 0.01 : 0.24,
+              ease: DRAWER_EASE,
+            }}
+            className="fixed inset-0 z-50"
+          >
+            {/* Translucent charcoal backdrop overlay */}
+            <div
+              onClick={handleCloseDrawer}
+              aria-hidden="true"
+              className="absolute inset-0 bg-black/35 backdrop-blur-[2px] dark:bg-black/60"
+            />
 
-        {/* Slide-over drawer panel */}
-        <div
-          role={isOpen ? 'dialog' : undefined}
-          aria-modal={isOpen ? 'true' : undefined}
-          aria-labelledby={project ? 'case-study-drawer-title' : undefined}
-          data-testid="case-study-drawer"
-          className={`absolute top-0 right-0 flex h-full w-full max-w-[680px] flex-col border-l border-[#E4E4E7] bg-white shadow-2xl transition-transform duration-200 ease-out dark:border-[#27272A] dark:bg-[#111113] ${
-            isOpen ? 'translate-x-0' : 'translate-x-full'
-          }`}
-        >
-          {project && (
-            <>
-              {/* 1. Sticky Drawer Header */}
-              <header className="sticky top-0 z-20 flex items-start justify-between gap-4 border-b border-[#E4E4E7] bg-white px-6 py-5 dark:border-[#27272A] dark:bg-[#111113] sm:px-8">
-                <div className="min-w-0">
-                  <div className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                    {getProjectTierLabel(project)}
+            {/* Slide-over drawer panel — stays mounted with full content during exit */}
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="case-study-drawer-title"
+              data-testid="case-study-drawer"
+              initial={prefersReducedMotion ? { opacity: 0 } : { x: '100%' }}
+              animate={prefersReducedMotion ? { opacity: 1 } : { x: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { x: '100%' }}
+              transition={{
+                duration: transitionDuration,
+                ease: DRAWER_EASE,
+              }}
+              className="absolute top-0 right-0 flex h-full w-full max-w-[680px] flex-col border-l border-[#E4E4E7] bg-white shadow-2xl dark:border-[#27272A] dark:bg-[#111113]"
+            >
+              {/* 1. Sticky Drawer Header + Compact Jump-Nav + 1px Reading Progress Hairline */}
+              <header className="sticky top-0 z-20 border-b border-[#E4E4E7] bg-white dark:border-[#27272A] dark:bg-[#111113]">
+                <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-3.5 sm:px-8">
+                  <div className="min-w-0">
+                    <div className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                      {getProjectTierLabel(project)}
+                    </div>
+                    <h2
+                      id="case-study-drawer-title"
+                      className="mt-1 truncate font-serif text-2xl font-medium tracking-[-0.02em] text-[#09090B] dark:text-[#FAFAFA] sm:text-3xl"
+                    >
+                      {project.title}
+                    </h2>
                   </div>
-                  <h2
-                    id="case-study-drawer-title"
-                    className="mt-1 truncate font-serif text-2xl font-medium tracking-[-0.02em] text-[#09090B] dark:text-[#FAFAFA] sm:text-3xl"
+
+                  <button
+                    ref={closeButtonRef}
+                    type="button"
+                    onClick={handleCloseDrawer}
+                    aria-label="Close case study drawer"
+                    className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-[#E4E4E7] bg-white text-[#18181B] transition-colors duration-150 hover:border-[#09090B] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
                   >
-                    {project.title}
-                  </h2>
+                    <X className="h-4 w-4" strokeWidth={1.5} />
+                  </button>
                 </div>
 
-                <button
-                  ref={closeButtonRef}
-                  type="button"
-                  onClick={handleCloseDrawer}
-                  aria-label="Close case study drawer"
-                  className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-[#E4E4E7] bg-white text-[#18181B] transition-colors duration-150 hover:border-[#09090B] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                {/* Compact Monospace Jump-Nav */}
+                <nav
+                  aria-label="Case study sections"
+                  className="flex items-center gap-4 overflow-x-auto border-t border-[#E4E4E7]/80 px-6 py-2.5 dark:border-[#27272A]/80 sm:px-8"
                 >
-                  <X className="h-4 w-4" strokeWidth={1.5} />
-                </button>
+                  {drawerSections.map((sec) => {
+                    const isActive = activeSection === sec.id;
+                    return (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        onClick={() => handleJumpToSection(sec.id, sec.domId)}
+                        aria-current={isActive ? 'true' : undefined}
+                        className={`shrink-0 cursor-pointer font-mono text-[11px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] ${
+                          isActive
+                            ? 'font-medium text-[#09090B] underline underline-offset-4 dark:text-[#FAFAFA]'
+                            : 'text-[#71717A] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]'
+                        }`}
+                      >
+                        {sec.label}
+                      </button>
+                    );
+                  })}
+                </nav>
+
+                {/* 1px scaleX Reading Progress Hairline */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-px overflow-hidden bg-transparent"
+                >
+                  <div
+                    data-testid="drawer-progress-bar"
+                    style={{ transform: `scaleX(${scrollProgress})` }}
+                    className="h-full w-full origin-left bg-[#09090B] dark:bg-[#FAFAFA]"
+                  />
+                </div>
               </header>
 
-              {/* Scrollable Drawer Content (Blocks 2–6) */}
+              {/* Scrollable Drawer Content (Blocks 2–6) with subtle crossfade when cycling projects */}
               <div
                 ref={scrollAreaRef}
+                onScroll={handleDrawerScroll}
                 className="flex-1 overflow-y-auto overscroll-contain"
               >
-                <CaseStudyBody
-                  project={project}
-                  onInspectScreen={(screen) => setInspectedScreen(screen)}
-                />
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={project.slug}
+                    initial={
+                      prefersReducedMotion ? false : { opacity: 0, y: 8 }
+                    }
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
+                    transition={{
+                      duration: prefersReducedMotion ? 0.01 : 0.22,
+                      ease: DRAWER_EASE,
+                    }}
+                  >
+                    <CaseStudyBody
+                      project={project}
+                      onInspectScreen={(screen) =>
+                        setInspectedScreenId(screen.id)
+                      }
+                    />
+                  </motion.div>
+                </AnimatePresence>
               </div>
 
               {/* 7. Sticky Bottom Drawer Navigation */}
@@ -585,74 +834,124 @@ export default function CaseStudyDrawer({
                   )}
                 </div>
               </footer>
-            </>
-          )}
-        </div>
-      </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* High-contrast Monochrome Fullscreen Lightbox for Interface Inspection */}
-      {activeScreen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${activeScreen.title} fullscreen preview`}
-          data-testid="screen-lightbox"
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4 backdrop-blur-xs sm:p-8"
-          onClick={() => setInspectedScreen(null)}
-        >
-          <div
-            className="w-full max-w-6xl border border-[#27272A] bg-white shadow-2xl dark:bg-[#111113]"
-            onClick={(event) => event.stopPropagation()}
+      {/* High-contrast Monochrome Fullscreen Lightbox with Keyboard & Button Cycling */}
+      <AnimatePresence>
+        {activeScreen && (
+          <motion.div
+            key="screen-lightbox-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${activeScreen.title} fullscreen preview`}
+            data-testid="screen-lightbox"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{
+              duration: prefersReducedMotion ? 0.01 : 0.2,
+              ease: DRAWER_EASE,
+            }}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4 backdrop-blur-xs sm:p-8"
+            onClick={() => setInspectedScreenId(null)}
           >
-            <div className="flex items-center justify-between gap-4 border-b border-[#E4E4E7] px-5 py-3.5 dark:border-[#27272A]">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                  <span>{activeScreen.index}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{project?.title}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    {activeScreen.lightSrc !== activeScreen.darkSrc
-                      ? 'Adaptive Light / Dark UI'
-                      : 'Production Capture'}
-                  </span>
+            <motion.div
+              initial={
+                prefersReducedMotion ? false : { opacity: 0, scale: 0.985 }
+              }
+              animate={{ opacity: 1, scale: 1 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.985 }}
+              transition={{
+                duration: prefersReducedMotion ? 0.01 : 0.22,
+                ease: DRAWER_EASE,
+              }}
+              className="w-full max-w-6xl border border-[#27272A] bg-white shadow-2xl dark:bg-[#111113]"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-4 border-b border-[#E4E4E7] px-5 py-3.5 dark:border-[#27272A]">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                    <span>{activeScreen.index}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{project?.title}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {activeScreen.lightSrc !== activeScreen.darkSrc
+                        ? 'Adaptive Light / Dark UI'
+                        : 'Production Capture'}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 truncate text-sm font-medium text-[#09090B] dark:text-[#FAFAFA]">
+                    {activeScreen.title}
+                  </div>
                 </div>
-                <div className="mt-0.5 truncate text-sm font-medium text-[#09090B] dark:text-[#FAFAFA]">
-                  {activeScreen.title}
+
+                <div className="flex shrink-0 items-center gap-2">
+                  {galleryScreens.length > 1 && (
+                    <>
+                      <span
+                        data-testid="lightbox-counter"
+                        className="mr-1 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]"
+                      >
+                        {formatLightboxCounter(
+                          activeScreenIndex,
+                          galleryScreens.length,
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleStepLightbox(-1)}
+                        aria-label="Previous screen"
+                        className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-[#E4E4E7] bg-white text-[#18181B] transition-colors hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                      >
+                        <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleStepLightbox(1)}
+                        aria-label="Next screen"
+                        className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-[#E4E4E7] bg-white text-[#18181B] transition-colors hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                      >
+                        <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
+                      </button>
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setInspectedScreenId(null)}
+                    aria-label="Close fullscreen preview"
+                    className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-[#E4E4E7] bg-white text-[#18181B] transition-colors hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                  >
+                    <X className="h-4 w-4" strokeWidth={1.5} />
+                  </button>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setInspectedScreen(null)}
-                aria-label="Close fullscreen preview"
-                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-[#E4E4E7] bg-white text-[#18181B] transition-colors hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA]"
-              >
-                <X className="h-4 w-4" strokeWidth={1.5} />
-              </button>
-            </div>
-
-            <div className="bg-[#FAFAFA] p-3 dark:bg-[#09090B] sm:p-5">
-              <div className="flex items-center justify-center border border-[#E4E4E7] bg-white p-2 dark:border-[#27272A] dark:bg-[#111113]">
-                <ThemeAwareImage
-                  lightSrc={activeScreen.lightSrc}
-                  darkSrc={activeScreen.darkSrc}
-                  alt={activeScreen.alt}
-                  width={activeScreen.width}
-                  height={activeScreen.height}
-                  sizes="(max-width: 1280px) 100vw, 1152px"
-                  className="flex items-center justify-center"
-                  imgClassName="block max-h-[74vh] w-auto max-w-full object-contain"
-                />
+              <div className="bg-[#FAFAFA] p-3 dark:bg-[#09090B] sm:p-5">
+                <div className="flex items-center justify-center border border-[#E4E4E7] bg-white p-2 dark:border-[#27272A] dark:bg-[#111113]">
+                  <ThemeAwareImage
+                    lightSrc={activeScreen.lightSrc}
+                    darkSrc={activeScreen.darkSrc}
+                    alt={activeScreen.alt}
+                    width={activeScreen.width}
+                    height={activeScreen.height}
+                    sizes="(max-width: 1280px) 100vw, 1152px"
+                    className="flex items-center justify-center"
+                    imgClassName="block max-h-[74vh] w-auto max-w-full object-contain"
+                  />
+                </div>
+                <p className="mt-3 text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
+                  {activeScreen.subtitle}
+                </p>
               </div>
-              <p className="mt-3 text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
-                {activeScreen.subtitle}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 }
-

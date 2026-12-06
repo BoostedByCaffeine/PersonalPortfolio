@@ -100,8 +100,8 @@ export const PROJECTS: ProjectItem[] = [
     problemStatement:
       'Operating physical branches in Sipocot, Camarines Sur and Daet, Camarines Norte (30–50 daily walk-in and online customers per branch), Annsthetic Flowers & Gift previously relied on manual messaging, paper receipts, and untracked flower batches—creating concurrent overselling, perishable stem spoilage, delayed custom quotes, and opaque branch margins. BloomHub consolidates storefront commerce, cashier POS terminals, recipe-driven inventory, and executive financial reporting into one relational 4-layer monolith.',
     heroMedia: {
-      lightSrc: '/assets/aistudio/image_7ea5c2e0.png',
-      darkSrc: '/assets/aistudio/image_36279446.png',
+      lightSrc: '/assets/aistudio/image_7ea5c2e0.webp',
+      darkSrc: '/assets/aistudio/image_36279446.webp',
       alt: 'BloomHub customer storefront landing page for Annsthetic Flowers',
       caption: 'Storefront · POS Terminal · Owner Analytics — Adaptive Light / Dark UI',
     },
@@ -112,9 +112,12 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Storefront Landing Page',
         subtitle:
           'Public Annsthetic Flowers storefront featuring catalog browsing, quote-first custom bouquet entry, order tracking, and synchronized light/dark theme support.',
-        lightSrc: '/assets/aistudio/image_7ea5c2e0.png',
-        darkSrc: '/assets/aistudio/image_36279446.png',
+        lightSrc: '/assets/aistudio/image_7ea5c2e0.webp',
+        darkSrc: '/assets/aistudio/image_36279446.webp',
         alt: 'BloomHub storefront landing page for Annsthetic Flowers',
+        orientation: 'landscape',
+        width: 1900,
+        height: 917,
       },
       {
         id: 'bloomhub-pos',
@@ -122,9 +125,12 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Point of Sale Terminal',
         subtitle:
           'Branch-scoped cashier workspace displaying BOM-computed buildable stock, live COGS and gross margin tags per bouquet, walk-in discounts, and ESC/POS thermal receipt and barcode printing.',
-        lightSrc: '/assets/aistudio/image_86c0ad76.png',
-        darkSrc: '/assets/aistudio/image_3b3182b9.png',
+        lightSrc: '/assets/aistudio/image_86c0ad76.webp',
+        darkSrc: '/assets/aistudio/image_3b3182b9.webp',
         alt: 'BloomHub branch Point of Sale terminal with bouquet margin tags, shopping bag, and live COGS profit summary',
+        orientation: 'landscape',
+        width: 1600,
+        height: 758,
       },
       {
         id: 'bloomhub-analytics',
@@ -132,9 +138,12 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Owner Analytics Dashboard',
         subtitle:
           'Global and per-branch executive reporting covering revenue, completed orders, COGS, spoilage loss, gross and net profit, Sales ROI %, active stock batches, and SheetJS (.xlsx) exports.',
-        lightSrc: '/assets/aistudio/image_3c189ad7.png',
-        darkSrc: '/assets/aistudio/image_2d69d70f.png',
+        lightSrc: '/assets/aistudio/image_3c189ad7.webp',
+        darkSrc: '/assets/aistudio/image_2d69d70f.webp',
         alt: 'BloomHub Owner Analytics Dashboard displaying global branch revenue, gross and net profit, COGS, spoilage cost, and Revenue vs. Gross Profit trends',
+        orientation: 'landscape',
+        width: 1917,
+        height: 922,
       },
     ],
     metrics: [
@@ -228,8 +237,8 @@ export const PROJECTS: ProjectItem[] = [
     problemStatement:
       'Born as a personal gift centered around tactile barista rhythm, a classic red 1990 Mazda Miata MX-5, cafe cats in custom outfits, and peaceful world sceneries, Klasik 3D grew into a deep deterministic 3D simulation. The engineering challenge was delivering smooth 6-station first-person brewing, 9 living indoor-outdoor 3D biomes, conformal cat cosmetics, offline procedural audio, full-bleed iOS Safari viewport handling, and signed in-place Android APK updates inside a fast, zero-dependency low-poly WebGL bundle.',
     heroMedia: {
-      lightSrc: '/assets/aistudio/image_6be637b5.png',
-      darkSrc: '/assets/aistudio/image_6be637b5.png',
+      lightSrc: '/assets/aistudio/image_6be637b5.webp',
+      darkSrc: '/assets/aistudio/image_6be637b5.webp',
       alt: 'Klasik 3D Garage Garden Cafe title screen featuring the low-poly red 1990 Mazda Miata MX-5 parked outside the storefront',
       caption: 'Klasik 3D: Garage Garden Cafe (v2.5.0) — BoostedByCaffeine Studios',
     },
@@ -240,9 +249,12 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Title Screen & 1990 Mazda Miata MX-5',
         subtitle:
           'Interactive storefront attract scene showcasing the low-poly classic red 1990 Mazda Miata MX-5 with glowing pop-up headlights, cyber-alley reflections, and quick access to Views, Cats, and the personal Developer Note.',
-        lightSrc: '/assets/aistudio/image_6be637b5.png',
-        darkSrc: '/assets/aistudio/image_6be637b5.png',
+        lightSrc: '/assets/aistudio/image_6be637b5.webp',
+        darkSrc: '/assets/aistudio/image_6be637b5.webp',
         alt: 'Klasik 3D title screen showing the Garage Garden Cafe entrance and red 1990 Mazda Miata MX-5',
+        orientation: 'landscape',
+        width: 1917,
+        height: 915,
       },
       {
         id: 'klasik-barista-counter',
@@ -250,9 +262,12 @@ export const PROJECTS: ProjectItem[] = [
         title: '6-Station First-Person Barista Counter',
         subtitle:
           'C1-continuous camera navigation across Pastry Case, Orders, Espresso Bar, Milk & Tea, Serve Counter, and Audio Deck—supporting both HUD controls and direct 3D object raycasting in Realism Mode across 16 craft drinks and 3 pastries.',
-        lightSrc: '/assets/aistudio/image_d38ae64b.png',
-        darkSrc: '/assets/aistudio/image_d38ae64b.png',
+        lightSrc: '/assets/aistudio/image_d38ae64b.webp',
+        darkSrc: '/assets/aistudio/image_d38ae64b.webp',
         alt: 'First-person barista counter in Klasik 3D showing waiting patrons, order tickets, recipe book POS, pastry case, grinder, and espresso machine',
+        orientation: 'landscape',
+        width: 1600,
+        height: 764,
       },
       {
         id: 'klasik-cats-wardrobe',
@@ -260,9 +275,12 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Cafe Cats & Conformal 3D Wardrobe',
         subtitle:
           '12 unique adoptable and unlockable cafe cats (from Champy to Lilo and secret Tisay) paired with 25 adaptive cosmetics across 5 slots, including the meta-unlocked Skeleton T-Rex Costume fitted via ray-ellipsoid fur-clearance math.',
-        lightSrc: '/assets/aistudio/image_0ed2291b.png',
-        darkSrc: '/assets/aistudio/image_0ed2291b.png',
+        lightSrc: '/assets/aistudio/image_0ed2291b.webp',
+        darkSrc: '/assets/aistudio/image_0ed2291b.webp',
         alt: 'Champy the cafe cat wearing the Skeleton T-Rex Costume on the counter bed with the 360-degree Wardrobe customization drawer open',
+        orientation: 'landscape',
+        width: 1917,
+        height: 916,
       },
       {
         id: 'klasik-supply-phone',
@@ -270,9 +288,12 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Klasik Express Barista Supply Phone',
         subtitle:
           'Diegetic in-shift mobile supply interface managing City Delivery Scooter restocks, overflow 2x inventory caps for beans, milk, syrups, and cups, active cat perks, and direct street grocery access.',
-        lightSrc: '/assets/aistudio/image_ac2cfbe5.png',
-        darkSrc: '/assets/aistudio/image_ac2cfbe5.png',
+        lightSrc: '/assets/aistudio/image_ac2cfbe5.webp',
+        darkSrc: '/assets/aistudio/image_ac2cfbe5.webp',
         alt: 'Klasik Express Barista Supply Phone overlay inside Klasik 3D managing beans, milk, syrups, and cups inventory restocks',
+        orientation: 'landscape',
+        width: 1905,
+        height: 891,
       },
       {
         id: 'klasik-busy-street',
@@ -280,9 +301,12 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Step Outside Overlook — The Busy Street',
         subtitle:
           'Outdoor Porch, Scenic Overlook, and Look Back camera system framing the living cafe facade, parked delivery scooter, indoor Miata showroom bay, sidewalk obstacle-avoiding pedestrians, and neighborhood street traffic.',
-        lightSrc: '/assets/aistudio/image_620bd4ed.png',
-        darkSrc: '/assets/aistudio/image_620bd4ed.png',
+        lightSrc: '/assets/aistudio/image_620bd4ed.webp',
+        darkSrc: '/assets/aistudio/image_620bd4ed.webp',
         alt: 'Outdoor street view looking back at the Klasik 3D Garage Garden Cafe facade with parked red delivery scooter and indoor Miata',
+        orientation: 'landscape',
+        width: 1600,
+        height: 765,
       },
       {
         id: 'klasik-sceneries-catalog',
@@ -290,9 +314,12 @@ export const PROJECTS: ProjectItem[] = [
         title: '9 Living 3D Sceneries & Upgrades Catalog',
         subtitle:
           'Progression hub spanning 9 global 3D biomes (from Mayon Volcano and Tagaytay Ridges to Kyoto, Rio, Paris, Swiss Alps, and Mt. Everest), 6 architectural interior themes, weather-reactive patron outfits, and $50K Golden Espresso unlocks.',
-        lightSrc: '/assets/aistudio/image_fb12ecab.png',
-        darkSrc: '/assets/aistudio/image_fb12ecab.png',
+        lightSrc: '/assets/aistudio/image_fb12ecab.webp',
+        darkSrc: '/assets/aistudio/image_fb12ecab.webp',
         alt: 'Klasik 3D Cafe Upgrades and 9 Living 3D Outdoor Views catalog modal showing sceneries, outfits, cafe cats, and skins tabs',
+        orientation: 'landscape',
+        width: 1917,
+        height: 897,
       },
       {
         id: 'klasik-brazilian-favela',
@@ -300,9 +327,12 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Brazilian Favela Hillside Overlook',
         subtitle:
           'Rio-inspired 3D outdoor scenery featuring sun-drenched terraced homes, colorful ~32-step mosaic hillside stairways with step-synced NPC climbs, street ambiance, and live time-of-day lighting.',
-        lightSrc: '/assets/aistudio/image_7ea66c7e.png',
-        darkSrc: '/assets/aistudio/image_7ea66c7e.png',
+        lightSrc: '/assets/aistudio/image_7ea66c7e.webp',
+        darkSrc: '/assets/aistudio/image_7ea66c7e.webp',
         alt: 'Brazilian Favela outdoor overlook in Klasik 3D featuring colorful mosaic stairways, terraced houses, and street performer with boombox',
+        orientation: 'landscape',
+        width: 1912,
+        height: 930,
       },
     ],
     metrics: [
@@ -405,8 +435,8 @@ export const PROJECTS: ProjectItem[] = [
     problemStatement:
       'Digital keepsakes rarely feel personal or enduring when wrapped inside heavy social templates. Lilo’s Garden — Reunited with Cheeto was crafted as a self-contained, zero-dependency HTML5 Canvas sandbox inspired by minimalist Stardew Valley warmth—honoring Lilo (pure white cat with blue eyes and blue collar) and Cheeto (orange tabby with blue and amber eyes) through organic diegetic interactions, live local weather, client-side persistence, and glanceable companion widgets.',
     heroMedia: {
-      lightSrc: '/assets/aistudio/image_5c2426b0.png',
-      darkSrc: '/assets/aistudio/image_5c2426b0.png',
+      lightSrc: '/assets/aistudio/image_5c2426b0.webp',
+      darkSrc: '/assets/aistudio/image_5c2426b0.webp',
       alt: "Lilo's Garden HTML5 Canvas sanctuary showing Lilo and Cheeto, the Memorial Stone with Forget-Me-Not blooms, covered cedar gazebo shelter, campfire, and parchment HUD",
       caption:
         "Lilo's Garden — Reunited with Cheeto (Zero-Dependency HTML5 Canvas)",
@@ -418,8 +448,8 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Outdoor Memorial Garden Sanctuary',
         subtitle:
           'Adaptive HTML5 Canvas garden anchored around World Center (480, 320) featuring the Memorial Stone with 24 concentric Forget-Me-Not bloom slots, cedar gazebo shelter with berry velvet cushion (#9f1239) and hanging lantern, campfire, stepping stones, and live GPS weather whisper bar.',
-        lightSrc: '/assets/aistudio/image_5c2426b0.png',
-        darkSrc: '/assets/aistudio/image_5c2426b0.png',
+        lightSrc: '/assets/aistudio/image_5c2426b0.webp',
+        darkSrc: '/assets/aistudio/image_5c2426b0.webp',
         alt: "Lilo's Garden outdoor pixel-art memorial sanctuary with Lilo, Cheeto, gazebo shelter, and warm parchment top and bottom HUD",
         orientation: 'landscape',
         width: 1537,
@@ -431,8 +461,8 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Cozy Cottage Interior',
         subtitle:
           'Indoor wooden sanctuary room where Lilo and Cheeto rest near the woven rug beside the bed, study desk, bookshelf, and twin ceramic food bowls, with one-tap switching between Cottage and Garden views.',
-        lightSrc: '/assets/aistudio/image_d7ae4355.png',
-        darkSrc: '/assets/aistudio/image_d7ae4355.png',
+        lightSrc: '/assets/aistudio/image_d7ae4355.webp',
+        darkSrc: '/assets/aistudio/image_d7ae4355.webp',
         alt: "Cozy pixel-art cottage interior in Lilo's Garden showing wooden floorboards, bed, study desk, and Lilo and Cheeto resting indoors",
         orientation: 'square',
         width: 832,
@@ -444,8 +474,8 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Mobile Entry & Companion Splash',
         subtitle:
           'Full-bleed portrait smartphone launch screen (100vw x 100dvh, zero letterboxing) uniting Lilo and Cheeto with touch-first gestures for panning, pinch-zooming, and petting.',
-        lightSrc: '/assets/aistudio/image_456ecc32.png',
-        darkSrc: '/assets/aistudio/image_456ecc32.png',
+        lightSrc: '/assets/aistudio/image_456ecc32.webp',
+        darkSrc: '/assets/aistudio/image_456ecc32.webp',
         alt: "Lilo's Garden mobile splash screen displaying pixel cats Lilo and Cheeto with a floating heart and Step into the Garden button",
         orientation: 'portrait',
         width: 595,
@@ -457,8 +487,8 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Sanctuary Sky Forecast (Live Open-Meteo)',
         subtitle:
           'Keyless Open-Meteo geolocation weather sheet mapping WMO codes and day/night flags into live SUNNY, CLOUDY, RAIN, and NIGHT states with city search, 24-hour hourly strip, and 7-day sanctuary outlook.',
-        lightSrc: '/assets/aistudio/image_1845aded.png',
-        darkSrc: '/assets/aistudio/image_1845aded.png',
+        lightSrc: '/assets/aistudio/image_1845aded.webp',
+        darkSrc: '/assets/aistudio/image_1845aded.webp',
         alt: "Sanctuary Sky Forecast mobile sheet in Lilo's Garden displaying live Open-Meteo weather for Sipocot with 24-hour and 7-day forecasts",
         orientation: 'portrait',
         width: 559,
@@ -470,8 +500,8 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Android Home-Screen Companion Widgets',
         subtitle:
           "Glanceable Android widgets placing Lilo's live pixel window (local time and temperature) alongside the parchment Tasks & Sticky Note card directly on the mobile home screen.",
-        lightSrc: '/assets/aistudio/image_57f2ec85.png',
-        darkSrc: '/assets/aistudio/image_57f2ec85.png',
+        lightSrc: '/assets/aistudio/image_57f2ec85.webp',
+        darkSrc: '/assets/aistudio/image_57f2ec85.webp',
         alt: "Android home-screen widgets for Lilo's Garden showing Lilo at a nighttime pixel window with clock and temperature above a Tasks and Sticky Note widget",
         orientation: 'portrait',
         width: 720,
@@ -573,8 +603,8 @@ export const PROJECTS: ProjectItem[] = [
     problemStatement:
       'Built inside BoostedByCaffeine Studios to remove heavy DCC round-trips across Klasik 3D (faceted low-poly, retro nearest-neighbor pixelation, and wireframe checks) and Brewing Bad (emissive glow props, lab fog, animation playback, and procedural Three.js scripts), aSEEt evolved into a zero-build, purely static browser workstation. Every model, texture, and script runs locally in-memory via native WebGL2 with zero uploads, bundlers, or backend dependencies.',
     heroMedia: {
-      lightSrc: '/assets/aistudio/image_7f14454e.png',
-      darkSrc: '/assets/aistudio/image_7f14454e.png',
+      lightSrc: '/assets/aistudio/image_7f14454e.webp',
+      darkSrc: '/assets/aistudio/image_7f14454e.webp',
       alt: 'aSEEt obsidian WebGL2 3D Asset Studio showing a mounted local characters folder, batcher.glb rider model, live telemetry HUD, and retro/atmosphere inspector panels',
       caption: 'aSEEt — Zero-Build WebGL2 & Three.js (r170) 3D Asset Studio',
     },
@@ -585,8 +615,8 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Full Workstation & Local Project Explorer',
         subtitle:
           'Obsidian 3-pane studio layout featuring Klasik3D, Brewing Bad, Neutral Studio, and Custom environment presets, File System Access API local folder mounting with live Watch auto-reload, smart WebGL2 IDLE throttling, retro pixel-scale filtering, atmospheric lab fog, and 1.75m human scale reference.',
-        lightSrc: '/assets/aistudio/image_7f14454e.png',
-        darkSrc: '/assets/aistudio/image_7f14454e.png',
+        lightSrc: '/assets/aistudio/image_7f14454e.webp',
+        darkSrc: '/assets/aistudio/image_7f14454e.webp',
         alt: 'aSEEt 3-pane workstation inspecting batcher.glb from a mounted local project folder with stylized retro render, atmosphere glow, backface culling, and viewport helper controls',
         orientation: 'landscape',
         width: 1917,
@@ -598,8 +628,8 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Zen View & Live WebGL2 Diagnostics HUD',
         subtitle:
           'Distraction-free Zen viewport (H) pairing 7 instant shading modes (PBR, Lit+Wire, Wire, Clay, Normals, UV Checker, Unlit), Perspective/Orthographic camera sync, axis presets (ISO/F/BK/L/R/T), interactive orientation gizmo, and live draw-call, triangle, vertex, bounding-box, and texture VRAM telemetry.',
-        lightSrc: '/assets/aistudio/image_8a90bd69.png',
-        darkSrc: '/assets/aistudio/image_8a90bd69.png',
+        lightSrc: '/assets/aistudio/image_8a90bd69.webp',
+        darkSrc: '/assets/aistudio/image_8a90bd69.webp',
         alt: 'aSEEt Zen View inspecting a KRAZY 8 character model with the 7 shading modes toolbar, orientation gizmo, and WebGL2 diagnostics HUD showing 55 FPS, 118 draw calls, 40,936 tris, and 7.3 MB texture VRAM',
         orientation: 'landscape',
         width: 1917,
@@ -611,8 +641,8 @@ export const PROJECTS: ProjectItem[] = [
         title: 'JS Code Studio Scratchpad',
         subtitle:
           'Slide-over procedural Three.js editor supporting native ES module imports, global THREE injection, starter templates, instant Ctrl+Enter live viewport preview, Ctrl+S direct disk writes, and optional update(delta, elapsed) animation hooks.',
-        lightSrc: '/assets/aistudio/image_3ad630b0.png',
-        darkSrc: '/assets/aistudio/image_3ad630b0.png',
+        lightSrc: '/assets/aistudio/image_3ad630b0.webp',
+        darkSrc: '/assets/aistudio/image_3ad630b0.webp',
         alt: 'aSEEt slide-over JS Code Studio scratchpad with Open .js, Save .js, Save As, Run, Templates selector, and live Ctrl+Enter preview status bar',
         orientation: 'landscape',
         width: 1917,
@@ -624,8 +654,8 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Export & GLB-to-JS Conversion Pipeline',
         subtitle:
           'Unified export menu converting any loaded or optimized scene into baked Binary GLTF (.GLB) via GLTFExporter, Editable BufferGeometry (.JS), or Self-Contained Base64 GLB Modules (.JS) alongside transparent alpha PNG studio snapshots.',
-        lightSrc: '/assets/aistudio/image_b6efabe6.png',
-        darkSrc: '/assets/aistudio/image_b6efabe6.png',
+        lightSrc: '/assets/aistudio/image_b6efabe6.webp',
+        darkSrc: '/assets/aistudio/image_b6efabe6.webp',
         alt: 'aSEEt Export dropdown menu showing Binary GLTF Model (.GLB), Editable BufferGeometry (.JS), and Self-Contained GLB Module (.JS) conversion targets',
         orientation: 'landscape',
         width: 1912,
@@ -637,12 +667,12 @@ export const PROJECTS: ProjectItem[] = [
         title: 'GLB to Editable BufferGeometry JS Output',
         subtitle:
           'Automated static-mesh code generator outputting readable Three.js addMesh(...) BufferGeometry modules directly inside JS Code Studio, complete with high-poly budget advisories recommending Base64 GLB Modules when triangle counts exceed lightweight thresholds.',
-        lightSrc: '/assets/aistudio/image_fcdd3ba4.png',
-        darkSrc: '/assets/aistudio/image_fcdd3ba4.png',
+        lightSrc: '/assets/aistudio/image_fcdd3ba4.webp',
+        darkSrc: '/assets/aistudio/image_fcdd3ba4.webp',
         alt: 'aSEEt JS Code Studio displaying generated GLB to GEO JS programmatic BufferGeometry code and a high-poly advisory toast for 52,428 triangles',
         orientation: 'landscape',
-        width: 1912,
-        height: 917,
+        width: 1600,
+        height: 767,
       },
     ],
     metrics: [

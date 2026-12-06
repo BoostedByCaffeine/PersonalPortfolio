@@ -1,22 +1,24 @@
 'use client';
 
 import { ArrowDownRight, ArrowRight } from 'lucide-react';
-import { motion, useReducedMotion } from 'motion/react';
+import { motion } from 'motion/react';
+import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import HeroCanvasSlot from './HeroCanvasSlot';
 
-const EDITORIAL_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
+const EDITORIAL_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 export default function HeroSection() {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
 
-  const animateProps = (delay: number) =>
-    prefersReducedMotion
-      ? {}
-      : {
-          initial: { opacity: 0, y: 16 },
-          animate: { opacity: 1, y: 0 },
-          transition: { duration: 0.65, delay, ease: EDITORIAL_EASE },
-        };
+  const animateProps = (delay: number) => ({
+    initial: { opacity: 0, y: 16 },
+    animate: { opacity: 1, y: 0 },
+    transition: {
+      duration: prefersReducedMotion ? 0 : 0.65,
+      delay: prefersReducedMotion ? 0 : delay,
+      ease: EDITORIAL_EASE,
+    },
+  });
 
   return (
     <section

@@ -75,8 +75,8 @@ test('BloomHub defines distinct light and dark screenshots for Landing Page, POS
   const bloomhub = getProjectBySlug(PROJECTS, 'bloomhub');
   assert.ok(bloomhub);
   assert.ok(bloomhub.heroMedia);
-  assert.equal(bloomhub.heroMedia.lightSrc, '/assets/aistudio/image_7ea5c2e0.png');
-  assert.equal(bloomhub.heroMedia.darkSrc, '/assets/aistudio/image_36279446.png');
+  assert.equal(bloomhub.heroMedia.lightSrc, '/assets/aistudio/image_7ea5c2e0.webp');
+  assert.equal(bloomhub.heroMedia.darkSrc, '/assets/aistudio/image_36279446.webp');
 
   assert.equal(bloomhub.galleryScreens?.length, 3);
   const screens = bloomhub.galleryScreens!;
@@ -86,12 +86,12 @@ test('BloomHub defines distinct light and dark screenshots for Landing Page, POS
   );
 
   // Verify exact light/dark asset pairings (POS light = 86c0ad76, POS dark = 3b3182b9)
-  assert.equal(screens[0].lightSrc, '/assets/aistudio/image_7ea5c2e0.png');
-  assert.equal(screens[0].darkSrc, '/assets/aistudio/image_36279446.png');
-  assert.equal(screens[1].lightSrc, '/assets/aistudio/image_86c0ad76.png');
-  assert.equal(screens[1].darkSrc, '/assets/aistudio/image_3b3182b9.png');
-  assert.equal(screens[2].lightSrc, '/assets/aistudio/image_3c189ad7.png');
-  assert.equal(screens[2].darkSrc, '/assets/aistudio/image_2d69d70f.png');
+  assert.equal(screens[0].lightSrc, '/assets/aistudio/image_7ea5c2e0.webp');
+  assert.equal(screens[0].darkSrc, '/assets/aistudio/image_36279446.webp');
+  assert.equal(screens[1].lightSrc, '/assets/aistudio/image_86c0ad76.webp');
+  assert.equal(screens[1].darkSrc, '/assets/aistudio/image_3b3182b9.webp');
+  assert.equal(screens[2].lightSrc, '/assets/aistudio/image_3c189ad7.webp');
+  assert.equal(screens[2].darkSrc, '/assets/aistudio/image_2d69d70f.webp');
 
   // Ensure all 6 screenshot paths are unique
   const uniquePaths = new Set(screens.flatMap((s) => [s.lightSrc, s.darkSrc]));
@@ -106,8 +106,8 @@ test('Klasik 3D defines 7 unique gameplay screenshots, v2.5.0 metrics, architect
   const klasik = getProjectBySlug(PROJECTS, 'klasik-3d');
   assert.ok(klasik);
   assert.ok(klasik.heroMedia);
-  assert.equal(klasik.heroMedia.lightSrc, '/assets/aistudio/image_6be637b5.png');
-  assert.equal(klasik.heroMedia.darkSrc, '/assets/aistudio/image_6be637b5.png');
+  assert.equal(klasik.heroMedia.lightSrc, '/assets/aistudio/image_6be637b5.webp');
+  assert.equal(klasik.heroMedia.darkSrc, '/assets/aistudio/image_6be637b5.webp');
 
   assert.equal(klasik.galleryScreens?.length, 7);
   const uniqueScreens = new Set(klasik.galleryScreens!.map((s) => s.lightSrc));
@@ -125,8 +125,8 @@ test("Lilo's Garden defines 5 unique screenshots across landscape/square/portrai
   const lilo = getProjectBySlug(PROJECTS, 'lilos-garden');
   assert.ok(lilo);
   assert.ok(lilo.heroMedia);
-  assert.equal(lilo.heroMedia.lightSrc, '/assets/aistudio/image_5c2426b0.png');
-  assert.equal(lilo.heroMedia.darkSrc, '/assets/aistudio/image_5c2426b0.png');
+  assert.equal(lilo.heroMedia.lightSrc, '/assets/aistudio/image_5c2426b0.webp');
+  assert.equal(lilo.heroMedia.darkSrc, '/assets/aistudio/image_5c2426b0.webp');
 
   assert.equal(lilo.galleryScreens?.length, 5);
   const uniqueScreens = new Set(lilo.galleryScreens!.map((s) => s.lightSrc));
@@ -152,8 +152,8 @@ test('aSEEt defines 5 unique landscape screenshots, metrics, 4-layer architectur
   const aseet = getProjectBySlug(PROJECTS, 'aseet');
   assert.ok(aseet);
   assert.ok(aseet.heroMedia);
-  assert.equal(aseet.heroMedia.lightSrc, '/assets/aistudio/image_7f14454e.png');
-  assert.equal(aseet.heroMedia.darkSrc, '/assets/aistudio/image_7f14454e.png');
+  assert.equal(aseet.heroMedia.lightSrc, '/assets/aistudio/image_7f14454e.webp');
+  assert.equal(aseet.heroMedia.darkSrc, '/assets/aistudio/image_7f14454e.webp');
 
   assert.equal(aseet.galleryScreens?.length, 5);
   const uniqueScreens = new Set(aseet.galleryScreens!.map((s) => s.lightSrc));

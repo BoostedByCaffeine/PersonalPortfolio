@@ -14,6 +14,8 @@ interface BrandMarkProps {
   isHovered?: boolean;
   /** External focus state from parent link wrapper. */
   isFocused?: boolean;
+  /** Optional scroll threshold in px before morphing into compact AV monogram. */
+  scrollThreshold?: number;
   className?: string;
 }
 
@@ -53,6 +55,7 @@ export default function BrandMark({
   state: controlledState,
   isHovered = false,
   isFocused = false,
+  scrollThreshold = BRAND_MARK_GEOMETRY.scrollThresholdPx,
   className = 'h-8 w-[88px]',
 }: BrandMarkProps) {
   const scrollY = useSyncExternalStore(
@@ -73,6 +76,7 @@ export default function BrandMark({
       isHovered,
       isFocused,
       prefersReducedMotion,
+      scrollThreshold,
     });
 
   return (

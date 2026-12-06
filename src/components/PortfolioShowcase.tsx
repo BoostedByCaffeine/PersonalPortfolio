@@ -1,7 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { PROJECTS, type ProjectItem } from '../data/projects';
+import {
+  buildProjectRelativeUrl,
+  parseProjectSlugFromSearch,
+} from '../lib/drawerNavigation';
 import {
   getAdjacentProjects,
   getProjectBySlug,
@@ -12,8 +16,42 @@ import EditorialReveal from './EditorialReveal';
 import FeaturedProjectCard from './FeaturedProjectCard';
 import LabProjectCard from './LabProjectCard';
 
+const URL_CHANGE_EVENT = 'portfolio:urlchange';
+
+function subscribeUrlProject(callback: () => void) {
+  window.addEventListener('popstate', callback);
+  window.addEventListener(URL_CHANGE_EVENT, callback);
+  return () => {
+    window.removeEventListener('popstate', callback);
+    window.removeEventListener(URL_CHANGE_EVENT, callback);
+  };
+}
+
+function getUrlProjectSnapshot(): string | null {
+  return parseProjectSlugFromSearch(window.location.search, PROJECTS);
+}
+
+function getServerUrlProjectSnapshot(): string | null {
+  return null;
+}
+
+function syncUrlProject(nextSlug: string | null, mode: 'push' | 'replace') {
+  if (typeof window === 'undefined') return;
+  const nextUrl = buildProjectRelativeUrl(window.location.href, nextSlug);
+  if (mode === 'push') {
+    window.history.pushState({ project: nextSlug }, '', nextUrl);
+  } else {
+    window.history.replaceState({ project: nextSlug }, '', nextUrl);
+  }
+  window.dispatchEvent(new Event(URL_CHANGE_EVENT));
+}
+
 export default function PortfolioShowcase() {
-  const [activeSlug, setActiveSlug] = useState<string | null>(null);
+  const activeSlug = useSyncExternalStore(
+    subscribeUrlProject,
+    getUrlProjectSnapshot,
+    getServerUrlProjectSnapshot,
+  );
 
   const majorProjects = getProjectsByTier(PROJECTS, 'major');
   const labProjects = getProjectsByTier(PROJECTS, 'hobbyist');
@@ -24,7 +62,13 @@ export default function PortfolioShowcase() {
     : { previous: null, next: null };
 
   const handleSelectProject = (project: ProjectItem) => {
-    setActiveSlug(project.slug);
+    // Push when opening from closed so Back closes the drawer; replace when cycling inside
+    const mode = activeSlug === null ? 'push' : 'replace';
+    syncUrlProject(project.slug, mode);
+  };
+
+  const handleCloseDrawer = () => {
+    syncUrlProject(null, 'replace');
   };
 
   return (
@@ -33,31 +77,36 @@ export default function PortfolioShowcase() {
       <section
         id="work"
         aria-labelledby="selected-work-heading"
-        className="w-full bg-[#FAFAFA] dark:bg-[#09090B] transition-colors duration-200"
+        className="w-full bg-[#FAFAFA] transition-colors duration-200 dark:bg-[#09090B]"
       >
         <div className="mx-auto max-w-6xl px-6 py-20 sm:py-24 lg:px-8 lg:py-28">
-          <EditorialReveal>
-            <div className="mb-12 flex flex-col gap-2 border-b border-[#E4E4E7] pb-5 dark:border-[#27272A] sm:flex-row sm:items-end sm:justify-between">
+          <div className="mb-12">
+            <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
               <div className="flex items-baseline gap-3">
                 <span className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
                   01.
                 </span>
-                <h2
-                  id="selected-work-heading"
-                  className="font-serif text-2xl font-medium tracking-[-0.02em] text-[#09090B] dark:text-[#FAFAFA] sm:text-3xl"
-                >
-                  Selected Client Work
-                </h2>
+                <EditorialReveal variant="line">
+                  <h2
+                    id="selected-work-heading"
+                    className="font-serif text-2xl font-medium tracking-[-0.02em] text-[#09090B] dark:text-[#FAFAFA] sm:text-3xl"
+                  >
+                    Selected Client Work
+                  </h2>
+                </EditorialReveal>
               </div>
-              <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
-                Production commerce &amp; multi-branch systems
-              </p>
+              <EditorialReveal delay={0.08} yOffset={10}>
+                <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
+                  Production commerce &amp; multi-branch systems
+                </p>
+              </EditorialReveal>
             </div>
-          </EditorialReveal>
+            <EditorialReveal variant="hairline" />
+          </div>
 
           <div className="space-y-8">
             {majorProjects.map((project) => (
-              <EditorialReveal key={project.id} delay={0.08}>
+              <EditorialReveal key={project.id} delay={0.06}>
                 <FeaturedProjectCard
                   project={project}
                   onSelect={handleSelectProject}
@@ -72,40 +121,42 @@ export default function PortfolioShowcase() {
       <section
         id="lab"
         aria-labelledby="creative-lab-heading"
-        className="w-full border-t border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B] transition-colors duration-200"
+        className="w-full bg-[#FAFAFA] transition-colors duration-200 dark:bg-[#09090B]"
       >
+        <EditorialReveal variant="hairline" />
         <div className="mx-auto max-w-6xl px-6 py-20 sm:py-24 lg:px-8 lg:py-28">
-          <EditorialReveal>
-            <div className="mb-12 flex flex-col gap-2 border-b border-[#E4E4E7] pb-5 dark:border-[#27272A] sm:flex-row sm:items-end sm:justify-between">
+          <div className="mb-12">
+            <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
               <div className="flex items-baseline gap-3">
                 <span className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
                   02.
                 </span>
-                <h2
-                  id="creative-lab-heading"
-                  className="font-serif text-2xl font-medium tracking-[-0.02em] text-[#09090B] dark:text-[#FAFAFA] sm:text-3xl"
-                >
-                  Creative Lab
-                </h2>
+                <EditorialReveal variant="line">
+                  <h2
+                    id="creative-lab-heading"
+                    className="font-serif text-2xl font-medium tracking-[-0.02em] text-[#09090B] dark:text-[#FAFAFA] sm:text-3xl"
+                  >
+                    Creative Lab
+                  </h2>
+                </EditorialReveal>
               </div>
-              <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
-                Interactive WebGL2 studies, storytelling PWAs &amp; local tooling
-              </p>
-            </div>
-          </EditorialReveal>
-
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-            {labProjects.map((project, idx) => (
-              <EditorialReveal
-                key={project.id}
-                delay={idx * 0.08}
-                className="h-full"
-              >
-                <LabProjectCard
-                  project={project}
-                  onSelect={handleSelectProject}
-                />
+              <EditorialReveal delay={0.08} yOffset={10}>
+                <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
+                  Interactive WebGL2 studies, storytelling PWAs &amp; local tooling
+                </p>
               </EditorialReveal>
+            </div>
+            <EditorialReveal variant="hairline" />
+          </div>
+
+          <div className="group/grid grid grid-cols-1 gap-6 md:grid-cols-3">
+            {labProjects.map((project, idx) => (
+              <LabProjectCard
+                key={project.id}
+                project={project}
+                onSelect={handleSelectProject}
+                revealDelay={idx * 0.08}
+              />
             ))}
           </div>
         </div>
@@ -116,7 +167,7 @@ export default function PortfolioShowcase() {
         project={activeProject}
         previousProject={previous}
         nextProject={next}
-        onClose={() => setActiveSlug(null)}
+        onClose={handleCloseDrawer}
         onNavigate={handleSelectProject}
       />
     </>

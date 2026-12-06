@@ -1,46 +1,195 @@
 'use client';
 
-import { motion, useReducedMotion } from 'motion/react';
-import type { ReactNode } from 'react';
+import { useRef, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  motion,
+  useInView,
+  useScroll,
+  useTransform,
+} from 'motion/react';
+import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
+
+export type EditorialRevealVariant = 'fade-up' | 'curtain' | 'line' | 'hairline';
 
 interface EditorialRevealProps {
-  children: ReactNode;
+  children?: ReactNode;
   className?: string;
   delay?: number;
   yOffset?: number;
+  variant?: EditorialRevealVariant;
 }
 
-const EDITORIAL_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
+export const EDITORIAL_EASE: [number, number, number, number] = [
+  0.22, 1, 0.36, 1,
+];
 
 /**
- * Subtle scroll-triggered editorial entrance wrapper powered by motion/react.
- * Respects prefers-reduced-motion and animates compositor-only properties.
+ * Scroll-triggered architectural entrance wrapper powered by motion/react.
+ * Uses an unclipped outer sentinel with useInView(amount: 'some') so curtain
+ * and sticky elements always reveal reliably without clip-path observer stalls,
+ * and uses hydration-safe reduced-motion handling.
  */
 export default function EditorialReveal({
   children,
   className,
   delay = 0,
   yOffset = 20,
+  variant = 'fade-up',
 }: EditorialRevealProps) {
-  const prefersReducedMotion = useReducedMotion();
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const isInView = useInView(sentinelRef, { once: true, amount: 'some' });
+  const prefersReducedMotion = useSafeReducedMotion();
+  const revealed = prefersReducedMotion || isInView;
 
-  if (prefersReducedMotion) {
-    return <div className={className}>{children}</div>;
+  if (variant === 'hairline') {
+    return (
+      <div ref={sentinelRef} className={children ? className : undefined}>
+        <motion.div
+          aria-hidden={!children}
+          initial={false}
+          animate={{ scaleX: revealed ? 1 : 0 }}
+          transition={{
+            duration: prefersReducedMotion ? 0 : 0.65,
+            delay: prefersReducedMotion ? 0 : delay,
+            ease: EDITORIAL_EASE,
+          }}
+          className={`origin-left ${
+            children
+              ? ''
+              : `h-px w-full bg-[#E4E4E7] dark:bg-[#27272A] ${className ?? ''}`
+          }`}
+        >
+          {children}
+        </motion.div>
+      </div>
+    );
+  }
+
+  if (variant === 'line') {
+    return (
+      <div ref={sentinelRef} className={`overflow-hidden ${className ?? ''}`}>
+        <motion.div
+          initial={{ y: '105%' }}
+          animate={{ y: revealed ? '0%' : '105%' }}
+          transition={{
+            duration: prefersReducedMotion ? 0 : 0.62,
+            delay: prefersReducedMotion ? 0 : delay,
+            ease: EDITORIAL_EASE,
+          }}
+        >
+          {children}
+        </motion.div>
+      </div>
+    );
+  }
+
+  if (variant === 'curtain') {
+    return (
+      <div ref={sentinelRef} className={`overflow-hidden ${className ?? ''}`}>
+        <motion.div
+          initial={{ clipPath: 'inset(0% 0% 100% 0%)' }}
+          animate={{
+            clipPath: revealed
+              ? 'inset(0% 0% 0% 0%)'
+              : 'inset(0% 0% 100% 0%)',
+          }}
+          transition={{
+            duration: prefersReducedMotion ? 0 : 0.72,
+            delay: prefersReducedMotion ? 0 : delay,
+            ease: EDITORIAL_EASE,
+          }}
+          className="h-full w-full"
+        >
+          <motion.div
+            initial={{ scale: 1.05 }}
+            animate={{ scale: revealed ? 1 : 1.05 }}
+            transition={{
+              duration: prefersReducedMotion ? 0 : 0.78,
+              delay: prefersReducedMotion ? 0 : delay,
+              ease: EDITORIAL_EASE,
+            }}
+            className="h-full w-full"
+          >
+            {children}
+          </motion.div>
+        </motion.div>
+      </div>
+    );
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: yOffset }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.14 }}
-      transition={{
-        duration: 0.6,
-        delay,
-        ease: EDITORIAL_EASE,
-      }}
-      className={className}
-    >
-      {children}
-    </motion.div>
+    <div ref={sentinelRef} className={className}>
+      <motion.div
+        initial={{ opacity: 0, y: yOffset }}
+        animate={{ opacity: revealed ? 1 : 0, y: revealed ? 0 : yOffset }}
+        transition={{
+          duration: prefersReducedMotion ? 0 : 0.6,
+          delay: prefersReducedMotion ? 0 : delay,
+          ease: EDITORIAL_EASE,
+        }}
+        className="h-full w-full"
+      >
+        {children}
+      </motion.div>
+    </div>
+  );
+}
+
+function subscribeDesktopViewport(callback: () => void) {
+  const mql = window.matchMedia('(min-width: 1024px)');
+  mql.addEventListener('change', callback);
+  return () => mql.removeEventListener('change', callback);
+}
+
+function getDesktopViewportSnapshot() {
+  return window.matchMedia('(min-width: 1024px)').matches;
+}
+
+function getServerDesktopViewportSnapshot() {
+  return false;
+}
+
+interface EditorialParallaxProps {
+  children: ReactNode;
+  className?: string;
+  /** Vertical parallax amplitude in pixels (default 16). */
+  offset?: number;
+  /** When true, applies parallax only at lg+ (1024px+) viewports. */
+  desktopOnly?: boolean;
+}
+
+/**
+ * Passive scroll-linked vertical parallax wrapper using useScroll + useTransform.
+ * Automatically disables under prefers-reduced-motion: reduce.
+ */
+export function EditorialParallax({
+  children,
+  className,
+  offset = 16,
+  desktopOnly = false,
+}: EditorialParallaxProps) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const prefersReducedMotion = useSafeReducedMotion();
+  const isDesktop = useSyncExternalStore(
+    subscribeDesktopViewport,
+    getDesktopViewportSnapshot,
+    getServerDesktopViewportSnapshot,
+  );
+
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ['start end', 'end start'],
+  });
+
+  const activeOffset =
+    prefersReducedMotion || (desktopOnly && !isDesktop) ? 0 : offset;
+  const y = useTransform(scrollYProgress, [0, 1], [-activeOffset, activeOffset]);
+
+  return (
+    <div ref={ref} className={className}>
+      <motion.div style={{ y }} className="h-full w-full">
+        {children}
+      </motion.div>
+    </div>
   );
 }

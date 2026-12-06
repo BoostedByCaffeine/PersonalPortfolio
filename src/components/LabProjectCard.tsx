@@ -2,49 +2,54 @@
 
 import { ArrowUpRight } from 'lucide-react';
 import type { ProjectItem } from '../data/projects';
+import EditorialReveal from './EditorialReveal';
 import ProjectPlaceholderFrame from './ProjectPlaceholderFrame';
 import ThemeAwareImage from './ThemeAwareImage';
 
 interface LabProjectCardProps {
   project: ProjectItem;
   onSelect: (project: ProjectItem) => void;
+  revealDelay?: number;
 }
 
 export default function LabProjectCard({
   project,
   onSelect,
+  revealDelay = 0,
 }: LabProjectCardProps) {
   return (
-    <article className="h-full">
+    <article className="h-full transition-opacity duration-200 [@media(hover:hover)_and_(pointer:fine)]:group-hover/grid:opacity-55 [@media(hover:hover)_and_(pointer:fine)]:hover:!opacity-100">
       <button
         type="button"
         onClick={() => onSelect(project)}
         aria-label={`View ${project.title} Case Study`}
-        className="group flex h-full w-full cursor-pointer flex-col border border-[#E4E4E7] bg-white text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#111113] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+        className="group flex h-full w-full cursor-pointer flex-col border border-[#E4E4E7] bg-white text-left transition-colors duration-200 hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#111113] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
       >
-        {/* Top: 4:3 Real Preview Media (when available) or Architectural Placeholder */}
+        {/* Top: 4:3 Real Preview Media wrapped in architectural curtain reveal */}
         <div className="w-full overflow-hidden border-b border-[#E4E4E7] dark:border-[#27272A]">
-          {project.heroMedia ? (
-            <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#111113]">
-              <ThemeAwareImage
-                lightSrc={project.heroMedia.lightSrc}
-                darkSrc={project.heroMedia.darkSrc}
-                alt={project.heroMedia.alt}
-                sizes="(max-width: 768px) 100vw, 380px"
-                className="h-full w-full"
-                imgClassName="block h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
+          <EditorialReveal variant="curtain" delay={revealDelay}>
+            {project.heroMedia ? (
+              <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#111113]">
+                <ThemeAwareImage
+                  lightSrc={project.heroMedia.lightSrc}
+                  darkSrc={project.heroMedia.darkSrc}
+                  alt={project.heroMedia.alt}
+                  sizes="(max-width: 768px) 100vw, 380px"
+                  className="h-full w-full"
+                  imgClassName="block h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
+                />
+              </div>
+            ) : (
+              <ProjectPlaceholderFrame
+                label={project.placeholderLabel}
+                tone={project.placeholderTone}
+                iconType={project.iconType}
+                aspectRatio={project.aspectRatio}
+                showRegistrationMarks
+                compact
               />
-            </div>
-          ) : (
-            <ProjectPlaceholderFrame
-              label={project.placeholderLabel}
-              tone={project.placeholderTone}
-              iconType={project.iconType}
-              aspectRatio={project.aspectRatio}
-              showRegistrationMarks
-              compact
-            />
-          )}
+            )}
+          </EditorialReveal>
         </div>
 
         {/* Body: Unboxed Editorial Typography & Hairline Footer */}
@@ -101,4 +106,3 @@ export default function LabProjectCard({
     </article>
   );
 }
-

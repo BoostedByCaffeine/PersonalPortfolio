@@ -109,3 +109,9 @@
   }
 }
 
+/* Tactile radial View Transitions API wipe for Light/Dark toggle */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
