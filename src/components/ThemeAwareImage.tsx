@@ -28,6 +28,24 @@ export default function ThemeAwareImage({
   className = '',
   imgClassName = 'block h-auto w-full object-cover object-top',
 }: ThemeAwareImageProps) {
+  if (lightSrc === darkSrc) {
+    return (
+      <div className={`relative w-full overflow-hidden ${className}`}>
+        <Image
+          src={lightSrc}
+          alt={alt}
+          width={width}
+          height={height}
+          sizes={sizes}
+          priority={priority}
+          referrerPolicy="no-referrer"
+          data-theme-variant="shared"
+          className={imgClassName}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className={`relative w-full overflow-hidden ${className}`}>
       <Image

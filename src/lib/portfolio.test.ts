@@ -102,3 +102,51 @@ test('BloomHub defines distinct light and dark screenshots for Landing Page, POS
   assert.equal(bloomhub.liveUrl, 'https://bloomhub.shop');
 });
 
+test('Klasik 3D defines 7 unique gameplay screenshots, v2.5.0 metrics, architecture layers, and live/repo links', () => {
+  const klasik = getProjectBySlug(PROJECTS, 'klasik-3d');
+  assert.ok(klasik);
+  assert.ok(klasik.heroMedia);
+  assert.equal(klasik.heroMedia.lightSrc, '/assets/aistudio/image_6be637b5.png');
+  assert.equal(klasik.heroMedia.darkSrc, '/assets/aistudio/image_6be637b5.png');
+
+  assert.equal(klasik.galleryScreens?.length, 7);
+  const uniqueScreens = new Set(klasik.galleryScreens!.map((s) => s.lightSrc));
+  assert.equal(uniqueScreens.size, 7);
+  assert.equal(klasik.metrics?.length, 4);
+  assert.equal(klasik.architectureLayers?.length, 4);
+  assert.equal(klasik.liveUrl, 'https://boostedbycaffeine.github.io/Klasik3D/');
+  assert.equal(
+    klasik.repoUrl,
+    'https://github.com/BoostedByCaffeine/Klasik3D.git',
+  );
+});
+
+test("Lilo's Garden defines 5 unique screenshots across landscape/square/portrait orientations plus live and repo links", () => {
+  const lilo = getProjectBySlug(PROJECTS, 'lilos-garden');
+  assert.ok(lilo);
+  assert.ok(lilo.heroMedia);
+  assert.equal(lilo.heroMedia.lightSrc, '/assets/aistudio/image_5c2426b0.png');
+  assert.equal(lilo.heroMedia.darkSrc, '/assets/aistudio/image_5c2426b0.png');
+
+  assert.equal(lilo.galleryScreens?.length, 5);
+  const uniqueScreens = new Set(lilo.galleryScreens!.map((s) => s.lightSrc));
+  assert.equal(uniqueScreens.size, 5);
+  assert.deepEqual(
+    lilo.galleryScreens!.map((s) => s.orientation),
+    ['landscape', 'square', 'portrait', 'portrait', 'portrait'],
+  );
+
+  assert.equal(lilo.metrics?.length, 4);
+  assert.equal(lilo.architectureLayers?.length, 4);
+  assert.equal(
+    lilo.liveUrl,
+    'https://boostedbycaffeine.github.io/Lilo-s-Garden/',
+  );
+  assert.equal(
+    lilo.repoUrl,
+    'https://github.com/BoostedByCaffeine/Lilo-s-Garden.git',
+  );
+});
+
+
+

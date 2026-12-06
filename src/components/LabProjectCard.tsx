@@ -3,6 +3,7 @@
 import { ArrowUpRight } from 'lucide-react';
 import type { ProjectItem } from '../data/projects';
 import ProjectPlaceholderFrame from './ProjectPlaceholderFrame';
+import ThemeAwareImage from './ThemeAwareImage';
 
 interface LabProjectCardProps {
   project: ProjectItem;
@@ -21,16 +22,29 @@ export default function LabProjectCard({
         aria-label={`View ${project.title} Case Study`}
         className="group flex h-full w-full cursor-pointer flex-col border border-[#E4E4E7] bg-white text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#111113] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
       >
-        {/* Top: 4:3 Placeholder Box */}
-        <div className="w-full border-b border-[#E4E4E7] dark:border-[#27272A]">
-          <ProjectPlaceholderFrame
-            label={project.placeholderLabel}
-            tone={project.placeholderTone}
-            iconType={project.iconType}
-            aspectRatio={project.aspectRatio}
-            showRegistrationMarks
-            compact
-          />
+        {/* Top: 4:3 Real Preview Media (when available) or Architectural Placeholder */}
+        <div className="w-full overflow-hidden border-b border-[#E4E4E7] dark:border-[#27272A]">
+          {project.heroMedia ? (
+            <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#111113]">
+              <ThemeAwareImage
+                lightSrc={project.heroMedia.lightSrc}
+                darkSrc={project.heroMedia.darkSrc}
+                alt={project.heroMedia.alt}
+                sizes="(max-width: 768px) 100vw, 380px"
+                className="h-full w-full"
+                imgClassName="block h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+            </div>
+          ) : (
+            <ProjectPlaceholderFrame
+              label={project.placeholderLabel}
+              tone={project.placeholderTone}
+              iconType={project.iconType}
+              aspectRatio={project.aspectRatio}
+              showRegistrationMarks
+              compact
+            />
+          )}
         </div>
 
         {/* Body: Unboxed Editorial Typography & Hairline Footer */}
@@ -58,6 +72,13 @@ export default function LabProjectCard({
             <p className="mt-4 font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
               {project.tags.join(' · ')}
             </p>
+
+            {project.galleryScreens && project.galleryScreens.length > 0 && (
+              <p className="mt-2 font-mono text-[11px] tabular-nums text-[#52525B] dark:text-[#D4D4D8]">
+                {project.galleryScreens.length} screens
+                {project.liveUrl ? ' · Playable live' : ''}
+              </p>
+            )}
           </div>
 
           {/* Concise Role / Transparency Footer Line */}
@@ -66,7 +87,10 @@ export default function LabProjectCard({
               <span className="font-medium text-[#18181B] dark:text-[#FAFAFA]">
                 {project.role}
               </span>
-              <span className="mx-1.5 text-[#D4D4D8] dark:text-[#3F3F46]" aria-hidden="true">
+              <span
+                className="mx-1.5 text-[#D4D4D8] dark:text-[#3F3F46]"
+                aria-hidden="true"
+              >
                 ·
               </span>
               <span>{project.buildApproach}</span>
@@ -77,3 +101,4 @@ export default function LabProjectCard({
     </article>
   );
 }
+

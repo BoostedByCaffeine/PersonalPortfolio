@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  Code2,
   Layers,
   Maximize2,
   X,
@@ -33,9 +34,16 @@ export function CaseStudyBody({
   project: ProjectItem;
   onInspectScreen?: (screen: ProjectScreenItem) => void;
 }) {
+  const hasThemeAdaptiveHero =
+    project.heroMedia &&
+    project.heroMedia.lightSrc !== project.heroMedia.darkSrc;
+  const hasThemeAdaptiveGallery = Boolean(
+    project.galleryScreens?.some((screen) => screen.lightSrc !== screen.darkSrc),
+  );
+
   return (
     <div className="space-y-10 px-6 py-7 sm:px-8 sm:py-8">
-      {/* 2. Hero Visual (Theme-reactive screenshot when available, else architectural placeholder) */}
+      {/* 2. Hero Visual (Screenshot when available, else architectural placeholder) */}
       <div className="border border-[#E4E4E7] bg-white dark:border-[#27272A] dark:bg-[#09090B]">
         {project.heroMedia ? (
           <div>
@@ -48,7 +56,9 @@ export function CaseStudyBody({
             {project.heroMedia.caption && (
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E4E7] bg-[#FAFAFA] px-4 py-2.5 font-mono text-[11px] text-[#71717A] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#A1A1AA]">
                 <span>{project.heroMedia.caption}</span>
-                <span>Synced with theme</span>
+                <span>
+                  {hasThemeAdaptiveHero ? 'Synced with theme' : 'Live capture'}
+                </span>
               </div>
             )}
           </div>
@@ -177,10 +187,10 @@ export function CaseStudyBody({
               id="drawer-architecture-heading"
               className="font-serif text-xl font-medium tracking-[-0.015em] text-[#09090B] dark:text-[#FAFAFA]"
             >
-              4-Layer System Architecture
+              {project.architectureHeading ?? '4-Layer System Architecture'}
             </h3>
             <span className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
-              Modular Monolith
+              {project.architectureTag ?? 'Modular Monolith'}
             </span>
           </div>
 
@@ -207,7 +217,7 @@ export function CaseStudyBody({
         </section>
       )}
 
-      {/* 5. Production Interface Showcase (Theme-reactive) OR Visual Wireframe Exploration */}
+      {/* 5. Production Interface Showcase (Screenshots) OR Visual Wireframe Exploration */}
       <section aria-labelledby="drawer-wireframes-heading">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3
@@ -220,54 +230,85 @@ export function CaseStudyBody({
           </h3>
           <span className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
             {project.galleryScreens && project.galleryScreens.length > 0
-              ? `${project.galleryScreens.length} screens · Light / Dark adaptive`
+              ? `${project.galleryScreens.length} screens · ${
+                  hasThemeAdaptiveGallery
+                    ? 'Light / Dark adaptive'
+                    : 'Click to inspect'
+                }`
               : `${project.wireframeLabels.length} artifacts`}
           </span>
         </div>
 
         {project.galleryScreens && project.galleryScreens.length > 0 ? (
-          <div className="mt-4 space-y-5">
-            {project.galleryScreens.map((screen) => (
-              <figure
-                key={screen.id}
-                className="border border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#161618]"
-              >
-                <button
-                  type="button"
-                  onClick={() => onInspectScreen?.(screen)}
-                  aria-label={`Inspect ${screen.title} full screen`}
-                  className="group relative block w-full cursor-zoom-in overflow-hidden bg-white text-left dark:bg-[#09090B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+          <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2">
+            {project.galleryScreens.map((screen) => {
+              const isCompactRatio =
+                screen.orientation === 'portrait' ||
+                screen.orientation === 'square';
+              return (
+                <figure
+                  key={screen.id}
+                  className={`flex flex-col border border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#161618] ${
+                    isCompactRatio ? '' : 'sm:col-span-2'
+                  }`}
                 >
-                  <ThemeAwareImage
-                    lightSrc={screen.lightSrc}
-                    darkSrc={screen.darkSrc}
-                    alt={screen.alt}
-                    sizes="(max-width: 768px) 100vw, 640px"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-3 bottom-3 inline-flex items-center gap-1.5 border border-[#09090B]/20 bg-white/95 px-2.5 py-1 font-mono text-[10px] text-[#09090B] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 dark:border-[#FAFAFA]/20 dark:bg-[#09090B]/95 dark:text-[#FAFAFA]"
+                  <button
+                    type="button"
+                    onClick={() => onInspectScreen?.(screen)}
+                    aria-label={`Inspect ${screen.title} full screen`}
+                    className={`group relative block w-full cursor-zoom-in overflow-hidden text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] ${
+                      isCompactRatio
+                        ? 'architectural-dot-grid flex h-[340px] items-center justify-center bg-[#F4F4F5] p-3.5 dark:bg-[#141416]'
+                        : 'bg-white dark:bg-[#09090B]'
+                    }`}
                   >
-                    <Maximize2 className="h-3 w-3" strokeWidth={1.5} />
-                    <span>Inspect</span>
-                  </span>
-                </button>
+                    <ThemeAwareImage
+                      lightSrc={screen.lightSrc}
+                      darkSrc={screen.darkSrc}
+                      alt={screen.alt}
+                      width={screen.width}
+                      height={screen.height}
+                      sizes={
+                        isCompactRatio
+                          ? '(max-width: 768px) 100vw, 320px'
+                          : '(max-width: 768px) 100vw, 640px'
+                      }
+                      className={
+                        isCompactRatio
+                          ? 'flex h-full w-full items-center justify-center'
+                          : ''
+                      }
+                      imgClassName={
+                        isCompactRatio
+                          ? 'block max-h-full w-auto max-w-full border border-[#D4D4D8] object-contain shadow-xs dark:border-[#27272A]'
+                          : 'block h-auto w-full object-cover object-top'
+                      }
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-3 bottom-3 inline-flex items-center gap-1.5 border border-[#09090B]/20 bg-white/95 px-2.5 py-1 font-mono text-[10px] text-[#09090B] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 dark:border-[#FAFAFA]/20 dark:bg-[#09090B]/95 dark:text-[#FAFAFA]"
+                    >
+                      <Maximize2 className="h-3 w-3" strokeWidth={1.5} />
+                      <span>Inspect</span>
+                    </span>
+                  </button>
 
-                <figcaption className="border-t border-[#E4E4E7] bg-white px-4 py-3.5 dark:border-[#27272A] dark:bg-[#111113]">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-xs font-medium text-[#09090B] dark:text-[#FAFAFA]">
-                      {screen.title}
-                    </span>
-                    <span className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                      {screen.index}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
-                    {screen.subtitle}
-                  </p>
-                </figcaption>
-              </figure>
-            ))}
+                  <figcaption className="flex-1 border-t border-[#E4E4E7] bg-white px-4 py-3.5 dark:border-[#27272A] dark:bg-[#111113]">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-xs font-medium text-[#09090B] dark:text-[#FAFAFA]">
+                        {screen.title}
+                      </span>
+                      <span className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                        {screen.index}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
+                      {screen.subtitle}
+                    </p>
+                  </figcaption>
+                </figure>
+              );
+            })}
           </div>
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -507,25 +548,42 @@ export default function CaseStudyDrawer({
                   </button>
                 </div>
 
-                {project.liveUrl ? (
-                  <a
-                    href={project.liveUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-sm border border-[#09090B] bg-[#09090B] px-3.5 py-2 font-mono text-[11px] font-medium text-white transition-colors duration-150 hover:bg-[#27272A] dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
-                  >
-                    <span>{project.liveUrl.replace(/^https?:\/\//, '')}</span>
-                    <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    disabled
-                    className="inline-flex min-h-9 cursor-not-allowed items-center rounded-sm border border-[#E4E4E7] bg-[#FAFAFA] px-3.5 py-1.5 font-mono text-[11px] text-[#71717A] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#A1A1AA] whitespace-nowrap"
-                  >
-                    Live Preview Coming Soon
-                  </button>
-                )}
+                <div className="flex items-center gap-2">
+                  {project.repoUrl && (
+                    <a
+                      href={project.repoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-sm border border-[#E4E4E7] bg-white px-3 py-2 font-mono text-[11px] font-medium text-[#18181B] transition-colors duration-150 hover:border-[#09090B] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                    >
+                      <Code2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      <span>GitHub</span>
+                    </a>
+                  )}
+
+                  {project.liveUrl ? (
+                    <a
+                      href={project.liveUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-sm border border-[#09090B] bg-[#09090B] px-3.5 py-2 font-mono text-[11px] font-medium text-white transition-colors duration-150 hover:bg-[#27272A] dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                    >
+                      <span>
+                        {project.liveLabel ??
+                          project.liveUrl.replace(/^https?:\/\//, '')}
+                      </span>
+                      <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      className="inline-flex min-h-9 cursor-not-allowed items-center rounded-sm border border-[#E4E4E7] bg-[#FAFAFA] px-3.5 py-1.5 font-mono text-[11px] text-[#71717A] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#A1A1AA] whitespace-nowrap"
+                    >
+                      Live Preview Coming Soon
+                    </button>
+                  )}
+                </div>
               </footer>
             </>
           )}
@@ -553,7 +611,11 @@ export default function CaseStudyDrawer({
                   <span aria-hidden="true">·</span>
                   <span>{project?.title}</span>
                   <span aria-hidden="true">·</span>
-                  <span>Adaptive Light / Dark UI</span>
+                  <span>
+                    {activeScreen.lightSrc !== activeScreen.darkSrc
+                      ? 'Adaptive Light / Dark UI'
+                      : 'Production Capture'}
+                  </span>
                 </div>
                 <div className="mt-0.5 truncate text-sm font-medium text-[#09090B] dark:text-[#FAFAFA]">
                   {activeScreen.title}
@@ -571,12 +633,16 @@ export default function CaseStudyDrawer({
             </div>
 
             <div className="bg-[#FAFAFA] p-3 dark:bg-[#09090B] sm:p-5">
-              <div className="border border-[#E4E4E7] dark:border-[#27272A]">
+              <div className="flex items-center justify-center border border-[#E4E4E7] bg-white p-2 dark:border-[#27272A] dark:bg-[#111113]">
                 <ThemeAwareImage
                   lightSrc={activeScreen.lightSrc}
                   darkSrc={activeScreen.darkSrc}
                   alt={activeScreen.alt}
+                  width={activeScreen.width}
+                  height={activeScreen.height}
                   sizes="(max-width: 1280px) 100vw, 1152px"
+                  className="flex items-center justify-center"
+                  imgClassName="block max-h-[74vh] w-auto max-w-full object-contain"
                 />
               </div>
               <p className="mt-3 text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
