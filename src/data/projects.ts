@@ -3,6 +3,35 @@ export type ProjectAspectRatio = '16:9' | '4:3';
 export type ProjectIconType = 'layout-dashboard' | 'box' | 'flower-2' | 'grid-3x3';
 export type PlaceholderTone = 'light-gray' | 'mid-gray' | 'soft-gray' | 'dark-graphite';
 
+export interface ProjectThemeMedia {
+  lightSrc: string;
+  darkSrc: string;
+  alt: string;
+  caption?: string;
+}
+
+export interface ProjectScreenItem {
+  id: string;
+  index: string;
+  title: string;
+  subtitle: string;
+  lightSrc: string;
+  darkSrc: string;
+  alt: string;
+}
+
+export interface ProjectMetricItem {
+  label: string;
+  value: string;
+  detail?: string;
+}
+
+export interface ProjectArchitectureLayer {
+  index: string;
+  name: string;
+  summary: string;
+}
+
 export interface ProjectItem {
   id: string;
   index: string;
@@ -22,6 +51,11 @@ export interface ProjectItem {
   problemStatement: string;
   uxDecisions: string[];
   wireframeLabels: string[];
+  heroMedia?: ProjectThemeMedia;
+  galleryScreens?: ProjectScreenItem[];
+  metrics?: ProjectMetricItem[];
+  architectureLayers?: ProjectArchitectureLayer[];
+  liveUrl?: string;
 }
 
 export const PROJECTS: ProjectItem[] = [
@@ -31,29 +65,132 @@ export const PROJECTS: ProjectItem[] = [
     slug: 'bloomhub',
     title: 'BloomHub',
     tier: 'major',
-    clientOrContext: 'Client Project — Multi-Branch Commerce & Stock System',
+    clientOrContext:
+      'Capstone Client Platform — Annsthetic Flowers & Gift (Sipocot & Daet Branches)',
     aspectRatio: '16:9',
-    placeholderLabel: 'BloomHub UI Preview — 16:9 Placeholder',
+    placeholderLabel: 'BloomHub Platform — Adaptive Light & Dark UI',
     placeholderTone: 'light-gray',
     iconType: 'layout-dashboard',
-    tags: ['UI/UX', 'Commerce', 'Multi-Branch'],
-    role: 'UI/UX Design, Systems Architecture & QA',
-    buildApproach: 'Lead UX & Schema Architecture + Agentic AI-Assisted Implementation',
-    stack: ['PHP', 'MySQL', 'JavaScript', 'Bootstrap'],
+    tags: [
+      'UI/UX Architecture',
+      'Multi-Branch POS',
+      'FEFO/FIFO Inventory',
+      'Analytics',
+    ],
+    role: 'Co-Researcher, UI/UX Designer & Systems Architect',
+    buildApproach:
+      'Lead UX, 4-Layer Architecture & Manual QA + Agentic AI-Assisted Implementation',
+    stack: [
+      'PHP 8.2',
+      'MySQL 8.0 / PDO',
+      'JavaScript',
+      'Bootstrap 5',
+      'Chart.js',
+      'ESC/POS',
+    ],
     summary:
-      'Unified point-of-sale, multi-branch inventory reconciliation, and staff audit workflows designed for rapid front-counter operation with zero stock drift across retail locations.',
+      'A production multi-branch floral management platform (bloomhub.shop) unifying customer e-commerce, quote-first custom bouquet ordering, counter POS with ESC/POS thermal tagging, FEFO/FIFO perishable stock control, and branch profit/spoilage analytics for Annsthetic Flowers & Gift.',
     problemStatement:
-      'Independent multi-branch retail operators frequently lose margin to disconnected spreadsheets, slow checkout handoffs, and delayed stock transfers between storefronts. BloomHub was architected to consolidate branch-level SKUs, cashier POS terminals, and auditable order receipts into one predictable relational interface with minimal training overhead.',
+      'Operating physical branches in Sipocot, Camarines Sur and Daet, Camarines Norte (30–50 daily walk-in and online customers per branch), Annsthetic Flowers & Gift previously relied on manual messaging, paper receipts, and untracked flower batches—creating concurrent overselling, perishable stem spoilage, delayed custom quotes, and opaque branch margins. BloomHub consolidates storefront commerce, cashier POS terminals, recipe-driven inventory, and executive financial reporting into one relational 4-layer monolith.',
+    heroMedia: {
+      lightSrc: '/assets/aistudio/image_7ea5c2e0.png',
+      darkSrc: '/assets/aistudio/image_36279446.png',
+      alt: 'BloomHub customer storefront landing page for Annsthetic Flowers',
+      caption: 'Storefront · POS Terminal · Owner Analytics — Adaptive Light / Dark UI',
+    },
+    galleryScreens: [
+      {
+        id: 'bloomhub-landing',
+        index: '01',
+        title: 'Storefront Landing Page',
+        subtitle:
+          'Public Annsthetic Flowers storefront featuring catalog browsing, quote-first custom bouquet entry, order tracking, and synchronized light/dark theme support.',
+        lightSrc: '/assets/aistudio/image_7ea5c2e0.png',
+        darkSrc: '/assets/aistudio/image_36279446.png',
+        alt: 'BloomHub storefront landing page for Annsthetic Flowers',
+      },
+      {
+        id: 'bloomhub-pos',
+        index: '02',
+        title: 'Point of Sale Terminal',
+        subtitle:
+          'Branch-scoped cashier workspace displaying BOM-computed buildable stock, live COGS and gross margin tags per bouquet, walk-in discounts, and ESC/POS thermal receipt and barcode printing.',
+        lightSrc: '/assets/aistudio/image_86c0ad76.png',
+        darkSrc: '/assets/aistudio/image_3b3182b9.png',
+        alt: 'BloomHub branch Point of Sale terminal with bouquet margin tags, shopping bag, and live COGS profit summary',
+      },
+      {
+        id: 'bloomhub-analytics',
+        index: '03',
+        title: 'Owner Analytics Dashboard',
+        subtitle:
+          'Global and per-branch executive reporting covering revenue, completed orders, COGS, spoilage loss, gross and net profit, Sales ROI %, active stock batches, and SheetJS (.xlsx) exports.',
+        lightSrc: '/assets/aistudio/image_3c189ad7.png',
+        darkSrc: '/assets/aistudio/image_2d69d70f.png',
+        alt: 'BloomHub Owner Analytics Dashboard displaying global branch revenue, gross and net profit, COGS, spoilage cost, and Revenue vs. Gross Profit trends',
+      },
+    ],
+    metrics: [
+      {
+        label: 'UAT Functionality',
+        value: '94.61%',
+        detail: 'ISO/IEC 9126 (n=27)',
+      },
+      {
+        label: 'UAT Usability',
+        value: '93.65%',
+        detail: '100% nav & clarity',
+      },
+      {
+        label: 'Functional Tests',
+        value: '49 / 52',
+        detail: '94.23% pass rate',
+      },
+      {
+        label: 'Relational Schema',
+        value: '30+ Tables',
+        detail: '23 core ERD entities',
+      },
+    ],
+    architectureLayers: [
+      {
+        index: 'L1',
+        name: 'Client & Counter Hardware',
+        summary:
+          'Bootstrap 5, dual light/dark CSS tokens, Vanilla JS, Chart.js, SheetJS (.xlsx export), USB 1D barcode scanner, and POS58/80mm ESC/POS thermal printers via QZ Tray WebSocket / Win32 RawPrinter with browser print fallback.',
+      },
+      {
+        index: 'L2',
+        name: 'Security & Session Guard',
+        summary:
+          'Isolated staff and customer session namespaces (20-min passive timeout), RBAC + branch scoping, Bcrypt + 6-digit Email OTP 2FA with hashed recovery codes, RA 10173 Data Privacy consent logging, and server-side checkout price recalculation.',
+      },
+      {
+        index: 'L3',
+        name: 'Domain & Calculation Engines',
+        summary:
+          'Modular PHP 8.2+ services driving Hybrid FEFO/FIFO stock deduction, BOM recipe buildability, split-horizon perishable deferral, dual-ledger Money Bouquets, COGS snapshots, and digital payment proof validation.',
+      },
+      {
+        index: 'L4',
+        name: 'Data & Cloud Services',
+        summary:
+          'Cloud MySQL 8.0 / MariaDB via native PDO (emulated prepares disabled) across 30+ normalized tables, deployed to Hostinger Cloud (bloomhub.shop) with PHPMailer v7.1 SMTP notifications.',
+      },
+    ],
     uxDecisions: [
-      'Designed a high-contrast, keyboard-first POS checkout layout that keeps line-item adjustments, tax totals, and payment capture above the fold on 13-inch counter terminals.',
-      'Structured branch inventory views around explicit stock-state deltas (on-hand, reserved, in-transit) to eliminate silent double-selling during concurrent transfers.',
-      'Standardized immutable order receipt and stock audit drawers so store managers can trace every SKU adjustment back to a timestamp, branch ID, and cashier session.',
+      'Engineered a Hybrid FEFO/FIFO + BOM Recipe Engine inside PDO ACID transactions with SELECT ... FOR UPDATE row-level locking: perishable stems deduct by earliest expiry (FEFO) while wrappers and ribbons deduct by oldest delivery (FIFO), with split-horizon deferral holding fresh stem deduction on advance orders scheduled more than 2 days ahead.',
+      'Locked unit supplier cost snapshots (sales_items.si_cost) at checkout and built a Dual-Ledger Money Bouquet engine that isolates pass-through custodial cash bills from store revenue—producing auditable COGS, Spoilage Loss, Gross/Net Profit, Sales ROI %, and Net Sales ROI % across Sipocot and Daet branches.',
+      'Designed a Quote-First Custom Bouquet Builder enforcing balanced composition (minimum 1 flower stem, 1 wrapper, 1 ribbon) with a live florist COGS/markup calculator (+50%/+100%/+150%), paired with a strict 3-hour self-service cancellation window while Pending and an explicit refund state machine.',
+      'Standardized stock units to base PCS (bundle-to-piece conversion) and built pure-PHP 1-bit Code 128-B raster bitmaps (GS v 0) for POS58/80mm thermal barcode stickers alongside manual digital payment proof verification for GCash (13-digit check), BPI Bank Transfer, and Palawan Express (full or 50% downpayment).',
+      'Validated system reliability and UX against ISO/IEC 9126 with 27 end users and 52 functional test cases—achieving 100% functional pass rates on POS/Inventory (19/19) and Thermal Item Tagging (2/2), 94.61% overall Functionality, and 93.65% Usability.',
     ],
     wireframeLabels: [
-      'POS Checkout Flow',
-      'Multi-Branch Inventory View',
-      'Order Receipt & Stock Audit',
+      'Storefront Landing Page',
+      'Point of Sale Terminal',
+      'Owner Analytics Dashboard',
     ],
+    liveUrl: 'https://bloomhub.shop',
   },
   {
     id: 'project-klasik-3d',

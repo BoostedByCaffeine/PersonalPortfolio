@@ -70,3 +70,35 @@ test('getPlaceholderToneStyles marks dark-graphite tone as dark with light ink',
   assert.equal(light.isDark, false);
   assert.ok(light.containerBg.includes('bg-[#EAEAEA]'));
 });
+
+test('BloomHub defines distinct light and dark screenshots for Landing Page, POS, and Analytics Dashboard plus verified capstone metadata', () => {
+  const bloomhub = getProjectBySlug(PROJECTS, 'bloomhub');
+  assert.ok(bloomhub);
+  assert.ok(bloomhub.heroMedia);
+  assert.equal(bloomhub.heroMedia.lightSrc, '/assets/aistudio/image_7ea5c2e0.png');
+  assert.equal(bloomhub.heroMedia.darkSrc, '/assets/aistudio/image_36279446.png');
+
+  assert.equal(bloomhub.galleryScreens?.length, 3);
+  const screens = bloomhub.galleryScreens!;
+  assert.deepEqual(
+    screens.map((s) => s.title),
+    ['Storefront Landing Page', 'Point of Sale Terminal', 'Owner Analytics Dashboard'],
+  );
+
+  // Verify exact light/dark asset pairings (POS light = 86c0ad76, POS dark = 3b3182b9)
+  assert.equal(screens[0].lightSrc, '/assets/aistudio/image_7ea5c2e0.png');
+  assert.equal(screens[0].darkSrc, '/assets/aistudio/image_36279446.png');
+  assert.equal(screens[1].lightSrc, '/assets/aistudio/image_86c0ad76.png');
+  assert.equal(screens[1].darkSrc, '/assets/aistudio/image_3b3182b9.png');
+  assert.equal(screens[2].lightSrc, '/assets/aistudio/image_3c189ad7.png');
+  assert.equal(screens[2].darkSrc, '/assets/aistudio/image_2d69d70f.png');
+
+  // Ensure all 6 screenshot paths are unique
+  const uniquePaths = new Set(screens.flatMap((s) => [s.lightSrc, s.darkSrc]));
+  assert.equal(uniquePaths.size, 6);
+
+  assert.equal(bloomhub.metrics?.length, 4);
+  assert.equal(bloomhub.architectureLayers?.length, 4);
+  assert.equal(bloomhub.liveUrl, 'https://bloomhub.shop');
+});
+

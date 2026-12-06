@@ -3,6 +3,7 @@
 import { ArrowRight } from 'lucide-react';
 import type { ProjectItem } from '../data/projects';
 import ProjectPlaceholderFrame from './ProjectPlaceholderFrame';
+import ThemeAwareImage from './ThemeAwareImage';
 
 interface FeaturedProjectCardProps {
   project: ProjectItem;
@@ -13,6 +14,8 @@ export default function FeaturedProjectCard({
   project,
   onSelect,
 }: FeaturedProjectCardProps) {
+  const secondaryScreens = project.galleryScreens?.slice(1, 3) ?? [];
+
   return (
     <article className="w-full">
       <button
@@ -22,15 +25,61 @@ export default function FeaturedProjectCard({
         className="group block w-full cursor-pointer border border-[#E4E4E7] bg-white text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#111113] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
       >
         <div className="grid grid-cols-1 lg:grid-cols-12 lg:items-stretch">
-          {/* Left Side: Full-bleed 16:9 Architectural Frame (no nested boxes) */}
-          <div className="flex items-center border-b border-[#E4E4E7] bg-[#EAEAEA] dark:border-[#27272A] dark:bg-[#161618] lg:col-span-6 lg:border-r lg:border-b-0">
-            <ProjectPlaceholderFrame
-              label={project.placeholderLabel}
-              tone={project.placeholderTone}
-              iconType={project.iconType}
-              aspectRatio={project.aspectRatio}
-              showRegistrationMarks
-            />
+          {/* Left Side: Theme-reactive Screenshot Contact Sheet (or architectural placeholder fallback) */}
+          <div className="flex flex-col justify-center border-b border-[#E4E4E7] bg-[#F4F4F5] dark:border-[#27272A] dark:bg-[#141416] lg:col-span-6 lg:border-r lg:border-b-0">
+            {project.heroMedia ? (
+              <div className="architectural-dot-grid flex h-full w-full flex-col justify-center p-5 sm:p-7">
+                {/* Primary Hero Plate */}
+                <div className="overflow-hidden border border-[#D4D4D8] bg-white transition-colors duration-200 group-hover:border-[#09090B]/60 dark:border-[#27272A] dark:bg-[#09090B] dark:group-hover:border-[#FAFAFA]/50">
+                  <ThemeAwareImage
+                    lightSrc={project.heroMedia.lightSrc}
+                    darkSrc={project.heroMedia.darkSrc}
+                    alt={project.heroMedia.alt}
+                    sizes="(max-width: 1024px) 100vw, 540px"
+                    priority
+                  />
+                </div>
+
+                {/* Secondary 2-Up Interface Strip (POS + Analytics) */}
+                {secondaryScreens.length > 0 && (
+                  <div className="mt-3 grid grid-cols-2 gap-3">
+                    {secondaryScreens.map((screen) => (
+                      <div key={screen.id} className="space-y-1.5">
+                        <div className="overflow-hidden border border-[#D4D4D8] bg-white dark:border-[#27272A] dark:bg-[#09090B]">
+                          <ThemeAwareImage
+                            lightSrc={screen.lightSrc}
+                            darkSrc={screen.darkSrc}
+                            alt={screen.alt}
+                            sizes="(max-width: 1024px) 50vw, 260px"
+                          />
+                        </div>
+                        <div className="flex items-center justify-between font-mono text-[10px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                          <span className="truncate">{screen.title}</span>
+                          <span className="ml-2 shrink-0">{screen.index}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E4E7] pt-3 font-mono text-[11px] tabular-nums text-[#71717A] dark:border-[#27272A] dark:text-[#A1A1AA]">
+                  <span>Adaptive Light / Dark UI</span>
+                  <span>
+                    {project.galleryScreens
+                      ? `0${project.galleryScreens.length} Production Views`
+                      : 'Live Preview'}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <ProjectPlaceholderFrame
+                label={project.placeholderLabel}
+                tone={project.placeholderTone}
+                iconType={project.iconType}
+                aspectRatio={project.aspectRatio}
+                showRegistrationMarks
+              />
+            )}
           </div>
 
           {/* Right Side: Unboxed Editorial Metadata, Summary & Hairline Transparency Ledger */}
@@ -38,7 +87,7 @@ export default function FeaturedProjectCard({
             <div>
               {/* Quiet unboxed kicker (zero pills) */}
               <div className="flex flex-wrap items-center gap-2 font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                <span className="text-[#09090B] dark:text-[#FAFAFA] font-medium">
+                <span className="font-medium text-[#09090B] dark:text-[#FAFAFA]">
                   {project.index}
                 </span>
                 <span aria-hidden="true">·</span>
@@ -61,6 +110,20 @@ export default function FeaturedProjectCard({
               <p className="mt-5 font-mono text-xs text-[#71717A] dark:text-[#A1A1AA]">
                 {project.tags.join(' · ')}
               </p>
+
+              {/* Quiet inline UAT proof strip when available */}
+              {project.metrics && project.metrics.length > 0 && (
+                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-[#E4E4E7] pt-3.5 font-mono text-[11px] tabular-nums text-[#52525B] dark:border-[#27272A] dark:text-[#A1A1AA]">
+                  {project.metrics.slice(0, 3).map((metric) => (
+                    <span key={metric.label} className="inline-flex items-baseline gap-1.5">
+                      <strong className="font-medium text-[#09090B] dark:text-[#FAFAFA]">
+                        {metric.value}
+                      </strong>
+                      <span>{metric.label}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Hairline-separated Build Transparency Ledger (no card-inside-card box) */}
@@ -104,3 +167,4 @@ export default function FeaturedProjectCard({
     </article>
   );
 }
+
