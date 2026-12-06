@@ -1,0 +1,69 @@
+import type { Metadata } from 'next';
+import { Fraunces, Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
+import './globals.css';
+
+const fraunces = Fraunces({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  style: ['normal', 'italic'],
+  variable: '--font-serif',
+  display: 'swap',
+});
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-sans',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-mono',
+  display: 'swap',
+});
+
+export const metadata: Metadata = {
+  title: 'Anton Valois — UI/UX Designer & Creative Developer',
+  description:
+    'Editorial portfolio of Anton Valois — designing tactile UI/UX systems, relational architecture, and interactive Three.js WebGL experiences.',
+  openGraph: {
+    title: 'Anton Valois — UI/UX Designer & Creative Developer',
+    description:
+      'Editorial portfolio of Anton Valois — designing tactile UI/UX systems, relational architecture, and interactive Three.js WebGL experiences.',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Anton Valois — UI/UX Designer & Creative Developer',
+    description:
+      'Editorial portfolio of Anton Valois — designing tactile UI/UX systems, relational architecture, and interactive Three.js WebGL experiences.',
+  },
+};
+
+const THEME_INIT_SCRIPT = `(function(){try{var k='av-portfolio-theme';var s=localStorage.getItem(k);var d=s==='dark'||(!s&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d){document.documentElement.classList.add('dark');}else{document.documentElement.classList.remove('dark');}}catch(e){}})();`;
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${fraunces.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable} scroll-smooth`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body
+        suppressHydrationWarning
+        className="bg-[#FAFAFA] text-[#18181B] dark:bg-[#09090B] dark:text-[#E4E4E7] font-sans antialiased selection:bg-[#09090B] selection:text-white dark:selection:bg-[#FAFAFA] dark:selection:text-[#09090B] overflow-x-clip transition-colors duration-200"
+      >
+        {children}
+      </body>
+    </html>
+  );
+}
