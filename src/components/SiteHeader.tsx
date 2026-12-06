@@ -10,6 +10,7 @@ const NAV_LINKS = [
   { label: 'Work', href: '#work' },
   { label: 'Lab', href: '#lab' },
   { label: 'Workflow', href: '#workflow' },
+  { label: 'Activity', href: '#activity' },
 ] as const;
 
 const HEADER_COMPRESS_THRESHOLD = 120;

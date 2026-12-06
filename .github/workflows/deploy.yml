@@ -3,6 +3,8 @@ name: Deploy Next.js Portfolio to GitHub Pages
 on:
   push:
     branches: ['main', 'master']
+  schedule:
+    - cron: '0 0 * * *'
   workflow_dispatch:
 
 permissions:
@@ -36,6 +38,11 @@ jobs:
           else
             npm install --no-audit --no-fund
           fi
+
+      - name: Fetch GitHub activity snapshot
+        env:
+          GH_STATS_TOKEN: ${{ secrets.GH_STATS_TOKEN || secrets.GITHUB_TOKEN }}
+        run: node scripts/fetch-github-snapshot.mjs
 
       - name: Build static Next.js export
         env:
