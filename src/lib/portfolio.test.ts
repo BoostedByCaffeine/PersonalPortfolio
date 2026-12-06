@@ -148,5 +148,26 @@ test("Lilo's Garden defines 5 unique screenshots across landscape/square/portrai
   );
 });
 
+test('aSEEt defines 5 unique landscape screenshots, metrics, 4-layer architecture, and live/repo links', () => {
+  const aseet = getProjectBySlug(PROJECTS, 'aseet');
+  assert.ok(aseet);
+  assert.ok(aseet.heroMedia);
+  assert.equal(aseet.heroMedia.lightSrc, '/assets/aistudio/image_7f14454e.png');
+  assert.equal(aseet.heroMedia.darkSrc, '/assets/aistudio/image_7f14454e.png');
 
+  assert.equal(aseet.galleryScreens?.length, 5);
+  const uniqueScreens = new Set(aseet.galleryScreens!.map((s) => s.lightSrc));
+  assert.equal(uniqueScreens.size, 5);
+  assert.deepEqual(
+    aseet.galleryScreens!.map((s) => s.orientation),
+    ['landscape', 'landscape', 'landscape', 'landscape', 'landscape'],
+  );
 
+  assert.equal(aseet.metrics?.length, 4);
+  assert.equal(aseet.architectureLayers?.length, 4);
+  assert.equal(aseet.liveUrl, 'https://boostedbycaffeine.github.io/aSEEt-/');
+  assert.equal(
+    aseet.repoUrl,
+    'https://github.com/BoostedByCaffeine/aSEEt-.git',
+  );
+});

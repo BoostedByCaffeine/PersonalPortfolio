@@ -550,29 +550,166 @@ export const PROJECTS: ProjectItem[] = [
     slug: 'aseet',
     title: 'aSEEt',
     tier: 'hobbyist',
-    clientOrContext: 'Standalone 3D Asset Pipeline Tool',
+    clientOrContext:
+      'Zero-Build WebGL2 & Three.js (r170) 3D Asset Studio & Pre-Flight Optimizer',
     aspectRatio: '4:3',
-    placeholderLabel: 'aSEEt 3D Inspector — 4:3 Placeholder',
+    placeholderLabel: 'aSEEt — WebGL2 & Three.js 3D Asset Studio',
     placeholderTone: 'dark-graphite',
     iconType: 'grid-3x3',
-    tags: ['Three.js', 'Dev Tool', '.glb Pipeline'],
-    role: 'Tooling Designer & Developer',
-    buildApproach: 'Custom Utility Built for Local 3D Asset Inspection',
-    stack: ['Three.js', 'WebGL2', 'JavaScript', '.glb Export'],
+    tags: ['Three.js r170', 'WebGL2', 'File System API', 'GLB Optimizer'],
+    role: 'Solo Tooling Designer & Creative Engineer',
+    buildApproach:
+      'Zero-Build Vanilla ES Modules, Client-Side WebGL2 Pipeline & Direct Disk FS',
+    stack: [
+      'Three.js r170',
+      'WebGL2',
+      'Vanilla ES Modules',
+      'File System API',
+      'IndexedDB',
+      'Tailwind CSS',
+    ],
     summary:
-      'A zero-upload local WebGL2 asset inspector built to audit .glb mesh hierarchy, triangle budgets, UV integrity, and studio lighting before shipping to production.',
+      'A lightweight, zero-build, 100% client-side WebGL2 & Three.js (r170) 3D asset studio and pre-flight game optimizer—supporting 8 model and procedural JS formats, 7 shading modes, material-grouped mesh merging, an integrated JS Code Studio, GLB-to-JS converters, and live local folder watching.',
     problemStatement:
-      'Iterating on real-time 3D web assets often requires bouncing between heavy DCC viewports and production browser builds just to catch inverted normals, bloated textures, or broken pivots. aSEEt provides a single-purpose monochrome studio workbench that inspects local .glb files directly in the browser.',
+      'Built inside BoostedByCaffeine Studios to remove heavy DCC round-trips across Klasik 3D (faceted low-poly, retro nearest-neighbor pixelation, and wireframe checks) and Brewing Bad (emissive glow props, lab fog, animation playback, and procedural Three.js scripts), aSEEt evolved into a zero-build, purely static browser workstation. Every model, texture, and script runs locally in-memory via native WebGL2 with zero uploads, bundlers, or backend dependencies.',
+    heroMedia: {
+      lightSrc: '/assets/aistudio/image_7f14454e.png',
+      darkSrc: '/assets/aistudio/image_7f14454e.png',
+      alt: 'aSEEt obsidian WebGL2 3D Asset Studio showing a mounted local characters folder, batcher.glb rider model, live telemetry HUD, and retro/atmosphere inspector panels',
+      caption: 'aSEEt — Zero-Build WebGL2 & Three.js (r170) 3D Asset Studio',
+    },
+    galleryScreens: [
+      {
+        id: 'aseet-workstation',
+        index: '01',
+        title: 'Full Workstation & Local Project Explorer',
+        subtitle:
+          'Obsidian 3-pane studio layout featuring Klasik3D, Brewing Bad, Neutral Studio, and Custom environment presets, File System Access API local folder mounting with live Watch auto-reload, smart WebGL2 IDLE throttling, retro pixel-scale filtering, atmospheric lab fog, and 1.75m human scale reference.',
+        lightSrc: '/assets/aistudio/image_7f14454e.png',
+        darkSrc: '/assets/aistudio/image_7f14454e.png',
+        alt: 'aSEEt 3-pane workstation inspecting batcher.glb from a mounted local project folder with stylized retro render, atmosphere glow, backface culling, and viewport helper controls',
+        orientation: 'landscape',
+        width: 1917,
+        height: 922,
+      },
+      {
+        id: 'aseet-zen-diagnostics',
+        index: '02',
+        title: 'Zen View & Live WebGL2 Diagnostics HUD',
+        subtitle:
+          'Distraction-free Zen viewport (H) pairing 7 instant shading modes (PBR, Lit+Wire, Wire, Clay, Normals, UV Checker, Unlit), Perspective/Orthographic camera sync, axis presets (ISO/F/BK/L/R/T), interactive orientation gizmo, and live draw-call, triangle, vertex, bounding-box, and texture VRAM telemetry.',
+        lightSrc: '/assets/aistudio/image_8a90bd69.png',
+        darkSrc: '/assets/aistudio/image_8a90bd69.png',
+        alt: 'aSEEt Zen View inspecting a KRAZY 8 character model with the 7 shading modes toolbar, orientation gizmo, and WebGL2 diagnostics HUD showing 55 FPS, 118 draw calls, 40,936 tris, and 7.3 MB texture VRAM',
+        orientation: 'landscape',
+        width: 1917,
+        height: 920,
+      },
+      {
+        id: 'aseet-js-code-studio',
+        index: '03',
+        title: 'JS Code Studio Scratchpad',
+        subtitle:
+          'Slide-over procedural Three.js editor supporting native ES module imports, global THREE injection, starter templates, instant Ctrl+Enter live viewport preview, Ctrl+S direct disk writes, and optional update(delta, elapsed) animation hooks.',
+        lightSrc: '/assets/aistudio/image_3ad630b0.png',
+        darkSrc: '/assets/aistudio/image_3ad630b0.png',
+        alt: 'aSEEt slide-over JS Code Studio scratchpad with Open .js, Save .js, Save As, Run, Templates selector, and live Ctrl+Enter preview status bar',
+        orientation: 'landscape',
+        width: 1917,
+        height: 912,
+      },
+      {
+        id: 'aseet-export-pipeline',
+        index: '04',
+        title: 'Export & GLB-to-JS Conversion Pipeline',
+        subtitle:
+          'Unified export menu converting any loaded or optimized scene into baked Binary GLTF (.GLB) via GLTFExporter, Editable BufferGeometry (.JS), or Self-Contained Base64 GLB Modules (.JS) alongside transparent alpha PNG studio snapshots.',
+        lightSrc: '/assets/aistudio/image_b6efabe6.png',
+        darkSrc: '/assets/aistudio/image_b6efabe6.png',
+        alt: 'aSEEt Export dropdown menu showing Binary GLTF Model (.GLB), Editable BufferGeometry (.JS), and Self-Contained GLB Module (.JS) conversion targets',
+        orientation: 'landscape',
+        width: 1912,
+        height: 917,
+      },
+      {
+        id: 'aseet-glb-to-geo-js',
+        index: '05',
+        title: 'GLB to Editable BufferGeometry JS Output',
+        subtitle:
+          'Automated static-mesh code generator outputting readable Three.js addMesh(...) BufferGeometry modules directly inside JS Code Studio, complete with high-poly budget advisories recommending Base64 GLB Modules when triangle counts exceed lightweight thresholds.',
+        lightSrc: '/assets/aistudio/image_fcdd3ba4.png',
+        darkSrc: '/assets/aistudio/image_fcdd3ba4.png',
+        alt: 'aSEEt JS Code Studio displaying generated GLB to GEO JS programmatic BufferGeometry code and a high-poly advisory toast for 52,428 triangles',
+        orientation: 'landscape',
+        width: 1912,
+        height: 917,
+      },
+    ],
+    metrics: [
+      {
+        label: 'Zero Build',
+        value: '0 Deps',
+        detail: 'Pure static ES modules',
+      },
+      {
+        label: 'Viewport Modes',
+        value: '7 Modes',
+        detail: 'PBR, Wire, Clay, UV, Normals',
+      },
+      {
+        label: 'Input Formats',
+        value: '8 Types',
+        detail: 'GLB, FBX, OBJ, STL, PLY, JS',
+      },
+      {
+        label: 'Smart Idle',
+        value: '650ms',
+        detail: 'GPU-friendly render sleep',
+      },
+    ],
+    architectureHeading: 'Zero-Build Studio & Pipeline Architecture',
+    architectureTag: 'Three.js r170 · WebGL2',
+    architectureLayers: [
+      {
+        index: 'L1',
+        name: 'Multi-Format Loaders & WebGL2 Diagnostics',
+        summary:
+          'Client-side parsing for .glb, .gltf, .obj/.mtl, .fbx, .stl, .ply, .hdr, and procedural .js/.mjs scripts with DRACOLoader (1.5.7), MeshoptDecoder, and KTX2Loader—paired with live FPS, draw-call, triangle/vertex, bounds, and texture VRAM instrumentation.',
+      },
+      {
+        index: 'L2',
+        name: 'Pre-Flight Optimizer & Transform Baker',
+        summary:
+          'Material-grouped static mesh merging via BufferGeometryUtils.mergeGeometries() (automatically preserving SkinnedMesh rigs), metric target height scaling, bottom-center Y=0 pivot grounding, 1.75m human silhouette reference, and GAME READY / MODERATE / HEAVY budget auditing.',
+      },
+      {
+        index: 'L3',
+        name: 'JS Code Studio & GLB-to-JS Exporters',
+        summary:
+          'In-browser procedural Three.js editor with ES module rewriting and update(delta, elapsed) playback, coupled with Binary .GLB export (GLTFExporter), Editable BufferGeometry .JS code generation, Self-Contained Base64 GLB ES Modules, and alpha PNG snapshots.',
+      },
+      {
+        index: 'L4',
+        name: 'Local Project FS, Watch Mode & Studio Profiles',
+        summary:
+          'File System Access API folder mounting with IndexedDB session reconnect, camera-preserving Watch auto-reload polling, 650ms smart IDLE GPU sleep throttling, and JSON-importable studio profiles spanning 6 tone mappers (AgX, ACESFilmic, Neutral, Cineon, Reinhard, Linear).',
+      },
+    ],
     uxDecisions: [
-      'Placed the 3D studio stage front-and-center with instant wireframe, normal, and clay-material toggles for rapid silhouette and topology verification.',
-      'Exposed a compact tabular mesh hierarchy and draw-call ledger using monospace figures so oversized buffers and unmerged nodes stand out immediately.',
-      'Engineered client-side drag-and-drop parsing and clean .glb export validation with zero remote uploads, ensuring strict privacy for client models.',
+      'Structured the obsidian viewport around 7 single-key shading modes (1–7), magenta backface highlighting to expose inverted normals instantly, a 1.75m human scale reference silhouette, and a one-key Zen View (H) for full-bleed asset review.',
+      'Engineered a Pre-Flight Game Optimizer that groups and merges static meshes by material via BufferGeometryUtils.mergeGeometries() while preserving rigged SkinnedMesh hierarchies, baking metric scale and bottom-center Y=0 pivots before .GLB export.',
+      'Embedded a slide-over JS Code Studio with Ctrl+Enter live preview and dual GLB-to-JS converters (Editable BufferGeometry for lightweight procedural props vs. Self-Contained Base64 GLB Modules for textured or rigged assets) with automatic high-poly budget guidance.',
+      'Integrated the File System Access API with IndexedDB handle persistence and camera-preserving Watch mode so editing a Blender export or procedural .js file on disk hot-reloads in the studio without losing orbit framing.',
+      'Implemented 650ms smart IDLE GPU throttling whenever the camera and animation clips are stationary, alongside switchable Klasik3D, Brewing Bad, Neutral Studio, and Custom .json profiles covering 6 Three.js tone mappers and retro nearest-neighbor pixel scaling.',
     ],
     wireframeLabels: [
-      'Studio Stage & Wireframe Toggle',
-      'Mesh Hierarchy & Poly Ledger',
-      'Export Validation Checklist',
+      'Full Workstation & Local Project Explorer',
+      'Zen View & Live WebGL2 Diagnostics HUD',
+      'JS Code Studio & GLB-to-JS Pipeline',
     ],
+    liveUrl: 'https://boostedbycaffeine.github.io/aSEEt-/',
+    liveLabel: 'Launch Studio',
+    repoUrl: 'https://github.com/BoostedByCaffeine/aSEEt-.git',
   },
 ];
 
