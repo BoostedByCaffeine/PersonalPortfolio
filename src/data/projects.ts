@@ -744,6 +744,11 @@ export const PROJECTS: ProjectItem[] = [
 ];
 
 export const WORKFLOW_SKILLS: string[] = [
+  'HTML',
+  'CSS',
+  'JavaScript',
+  'Bootstrap 5',
+  'Tailwind CSS',
   'Figma',
   'UI/UX Systems',
   'Next.js',

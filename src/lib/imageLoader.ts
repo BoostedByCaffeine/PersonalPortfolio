@@ -8,7 +8,8 @@ export function resolveAssetUrl(src: string, basePath: string): string {
     return src;
   }
 
-  const cleanBase = basePath.replace(/\/+$/, '');
+  const trimmedBase = basePath.trim().replace(/^\/+|\/+$/g, '');
+  const cleanBase = trimmedBase ? `/${trimmedBase}` : '';
   const normalizedSrc = src.startsWith('/') ? src : `/${src}`;
 
   if (!cleanBase) {
@@ -32,5 +33,10 @@ export default function githubPagesImageLoader({
   width: number;
   quality?: number;
 }): string {
-  return resolveAssetUrl(src, process.env.NEXT_PUBLIC_BASE_PATH ?? '');
+  return resolveAssetUrl(
+    src,
+    process.env.NEXT_PUBLIC_ACTIVE_BASE_PATH ??
+      process.env.NEXT_PUBLIC_BASE_PATH ??
+      '',
+  );
 }

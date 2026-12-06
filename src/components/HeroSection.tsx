@@ -40,11 +40,11 @@ export default function HeroSection() {
               aria-hidden="true"
               className="inline-block h-px w-8 bg-[#18181B] dark:bg-[#E4E4E7]"
             />
-            <span>Anton Valois</span>
+            <span>Dominique Anton E. Valois</span>
             <span aria-hidden="true" className="text-[#D4D4D8] dark:text-[#3F3F46]">
               ·
             </span>
-            <span>UI/UX Designer &amp; Creative Developer</span>
+            <span>BSIT Student &amp; Hobbyist Developer</span>
           </motion.div>
 
           <motion.h1
@@ -60,7 +60,7 @@ export default function HeroSection() {
             {...animateProps(0.2)}
             className="mt-7 max-w-lg text-base leading-relaxed text-[#52525B] dark:text-[#A1A1AA] sm:text-[17px]"
           >
-            Crafting structured UI/UX systems, resilient relational software,
+            Crafting structured UI/UX systems, resilient full-stack software,
             and real-time WebGL prototypes where editorial restraint meets
             spatial engineering.
           </motion.p>
@@ -73,7 +73,7 @@ export default function HeroSection() {
               href="#work"
               className="group inline-flex min-h-11 items-center gap-2.5 rounded-sm bg-[#09090B] px-6 py-3 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#27272A] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
             >
-              <span>View Selected Work</span>
+              <span>View Main Project</span>
               <ArrowRight
                 className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
                 strokeWidth={1.5}
@@ -81,10 +81,10 @@ export default function HeroSection() {
             </a>
 
             <a
-              href="#workflow"
+              href="#introduction"
               className="group inline-flex min-h-11 items-center gap-2 rounded-sm border border-[#E4E4E7] bg-white px-6 py-3 text-sm font-medium text-[#18181B] transition-colors duration-150 hover:border-[#18181B] dark:border-[#27272A] dark:bg-[#111113] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
             >
-              <span>About &amp; Workflow</span>
+              <span>Introduction &amp; Bio</span>
               <ArrowDownRight
                 className="h-4 w-4 text-[#71717A] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:translate-y-0.5 group-hover:text-[#18181B] dark:text-[#A1A1AA] dark:group-hover:text-[#FAFAFA]"
                 strokeWidth={1.5}

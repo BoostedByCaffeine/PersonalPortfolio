@@ -36,7 +36,7 @@ export function getAdjacentProjects(
 
 export function getProjectTierLabel(project: ProjectItem): string {
   const label =
-    project.tier === 'major' ? 'Client Case Study' : 'Creative Lab';
+    project.tier === 'major' ? 'Main Project' : 'Hobbyist Project';
   return `${project.index}. ${label}`;
 }
 

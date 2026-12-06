@@ -56,8 +56,8 @@ test('getAdjacentProjects wraps cleanly at start and end of project list', () =>
 });
 
 test('getProjectTierLabel and formatProjectRoute format labels and Next.js routes cleanly', () => {
-  assert.equal(getProjectTierLabel(PROJECTS[0]), '01. Client Case Study');
-  assert.equal(getProjectTierLabel(PROJECTS[1]), '02. Creative Lab');
+  assert.equal(getProjectTierLabel(PROJECTS[0]), '01. Main Project');
+  assert.equal(getProjectTierLabel(PROJECTS[1]), '02. Hobbyist Project');
   assert.equal(formatProjectRoute('bloomhub'), '/work/bloomhub');
 });
 

@@ -1,5 +1,6 @@
-import GitHubActivitySection from '@/src/components/GitHubActivitySection';
+import CertificatesSection from '@/src/components/CertificatesSection';
 import HeroSection from '@/src/components/HeroSection';
+import IntroductionSection from '@/src/components/IntroductionSection';
 import PortfolioShowcase from '@/src/components/PortfolioShowcase';
 import SiteFooter from '@/src/components/SiteFooter';
 import SiteHeader from '@/src/components/SiteHeader';
@@ -11,9 +12,10 @@ export default function HomePage() {
       <SiteHeader />
       <main>
         <HeroSection />
-        <PortfolioShowcase />
+        <IntroductionSection />
         <WorkflowSection />
-        <GitHubActivitySection />
+        <PortfolioShowcase />
+        <CertificatesSection />
       </main>
       <SiteFooter />
     </div>

@@ -133,7 +133,13 @@ interface GitHubPublicEvent {
   };
 }
 
-export default function GitHubActivitySection() {
+interface GitHubActivitySectionProps {
+  embedded?: boolean;
+}
+
+export default function GitHubActivitySection({
+  embedded = false,
+}: GitHubActivitySectionProps = {}) {
   const prefersReducedMotion = useSafeReducedMotion();
   const cardRef = useRef<HTMLDivElement | null>(null);
   const matrixScrollRef = useRef<HTMLDivElement | null>(null);
@@ -222,12 +228,15 @@ export default function GitHubActivitySection() {
         const nextOverlay: LiveGitHubOverlay = {
           name:
             typeof userJson.name === 'string' && userJson.name.trim().length > 0
-              ? userJson.name.trim() === 'Anton'
-                ? 'Anton Valois'
+              ? userJson.name.trim() === 'Anton' ||
+                userJson.name.trim() === 'Anton Valois'
+                ? 'Dominique Anton E. Valois'
                 : userJson.name.trim()
               : undefined,
           bio:
-            typeof userJson.bio === 'string' && userJson.bio.trim().length > 0
+            typeof userJson.bio === 'string' &&
+            userJson.bio.trim().length > 0 &&
+            userJson.bio.trim().toLowerCase() !== 'student'
               ? userJson.bio.trim()
               : undefined,
           avatarUrl:
@@ -272,10 +281,22 @@ export default function GitHubActivitySection() {
         ? liveOverlay.latestPush
         : SNAPSHOT.latestPush;
 
+    const resolvedName =
+      (liveOverlay?.name ?? SNAPSHOT.name) === 'Anton Valois' ||
+      (liveOverlay?.name ?? SNAPSHOT.name) === 'Anton'
+        ? 'Dominique Anton E. Valois'
+        : (liveOverlay?.name ?? SNAPSHOT.name);
+
+    const rawBio = liveOverlay?.bio ?? SNAPSHOT.bio;
+    const resolvedBio =
+      !rawBio || rawBio.trim().toLowerCase() === 'student'
+        ? 'BSIT Student · CBSUA–Sipocot · Full-stack web & 3D web builds'
+        : rawBio;
+
     return {
       username: SNAPSHOT.username,
-      name: liveOverlay?.name ?? SNAPSHOT.name,
-      bio: liveOverlay?.bio ?? SNAPSHOT.bio,
+      name: resolvedName,
+      bio: resolvedBio,
       avatarUrl: liveOverlay?.avatarUrl ?? SNAPSHOT.avatarUrl,
       profileUrl: SNAPSHOT.profileUrl,
       publicRepos: liveOverlay?.publicRepos ?? SNAPSHOT.publicRepos,
@@ -494,47 +515,13 @@ export default function GitHubActivitySection() {
   const commitsMetricLabel = range === '12M' ? '12-Mo Commits' : '6-Mo Commits';
   const idlePeriodLabel = range === '12M' ? '12 months' : '6 months';
 
-  return (
-    <section
-      id="activity"
-      aria-labelledby="github-activity-heading"
-      className="w-full bg-[#FAFAFA] transition-colors duration-200 dark:bg-[#09090B]"
-    >
-      <EditorialReveal variant="hairline" />
-
-      <div className="mx-auto max-w-6xl px-6 py-20 sm:py-24 lg:px-8 lg:py-28">
-        {/* Section Header matching WorkflowSection cadence */}
-        <div className="mb-12">
-          <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex items-baseline gap-3">
-              <span className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                04.
-              </span>
-              <EditorialReveal variant="line">
-                <h2
-                  id="github-activity-heading"
-                  className="font-serif text-2xl font-medium tracking-[-0.02em] text-[#09090B] dark:text-[#FAFAFA] sm:text-3xl"
-                >
-                  GitHub Activity
-                </h2>
-              </EditorialReveal>
-            </div>
-            <EditorialReveal delay={0.08} yOffset={10}>
-              <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
-                Open source cadence &amp; live repository telemetry
-              </p>
-            </EditorialReveal>
-          </div>
-          <EditorialReveal variant="hairline" />
-        </div>
-
-        {/* Single Unified 3-Band Architectural Telemetry Card */}
-        <EditorialReveal delay={0.04} yOffset={16}>
-          <div
-            ref={cardRef}
-            data-testid="github-activity-card"
-            className="border border-[#E4E4E7] bg-white dark:border-[#27272A] dark:bg-[#111113]"
-          >
+  const telemetryCard = (
+    <EditorialReveal delay={0.04} yOffset={16}>
+      <div
+        ref={cardRef}
+        data-testid="github-activity-card"
+        className="border border-[#E4E4E7] bg-white dark:border-[#27272A] dark:bg-[#111113]"
+      >
             {/* BAND 1 — Live Profile Header + 3-Cell Metrics Strip */}
             <div className="grid grid-cols-1 border-b border-[#E4E4E7] dark:border-[#27272A] lg:grid-cols-12">
               {/* Left Column: Square Grayscale Avatar, Identity, Bio & Latest Push */}
@@ -1020,6 +1007,46 @@ export default function GitHubActivitySection() {
             </div>
           </div>
         </EditorialReveal>
+  );
+
+  if (embedded) {
+    return telemetryCard;
+  }
+
+  return (
+    <section
+      id="activity"
+      aria-labelledby="github-activity-heading"
+      className="w-full bg-[#FAFAFA] transition-colors duration-200 dark:bg-[#09090B]"
+    >
+      <EditorialReveal variant="hairline" />
+
+      <div className="mx-auto max-w-6xl px-6 py-20 sm:py-24 lg:px-8 lg:py-28">
+        <div className="mb-12">
+          <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex items-baseline gap-3">
+              <span className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                02.
+              </span>
+              <EditorialReveal variant="line">
+                <h2
+                  id="github-activity-heading"
+                  className="font-serif text-2xl font-medium tracking-[-0.02em] text-[#09090B] dark:text-[#FAFAFA] sm:text-3xl"
+                >
+                  GitHub Activity
+                </h2>
+              </EditorialReveal>
+            </div>
+            <EditorialReveal delay={0.08} yOffset={10}>
+              <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
+                Open source cadence &amp; live repository telemetry
+              </p>
+            </EditorialReveal>
+          </div>
+          <EditorialReveal variant="hairline" />
+        </div>
+
+        {telemetryCard}
       </div>
     </section>
   );

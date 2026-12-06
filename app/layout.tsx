@@ -34,9 +34,9 @@ const normalizedBasePath =
     : '';
 
 export const metadata: Metadata = {
-  title: 'Anton Valois — UI/UX Designer & Creative Developer',
+  title: 'Dominique Anton E. Valois — BSIT Student, UI/UX Designer & Developer',
   description:
-    'Editorial portfolio of Anton Valois — designing tactile UI/UX systems, relational architecture, and interactive Three.js WebGL experiences.',
+    'Editorial portfolio of Dominique Anton E. Valois, 21-year-old BSIT student at CBSUA–Sipocot and hobbyist developer building full-stack web systems and interactive 3D web experiences.',
   icons: {
     icon: [
       {
@@ -46,16 +46,16 @@ export const metadata: Metadata = {
     ],
   },
   openGraph: {
-    title: 'Anton Valois — UI/UX Designer & Creative Developer',
+    title: 'Dominique Anton E. Valois — BSIT Student, UI/UX Designer & Developer',
     description:
-      'Editorial portfolio of Anton Valois — designing tactile UI/UX systems, relational architecture, and interactive Three.js WebGL experiences.',
+      'Editorial portfolio of Dominique Anton E. Valois, 21-year-old BSIT student at CBSUA–Sipocot and hobbyist developer building full-stack web systems and interactive 3D web experiences.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Anton Valois — UI/UX Designer & Creative Developer',
+    title: 'Dominique Anton E. Valois — BSIT Student, UI/UX Designer & Developer',
     description:
-      'Editorial portfolio of Anton Valois — designing tactile UI/UX systems, relational architecture, and interactive Three.js WebGL experiences.',
+      'Editorial portfolio of Dominique Anton E. Valois, 21-year-old BSIT student at CBSUA–Sipocot and hobbyist developer building full-stack web systems and interactive 3D web experiences.',
   },
 };
 

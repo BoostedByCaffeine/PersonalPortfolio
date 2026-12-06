@@ -2,22 +2,25 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
-import { WORKFLOW_SKILLS } from '../data/projects';
+import { PROFILE, SKILL_ITEMS } from '../data/profile';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import EditorialReveal from './EditorialReveal';
+import GitHubActivitySection from './GitHubActivitySection';
+import TechSkillIcon from './TechSkillIcon';
 
-const WORKFLOW_STEPS = [
-  { id: '01', domId: 'workflow-step-01', label: 'Positioning' },
-  { id: '02', domId: 'workflow-step-02', label: 'Systems & Craft' },
-  { id: '03', domId: 'workflow-step-03', label: 'Build Philosophy' },
-  { id: '04', domId: 'workflow-step-04', label: 'Stack & Tooling' },
+const BIO_STEPS = [
+  { id: '01', domId: 'bio-step-01', label: 'Bio & Positioning' },
+  { id: '02', domId: 'bio-step-02', label: 'Systems & Craft' },
+  { id: '03', domId: 'bio-step-03', label: 'Build Philosophy' },
+  { id: '04', domId: 'bio-step-04', label: 'Stack & Tech' },
+  { id: '05', domId: 'bio-step-05', label: 'GitHub Activity' },
 ] as const;
 
-type WorkflowStepId = (typeof WORKFLOW_STEPS)[number]['id'];
+type BioStepId = (typeof BIO_STEPS)[number]['id'];
 
 export default function WorkflowSection() {
   const prefersReducedMotion = useSafeReducedMotion();
-  const [activeStep, setActiveStep] = useState<WorkflowStepId>('01');
+  const [activeStep, setActiveStep] = useState<BioStepId>('01');
   const sectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -29,12 +32,12 @@ export default function WorkflowSection() {
     );
     if (stepElements.length === 0) return;
 
-    const visibleMap = new Map<WorkflowStepId, number>();
+    const visibleMap = new Map<BioStepId, number>();
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           const stepId = (entry.target as HTMLElement).dataset
-            .workflowStep as WorkflowStepId | undefined;
+            .workflowStep as BioStepId | undefined;
           if (!stepId) return;
           if (entry.isIntersecting) {
             visibleMap.set(stepId, entry.intersectionRatio);
@@ -44,8 +47,7 @@ export default function WorkflowSection() {
         });
 
         if (visibleMap.size > 0) {
-          // Prefer the highest-priority visible step closest to the top of the reading band
-          const ordered = WORKFLOW_STEPS.map((s) => s.id).filter((id) =>
+          const ordered = BIO_STEPS.map((s) => s.id).filter((id) =>
             visibleMap.has(id),
           );
           if (ordered.length > 0) {
@@ -63,7 +65,7 @@ export default function WorkflowSection() {
     return () => observer.disconnect();
   }, []);
 
-  const handleJumpToStep = (stepId: WorkflowStepId, domId: string) => {
+  const handleJumpToStep = (stepId: BioStepId, domId: string) => {
     setActiveStep(stepId);
     const target = document.getElementById(domId);
     if (!target) return;
@@ -76,46 +78,49 @@ export default function WorkflowSection() {
   return (
     <section
       ref={sectionRef}
-      id="workflow"
-      aria-labelledby="workflow-heading"
+      id="bio"
+      aria-labelledby="bio-github-heading"
       className="w-full bg-[#FAFAFA] transition-colors duration-200 dark:bg-[#09090B]"
     >
       <EditorialReveal variant="hairline" />
 
       <div className="mx-auto max-w-6xl px-6 py-20 sm:py-24 lg:px-8 lg:py-28">
+        {/* Unified Section Header */}
         <div className="mb-14">
           <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-baseline gap-3">
               <span className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                03.
+                02.
               </span>
               <EditorialReveal variant="line">
                 <h2
-                  id="workflow-heading"
+                  id="bio-github-heading"
                   className="font-serif text-2xl font-medium tracking-[-0.02em] text-[#09090B] dark:text-[#FAFAFA] sm:text-3xl"
                 >
-                  About &amp; Workflow
+                  Bio, GitHub Profile &amp; Contributions
                 </h2>
               </EditorialReveal>
             </div>
             <EditorialReveal delay={0.08} yOffset={10}>
               <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
-                Manual systems architecture paired with transparent tooling
+                Personal profile, engineering craft &amp; live 52-week commit
+                cadence
               </p>
             </EditorialReveal>
           </div>
           <EditorialReveal variant="hairline" />
         </div>
 
+        {/* Upper Split-Rail: Sticky Portrait + Reading Index | Bio, Workflow & 11-Skill Tech Ledger */}
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:items-start lg:gap-14">
-          {/* Left Column: Sticky Split-Rail Portrait Plate + Active Phase Indicator (01–04) */}
+          {/* Left Column: Sticky Split-Rail Portrait Plate + Active Phase Indicator (01–05) */}
           <div className="lg:sticky lg:top-24 lg:col-span-5 lg:self-start">
             <figure className="group">
               <EditorialReveal variant="curtain" delay={0.04}>
                 <div className="relative overflow-hidden border border-[#E4E4E7] bg-[#EAEAEA] dark:border-[#27272A] dark:bg-[#161618]">
                   <Image
-                    src="/assets/aistudio/formal_pic_085b26e6.webp"
-                    alt="Portrait of Anton Valois, UI/UX Designer and Creative Developer"
+                    src={PROFILE.portraitSrc}
+                    alt={PROFILE.portraitAlt}
                     width={1000}
                     height={999}
                     sizes="(max-width: 1024px) 100vw, 440px"
@@ -124,30 +129,30 @@ export default function WorkflowSection() {
                   />
                 </div>
               </EditorialReveal>
-              <figcaption className="mt-4 flex items-baseline justify-between gap-4 border-b border-[#E4E4E7] pb-3 dark:border-[#27272A]">
+              <figcaption className="mt-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E4E4E7] pb-3 dark:border-[#27272A]">
                 <span className="text-sm font-medium text-[#09090B] dark:text-[#FAFAFA]">
-                  Anton Valois
+                  {PROFILE.fullName}
                 </span>
-                <span className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
-                  Designer &amp; Creative Developer
+                <span className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                  Age {PROFILE.age} · {PROFILE.universityShort}
                 </span>
               </figcaption>
             </figure>
 
-            {/* Quiet Active Step Rail (01–04) synced via IntersectionObserver */}
+            {/* Quiet Active Step Rail (01–05) synced via IntersectionObserver */}
             <nav
-              aria-label="Workflow phases"
+              aria-label="Bio and GitHub sections"
               data-testid="workflow-step-rail"
               className="mt-6 hidden lg:block"
             >
               <div className="mb-2.5 flex items-center justify-between font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
                 <span>Reading Index</span>
                 <span data-testid="workflow-active-step">
-                  {activeStep} / 04
+                  {activeStep} / 05
                 </span>
               </div>
               <ol className="divide-y divide-[#E4E4E7] border-t border-b border-[#E4E4E7] dark:divide-[#27272A] dark:border-[#27272A]">
-                {WORKFLOW_STEPS.map((step) => {
+                {BIO_STEPS.map((step) => {
                   const isActive = activeStep === step.id;
                   return (
                     <li key={step.id}>
@@ -189,36 +194,40 @@ export default function WorkflowSection() {
             </nav>
           </div>
 
-          {/* Right Column: 4-Phase Editorial Monograph & Discipline Ledger */}
+          {/* Right Column: Bio, Systems Craft, Philosophy & 11-Skill Tech Ledger */}
           <div className="space-y-12 lg:col-span-7">
-            {/* Phase 01: Positioning */}
+            {/* Phase 01: Bio & Positioning */}
             <div
-              id="workflow-step-01"
+              id="bio-step-01"
               data-workflow-step="01"
               className="scroll-mt-28"
             >
               <EditorialReveal delay={0.06}>
                 <div className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                  01 · Positioning
+                  01 · Bio &amp; Positioning
                 </div>
                 <h3 className="mt-3 font-serif text-balance text-2xl font-medium tracking-[-0.02em] text-[#09090B] dark:text-[#FAFAFA] sm:text-3xl lg:leading-[1.22]">
                   Interface clarity first, backed by deliberate relational
                   architecture and tactile WebGL prototyping.
                 </h3>
 
-                <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
+                <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#52525B] dark:text-[#D4D4D8]">
+                  {PROFILE.bio}
+                </p>
+
+                <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#52525B] dark:text-[#A1A1AA] sm:text-[15px]">
                   Every build starts with structural information hierarchy,
-                  predictable data schemas, and quiet interaction rhythm. From
-                  multi-branch operational commerce software to real-time
-                  Three.js scenes, the objective is software that stays legible,
-                  fast, and trustworthy under daily use.
+                  predictable data schemas, and quiet interaction rhythm—so
+                  whether it is multi-branch operational commerce software or a
+                  real-time Three.js scene, it stays legible, fast, and
+                  trustworthy under daily use.
                 </p>
               </EditorialReveal>
             </div>
 
             {/* Phase 02: Systems & Interaction Craft */}
             <div
-              id="workflow-step-02"
+              id="bio-step-02"
               data-workflow-step="02"
               className="scroll-mt-28 pt-10"
             >
@@ -242,7 +251,7 @@ export default function WorkflowSection() {
 
             {/* Phase 03: Transparent Build Philosophy */}
             <div
-              id="workflow-step-03"
+              id="bio-step-03"
               data-workflow-step="03"
               className="scroll-mt-28 pt-10"
             >
@@ -265,35 +274,70 @@ export default function WorkflowSection() {
               </EditorialReveal>
             </div>
 
-            {/* Phase 04: Capabilities & Stack */}
+            {/* Phase 04: 11-Skill Technical Stack with Uniform Monochrome Icons */}
             <div
-              id="workflow-step-04"
+              id="bio-step-04"
               data-workflow-step="04"
               className="scroll-mt-28 pt-10"
             >
               <EditorialReveal variant="hairline" className="mb-8" />
               <EditorialReveal delay={0.06}>
-                <div className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                  04 · Core Capabilities &amp; Stack
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                    04 · Core Skills &amp; Stack
+                  </div>
+                  <span className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#71717A]">
+                    {SKILL_ITEMS.length} technologies
+                  </span>
                 </div>
-                <dl className="mt-4 grid grid-cols-2 gap-x-8 gap-y-3 sm:grid-cols-3">
-                  {WORKFLOW_SKILLS.map((skill, idx) => (
-                    <div
-                      key={skill}
-                      className="flex items-baseline gap-2.5 border-b border-[#E4E4E7]/80 pb-2.5 dark:border-[#27272A]/80"
+
+                <ul
+                  data-testid="skills-icon-grid"
+                  className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3"
+                >
+                  {SKILL_ITEMS.map((skill, idx) => (
+                    <li
+                      key={skill.id}
+                      className="group/skill flex items-center justify-between gap-2.5 border-b border-[#E4E4E7]/85 pb-2.5 transition-colors duration-150 hover:border-[#09090B] dark:border-[#27272A]/85 dark:hover:border-[#FAFAFA]"
                     >
-                      <dt className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#71717A]">
-                        0{idx + 1}
-                      </dt>
-                      <dd className="font-mono text-xs font-medium text-[#18181B] dark:text-[#FAFAFA]">
-                        {skill}
-                      </dd>
-                    </div>
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <TechSkillIcon
+                          iconKey={skill.iconKey}
+                          className="h-4 w-4 shrink-0 text-[#52525B] transition-colors duration-150 group-hover/skill:text-[#09090B] dark:text-[#A1A1AA] dark:group-hover/skill:text-[#FAFAFA]"
+                        />
+                        <span className="truncate font-mono text-xs font-medium text-[#18181B] dark:text-[#FAFAFA]">
+                          {skill.label}
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#A1A1AA] dark:text-[#52525B]">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                    </li>
                   ))}
-                </dl>
+                </ul>
               </EditorialReveal>
             </div>
           </div>
+        </div>
+
+        {/* Lower Full-Width Embedded Band: Live GitHub Profile & 52-Week Contribution Activity */}
+        <div
+          id="bio-step-05"
+          data-workflow-step="05"
+          className="mt-16 scroll-mt-28 pt-12 sm:mt-20"
+        >
+          <EditorialReveal variant="hairline" className="mb-10" />
+          <div className="mb-6 flex flex-col gap-1.5 sm:flex-row sm:items-baseline sm:justify-between">
+            <div className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+              05 · GitHub Profile &amp; Contributions
+            </div>
+            <p className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
+              @{PROFILE.githubUsername} · Live profile &amp; 52-week monochrome
+              matrix
+            </p>
+          </div>
+
+          <GitHubActivitySection embedded />
         </div>
       </div>
     </section>

@@ -10,6 +10,9 @@ const normalizedBasePath = rawBasePath
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  env: {
+    NEXT_PUBLIC_ACTIVE_BASE_PATH: isGitHubPages ? normalizedBasePath : '',
+  },
   eslint: {
     ignoreDuringBuilds: true,
   },

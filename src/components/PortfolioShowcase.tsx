@@ -73,31 +73,33 @@ export default function PortfolioShowcase() {
 
   return (
     <>
-      {/* 01. Selected Client Work */}
+      {/* 03. Main Project */}
       <section
         id="work"
-        aria-labelledby="selected-work-heading"
+        aria-labelledby="main-project-heading"
         className="w-full bg-[#FAFAFA] transition-colors duration-200 dark:bg-[#09090B]"
       >
+        <EditorialReveal variant="hairline" />
         <div className="mx-auto max-w-6xl px-6 py-20 sm:py-24 lg:px-8 lg:py-28">
           <div className="mb-12">
             <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
               <div className="flex items-baseline gap-3">
                 <span className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                  01.
+                  03.
                 </span>
                 <EditorialReveal variant="line">
                   <h2
-                    id="selected-work-heading"
+                    id="main-project-heading"
                     className="font-serif text-2xl font-medium tracking-[-0.02em] text-[#09090B] dark:text-[#FAFAFA] sm:text-3xl"
                   >
-                    Selected Client Work
+                    Main Project
                   </h2>
                 </EditorialReveal>
               </div>
               <EditorialReveal delay={0.08} yOffset={10}>
                 <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
-                  Production commerce &amp; multi-branch systems
+                  Production capstone commerce &amp; multi-branch operational
+                  system
                 </p>
               </EditorialReveal>
             </div>
@@ -117,10 +119,10 @@ export default function PortfolioShowcase() {
         </div>
       </section>
 
-      {/* 02. Creative Lab */}
+      {/* 04. Hobbyist Projects */}
       <section
-        id="lab"
-        aria-labelledby="creative-lab-heading"
+        id="projects"
+        aria-labelledby="hobbyist-projects-heading"
         className="w-full bg-[#FAFAFA] transition-colors duration-200 dark:bg-[#09090B]"
       >
         <EditorialReveal variant="hairline" />
@@ -129,20 +131,21 @@ export default function PortfolioShowcase() {
             <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
               <div className="flex items-baseline gap-3">
                 <span className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                  02.
+                  04.
                 </span>
                 <EditorialReveal variant="line">
                   <h2
-                    id="creative-lab-heading"
+                    id="hobbyist-projects-heading"
                     className="font-serif text-2xl font-medium tracking-[-0.02em] text-[#09090B] dark:text-[#FAFAFA] sm:text-3xl"
                   >
-                    Creative Lab
+                    Hobbyist Projects
                   </h2>
                 </EditorialReveal>
               </div>
               <EditorialReveal delay={0.08} yOffset={10}>
                 <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
-                  Interactive WebGL2 studies, storytelling PWAs &amp; local tooling
+                  Interactive 3D games, HTML5 Canvas sandboxes &amp; WebGL2
+                  tooling
                 </p>
               </EditorialReveal>
             </div>

@@ -7,10 +7,11 @@ import BrandMark from './BrandMark';
 import ThemeToggle from './ThemeToggle';
 
 const NAV_LINKS = [
+  { label: 'Intro', href: '#introduction' },
+  { label: 'Bio', href: '#bio' },
   { label: 'Work', href: '#work' },
-  { label: 'Lab', href: '#lab' },
-  { label: 'Workflow', href: '#workflow' },
-  { label: 'Activity', href: '#activity' },
+  { label: 'Projects', href: '#projects' },
+  { label: 'Certificates', href: '#certificates' },
 ] as const;
 
 const HEADER_COMPRESS_THRESHOLD = 120;
@@ -117,7 +118,7 @@ export default function SiteHeader() {
           aria-label="Mobile navigation"
           className="border-t border-[#E4E4E7] bg-white px-6 py-3 dark:border-[#27272A] dark:bg-[#09090B] md:hidden"
         >
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1">
             {NAV_LINKS.map((link) => (
               <a
                 key={link.href}
