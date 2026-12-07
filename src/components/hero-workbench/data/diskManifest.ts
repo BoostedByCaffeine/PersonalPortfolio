@@ -7,10 +7,14 @@ export type DiskId =
   | 'lilo-garden'
   | 'klasik-3d'
   | 'aseet-view'
+  | 'super-tonio'
+  | 't-rex'
   | 'snake'
   | 'swarm'
   | 'maze'
   | 'tank90';
+
+export const DEFAULT_AUTO_BOOT_DISK_ID: DiskId = 'super-tonio';
 
 export interface Vec3Tuple {
   x: number;
@@ -124,7 +128,33 @@ export const DISK_MANIFEST: readonly DiskManifestItem[] = [
     deepLinkLabel: 'Launch aSEEt Studio',
   },
 
-  // Left-Hand Desk Stack — 4 Multi-Level Arcade Classics (fanned flat)
+  // Left-Hand Desk Stack — 6 Playable Arcade Classics (cleanly spaced clear of keyboard)
+  {
+    id: 'super-tonio',
+    fileName: 'SUPER_TONIO.DSK',
+    shortLabel: 'Super Tonio',
+    title: 'SUPER_TONIO.DSK',
+    description: 'Mario-inspired platformer starring pixel Tonio · Default game',
+    group: 'arcade',
+    phosphorTint: '#FFE4B8',
+    accentColor: '#F5B041',
+    restPosition: { x: -1.36, y: 0.025, z: 0.78 },
+    restRotation: { x: -Math.PI / 2, y: 0, z: 0.22 },
+    orientation: 'flat',
+  },
+  {
+    id: 't-rex',
+    fileName: 'TREX.DSK',
+    shortLabel: 'T-Rex',
+    title: 'TREX.DSK',
+    description: 'Chromium offline endless desert runner with day/night cycle',
+    group: 'arcade',
+    phosphorTint: '#F2F2EE',
+    accentColor: '#E4E4E7',
+    restPosition: { x: -1.84, y: 0.025, z: 0.72 },
+    restRotation: { x: -Math.PI / 2, y: 0, z: -0.14 },
+    orientation: 'flat',
+  },
   {
     id: 'snake',
     fileName: 'SNAKE.DSK',
@@ -133,9 +163,9 @@ export const DISK_MANIFEST: readonly DiskManifestItem[] = [
     description: '5-stage grid arena with buffered turns & timed bonus fruit',
     group: 'arcade',
     phosphorTint: '#F4F4F0',
-    accentColor: '#F4F4F0',
-    restPosition: { x: -1.62, y: 0.025, z: 0.64 },
-    restRotation: { x: -Math.PI / 2, y: 0, z: 0.26 },
+    accentColor: '#D4D4D8',
+    restPosition: { x: -1.42, y: 0.025, z: 0.30 },
+    restRotation: { x: -Math.PI / 2, y: 0, z: 0.12 },
     orientation: 'flat',
   },
   {
@@ -147,8 +177,8 @@ export const DISK_MANIFEST: readonly DiskManifestItem[] = [
     group: 'arcade',
     phosphorTint: '#4DEEEA',
     accentColor: '#4DEEEA',
-    restPosition: { x: -1.86, y: 0.025, z: 0.24 },
-    restRotation: { x: -Math.PI / 2, y: 0, z: -0.18 },
+    restPosition: { x: -1.92, y: 0.025, z: 0.24 },
+    restRotation: { x: -Math.PI / 2, y: 0, z: -0.20 },
     orientation: 'flat',
   },
   {
@@ -160,8 +190,8 @@ export const DISK_MANIFEST: readonly DiskManifestItem[] = [
     group: 'arcade',
     phosphorTint: '#33FF66',
     accentColor: '#33FF66',
-    restPosition: { x: -1.32, y: 0.025, z: 0.22 },
-    restRotation: { x: -Math.PI / 2, y: 0, z: 0.09 },
+    restPosition: { x: -1.40, y: 0.025, z: -0.16 },
+    restRotation: { x: -Math.PI / 2, y: 0, z: 0.08 },
     orientation: 'flat',
   },
   {
@@ -173,8 +203,8 @@ export const DISK_MANIFEST: readonly DiskManifestItem[] = [
     group: 'arcade',
     phosphorTint: '#FFB000',
     accentColor: '#FFB000',
-    restPosition: { x: -1.56, y: 0.025, z: -0.18 },
-    restRotation: { x: -Math.PI / 2, y: 0, z: -0.32 },
+    restPosition: { x: -1.88, y: 0.025, z: -0.22 },
+    restRotation: { x: -Math.PI / 2, y: 0, z: -0.28 },
     orientation: 'flat',
   },
 ] as const;

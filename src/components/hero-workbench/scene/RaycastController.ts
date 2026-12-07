@@ -5,7 +5,14 @@ import {
   type WorkbenchMode,
 } from '../data/diskManifest';
 
-export type HoverTargetKind = 'disk' | 'frame' | 'lamp' | 'figurine';
+export type HoverTargetKind =
+  | 'disk'
+  | 'frame'
+  | 'lamp'
+  | 'figurine'
+  | 'keyboard'
+  | 'joystick'
+  | 'aquaflask';
 
 export interface HoverInfo {
   kind: HoverTargetKind;
@@ -28,6 +35,9 @@ export interface RaycastControllerOptions {
   onFrameClick: (projectSlug: string) => void;
   onLampClick: () => void;
   onFigurineClick: () => void;
+  onHardwareClick: () => void;
+  onAquaFlaskClick: () => void;
+  onCrtClickInIdle: () => void;
   onCrtPointer: (type: 'down' | 'move' | 'up', x: number, y: number) => void;
 }
 
@@ -198,7 +208,17 @@ export class RaycastController {
       this.opts.interactiveMeshes,
       false,
     );
-    if (hits.length === 0) return;
+    if (hits.length === 0) {
+      // Allow clicking directly on the CRT screen in IDLE overview to engage the loaded game
+      const crtHits = this.raycaster.intersectObject(
+        this.opts.crtScreenMesh,
+        false,
+      );
+      if (crtHits.length > 0) {
+        this.opts.onCrtClickInIdle();
+      }
+      return;
+    }
 
     const data = hits[0].object.userData as {
       interactType?: HoverTargetKind;
@@ -214,6 +234,13 @@ export class RaycastController {
       this.opts.onLampClick();
     } else if (data.interactType === 'figurine') {
       this.opts.onFigurineClick();
+    } else if (
+      data.interactType === 'keyboard' ||
+      data.interactType === 'joystick'
+    ) {
+      this.opts.onHardwareClick();
+    } else if (data.interactType === 'aquaflask') {
+      this.opts.onAquaFlaskClick();
     }
   };
 

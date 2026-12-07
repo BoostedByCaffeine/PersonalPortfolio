@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import type { DesignFilterValue, ProjectItem } from '../data/projects';
 import {
@@ -18,14 +18,20 @@ interface DesignEditorialSectionProps {
   onSelect: (project: ProjectItem) => void;
 }
 
-export default function DesignEditorialSection({
+const DesignEditorialSection = memo(function DesignEditorialSection({
   projects,
   onSelect,
 }: DesignEditorialSectionProps) {
   const [activeFilter, setActiveFilter] = useState<DesignFilterValue>('all');
 
-  const counts = countDesignProjectsByCategory(projects);
-  const visibleProjects = filterDesignProjects(projects, activeFilter);
+  const counts = useMemo(
+    () => countDesignProjectsByCategory(projects),
+    [projects],
+  );
+  const visibleProjects = useMemo(
+    () => filterDesignProjects(projects, activeFilter),
+    [projects, activeFilter],
+  );
 
   return (
     <section
@@ -211,4 +217,6 @@ export default function DesignEditorialSection({
       </div>
     </section>
   );
-}
+});
+
+export default DesignEditorialSection;

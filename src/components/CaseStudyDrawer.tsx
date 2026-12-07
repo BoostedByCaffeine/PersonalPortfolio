@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -122,6 +122,8 @@ function EditorialSpreadViewer({
               alt={currentSpread.alt}
               fill
               sizes="(max-width: 768px) 100vw, 600px"
+              loading="lazy"
+              decoding="async"
               referrerPolicy="no-referrer"
               className="object-contain"
             />
@@ -334,7 +336,7 @@ function LazyPrototypePanel({
  * Modular Case Study Body — cleanly decoupled from drawer chrome so it serves
  * engineering case studies, Editorial Print Spread Viewers, and Figma/Frontend prototypes.
  */
-export function CaseStudyBody({
+export const CaseStudyBody = memo(function CaseStudyBody({
   project,
   onInspectScreen,
 }: {
@@ -392,6 +394,8 @@ export function CaseStudyBody({
                 width={project.heroMedia.width}
                 height={project.heroMedia.height}
                 sizes="(max-width: 768px) 100vw, 640px"
+                priority
+                activeOnly
                 className={
                   isContainHero
                     ? 'flex h-full w-full items-center justify-center'
@@ -731,7 +735,7 @@ export function CaseStudyBody({
               return (
                 <figure
                   key={screen.id}
-                  className={`flex flex-col border border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#161618] ${
+                  className={`flex flex-col border border-[#E4E4E7] bg-[#FAFAFA] [content-visibility:auto] [contain-intrinsic-size:auto_380px] dark:border-[#27272A] dark:bg-[#161618] ${
                     isCompactRatio ? '' : 'sm:col-span-2'
                   }`}
                 >
@@ -751,6 +755,7 @@ export function CaseStudyBody({
                       alt={screen.alt}
                       width={screen.width}
                       height={screen.height}
+                      activeOnly
                       sizes={
                         isCompactRatio
                           ? '(max-width: 768px) 100vw, 320px'
@@ -763,7 +768,7 @@ export function CaseStudyBody({
                       }
                       imgClassName={
                         isCompactRatio
-                          ? 'block max-h-full w-auto max-w-full border border-[#D4D4D8] object-contain shadow-xs dark:border-[#27272A]'
+                          ? 'block max-h-full w-auto max-w-full border border-[#D4D4D8] object-contain dark:border-[#27272A]'
                           : 'block h-auto w-full object-cover object-top'
                       }
                     />
@@ -870,7 +875,7 @@ export function CaseStudyBody({
       </section>
     </div>
   );
-}
+});
 
 export default function CaseStudyDrawer({
   project,
@@ -881,6 +886,8 @@ export default function CaseStudyDrawer({
 }: CaseStudyDrawerProps) {
   const prefersReducedMotion = useSafeReducedMotion();
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const isJumpingRef = useRef(false);
@@ -888,7 +895,6 @@ export default function CaseStudyDrawer({
   const [inspectedScreenId, setInspectedScreenId] = useState<string | null>(
     null,
   );
-  const [scrollProgress, setScrollProgress] = useState(0);
   const [activeSection, setActiveSection] = useState<DrawerSectionId>('specs');
 
   const isOpen = project !== null;
@@ -1000,6 +1006,9 @@ export default function CaseStudyDrawer({
     if (scrollAreaRef.current) {
       scrollAreaRef.current.scrollTop = 0;
     }
+    if (progressBarRef.current) {
+      progressBarRef.current.style.transform = 'scaleX(0)';
+    }
     const rafId = window.requestAnimationFrame(() => {
       closeButtonRef.current?.focus();
     });
@@ -1011,52 +1020,66 @@ export default function CaseStudyDrawer({
       if (jumpTimeoutRef.current !== null) {
         window.clearTimeout(jumpTimeoutRef.current);
       }
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current);
+      }
     };
   }, []);
 
-  // Track drawer scroll progress and active jump-nav section
+  // Track drawer scroll progress via direct DOM transform (zero React re-renders per scroll frame)
   const handleDrawerScroll = useCallback(() => {
-    const el = scrollAreaRef.current;
-    if (!el) return;
-    const maxScroll = Math.max(el.scrollHeight - el.clientHeight, 1);
-    const ratio = Math.max(0, Math.min(1, el.scrollTop / maxScroll));
-    setScrollProgress(ratio);
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      const el = scrollAreaRef.current;
+      if (!el) return;
 
-    if (isJumpingRef.current) {
-      if (jumpTimeoutRef.current !== null) {
-        window.clearTimeout(jumpTimeoutRef.current);
+      const maxScroll = Math.max(el.scrollHeight - el.clientHeight, 1);
+      const ratio = Math.max(0, Math.min(1, el.scrollTop / maxScroll));
+      if (progressBarRef.current) {
+        progressBarRef.current.style.transform = `scaleX(${ratio})`;
       }
-      jumpTimeoutRef.current = window.setTimeout(() => {
-        isJumpingRef.current = false;
-        jumpTimeoutRef.current = null;
-      }, 140);
-      return;
-    }
 
-    const sections = el.querySelectorAll<HTMLElement>('[data-drawer-section]');
-    const containerTop = el.getBoundingClientRect().top;
-    let current: DrawerSectionId = 'specs';
-
-    if (
-      el.scrollTop + el.clientHeight >= el.scrollHeight - 4 &&
-      sections.length > 0
-    ) {
-      const lastId = sections[sections.length - 1].dataset
-        .drawerSection as DrawerSectionId | undefined;
-      if (lastId) {
-        setActiveSection(lastId);
+      if (isJumpingRef.current) {
+        if (jumpTimeoutRef.current !== null) {
+          window.clearTimeout(jumpTimeoutRef.current);
+        }
+        jumpTimeoutRef.current = window.setTimeout(() => {
+          isJumpingRef.current = false;
+          jumpTimeoutRef.current = null;
+        }, 140);
         return;
       }
-    }
 
-    sections.forEach((sec) => {
-      const offsetTop = sec.getBoundingClientRect().top - containerTop;
-      if (offsetTop <= 140) {
-        const id = sec.dataset.drawerSection as DrawerSectionId | undefined;
-        if (id) current = id;
+      const sections = el.querySelectorAll<HTMLElement>('[data-drawer-section]');
+      if (sections.length === 0) return;
+
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 4) {
+        const lastId = sections[sections.length - 1].dataset
+          .drawerSection as DrawerSectionId | undefined;
+        if (lastId) {
+          setActiveSection((prev) => (prev === lastId ? prev : lastId));
+          return;
+        }
       }
+
+      const containerTop = el.getBoundingClientRect().top;
+      let current: DrawerSectionId = 'specs';
+
+      sections.forEach((sec) => {
+        const offsetTop = sec.getBoundingClientRect().top - containerTop;
+        if (offsetTop <= 140) {
+          const id = sec.dataset.drawerSection as DrawerSectionId | undefined;
+          if (id) current = id;
+        }
+      });
+
+      setActiveSection((prev) => (prev === current ? prev : current));
     });
-    setActiveSection(current);
+  }, []);
+
+  const handleInspectScreen = useCallback((screen: ProjectScreenItem) => {
+    setInspectedScreenId(screen.id);
   }, []);
 
   const handleJumpToSection = (sectionId: DrawerSectionId, domId: string) => {
@@ -1091,19 +1114,23 @@ export default function CaseStudyDrawer({
 
   const handleCloseDrawer = () => {
     setInspectedScreenId(null);
-    setScrollProgress(0);
+    if (progressBarRef.current) {
+      progressBarRef.current.style.transform = 'scaleX(0)';
+    }
     setActiveSection('specs');
     onClose();
   };
 
   const handleNavigateProject = (target: ProjectItem) => {
     setInspectedScreenId(null);
-    setScrollProgress(0);
+    if (progressBarRef.current) {
+      progressBarRef.current.style.transform = 'scaleX(0)';
+    }
     setActiveSection('specs');
     onNavigate(target);
   };
 
-  const transitionDuration = prefersReducedMotion ? 0.01 : 0.34;
+  const transitionDuration = prefersReducedMotion ? 0.01 : 0.26;
 
   return (
     <>
@@ -1115,19 +1142,19 @@ export default function CaseStudyDrawer({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{
-              duration: prefersReducedMotion ? 0.01 : 0.24,
+              duration: prefersReducedMotion ? 0.01 : 0.2,
               ease: DRAWER_EASE,
             }}
             className="fixed inset-0 z-50"
           >
-            {/* Translucent charcoal backdrop overlay */}
+            {/* Solid translucent charcoal scrim (no expensive backdrop-blur readback over WebGL) */}
             <div
               onClick={handleCloseDrawer}
               aria-hidden="true"
-              className="absolute inset-0 bg-black/35 backdrop-blur-[2px] dark:bg-black/60"
+              className="absolute inset-0 bg-black/48 dark:bg-black/72"
             />
 
-            {/* Slide-over drawer panel — stays mounted with full content during exit */}
+            {/* Slide-over drawer panel — GPU-composited transform, crisp 1px architectural divider */}
             <motion.div
               role="dialog"
               aria-modal="true"
@@ -1140,7 +1167,7 @@ export default function CaseStudyDrawer({
                 duration: transitionDuration,
                 ease: DRAWER_EASE,
               }}
-              className="absolute top-0 right-0 flex h-full w-full max-w-[680px] flex-col border-l border-[#E4E4E7] bg-white shadow-2xl dark:border-[#27272A] dark:bg-[#111113]"
+              className="absolute top-0 right-0 flex h-full w-full max-w-[680px] flex-col border-l border-[#D4D4D8] bg-white will-change-transform dark:border-[#27272A] dark:bg-[#111113]"
             >
               {/* 1. Sticky Drawer Header + Compact Jump-Nav + 1px Reading Progress Hairline */}
               <header className="sticky top-0 z-20 border-b border-[#E4E4E7] bg-white dark:border-[#27272A] dark:bg-[#111113]">
@@ -1193,15 +1220,16 @@ export default function CaseStudyDrawer({
                   })}
                 </nav>
 
-                {/* 1px scaleX Reading Progress Hairline */}
+                {/* 1px scaleX Reading Progress Hairline (updated directly via ref for 0 re-renders) */}
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-x-0 bottom-0 h-px overflow-hidden bg-transparent"
                 >
                   <div
+                    ref={progressBarRef}
                     data-testid="drawer-progress-bar"
-                    style={{ transform: `scaleX(${scrollProgress})` }}
-                    className="h-full w-full origin-left bg-[#09090B] dark:bg-[#FAFAFA]"
+                    style={{ transform: 'scaleX(0)' }}
+                    className="h-full w-full origin-left bg-[#09090B] will-change-transform dark:bg-[#FAFAFA]"
                   />
                 </div>
               </header>
@@ -1210,27 +1238,25 @@ export default function CaseStudyDrawer({
               <div
                 ref={scrollAreaRef}
                 onScroll={handleDrawerScroll}
-                className="flex-1 overflow-y-auto overscroll-contain"
+                className="flex-1 overflow-y-auto overscroll-contain [contain:layout_style]"
               >
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
                     key={project.slug}
                     initial={
-                      prefersReducedMotion ? false : { opacity: 0, y: 8 }
+                      prefersReducedMotion ? false : { opacity: 0, y: 6 }
                     }
                     animate={{ opacity: 1, y: 0 }}
                     exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
                     transition={{
-                      duration: prefersReducedMotion ? 0.01 : 0.22,
+                      duration: prefersReducedMotion ? 0.01 : 0.18,
                       ease: DRAWER_EASE,
                     }}
                   >
                     <CaseStudyBody
                       key={project.slug}
                       project={project}
-                      onInspectScreen={(screen) =>
-                        setInspectedScreenId(screen.id)
-                      }
+                      onInspectScreen={handleInspectScreen}
                     />
                   </motion.div>
                 </AnimatePresence>
@@ -1335,7 +1361,7 @@ export default function CaseStudyDrawer({
               duration: prefersReducedMotion ? 0.01 : 0.2,
               ease: DRAWER_EASE,
             }}
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4 backdrop-blur-xs sm:p-8"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/88 p-4 sm:p-8"
             onClick={() => setInspectedScreenId(null)}
           >
             <motion.div
@@ -1345,10 +1371,10 @@ export default function CaseStudyDrawer({
               animate={{ opacity: 1, scale: 1 }}
               exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.985 }}
               transition={{
-                duration: prefersReducedMotion ? 0.01 : 0.22,
+                duration: prefersReducedMotion ? 0.01 : 0.18,
                 ease: DRAWER_EASE,
               }}
-              className="w-full max-w-6xl border border-[#27272A] bg-white shadow-2xl dark:bg-[#111113]"
+              className="w-full max-w-6xl border border-[#3F3F46] bg-white dark:bg-[#111113]"
               onClick={(event) => event.stopPropagation()}
             >
               <div className="flex items-center justify-between gap-4 border-b border-[#E4E4E7] px-5 py-3.5 dark:border-[#27272A]">
@@ -1419,6 +1445,8 @@ export default function CaseStudyDrawer({
                     alt={activeScreen.alt}
                     width={activeScreen.width}
                     height={activeScreen.height}
+                    priority
+                    activeOnly
                     sizes="(max-width: 1280px) 100vw, 1152px"
                     className="flex items-center justify-center"
                     imgClassName="block max-h-[74vh] w-auto max-w-full object-contain"

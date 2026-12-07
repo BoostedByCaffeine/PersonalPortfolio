@@ -1,6 +1,6 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { PROJECTS, type ProjectItem } from '../data/projects';
 import {
   PORTFOLIO_URL_CHANGE_EVENT,
@@ -17,6 +17,9 @@ import DesignEditorialSection from './DesignEditorialSection';
 import EditorialReveal from './EditorialReveal';
 import FeaturedProjectCard from './FeaturedProjectCard';
 import LabProjectCard from './LabProjectCard';
+
+const MAJOR_PROJECTS = getProjectsByTier(PROJECTS, 'major');
+const LAB_PROJECTS = getProjectsByTier(PROJECTS, 'hobbyist');
 
 function subscribeUrlProject(callback: () => void) {
   window.addEventListener('popstate', callback);
@@ -42,23 +45,34 @@ export default function PortfolioShowcase() {
     getServerUrlProjectSnapshot,
   );
 
-  const majorProjects = getProjectsByTier(PROJECTS, 'major');
-  const labProjects = getProjectsByTier(PROJECTS, 'hobbyist');
+  const activeProject = useMemo(
+    () => getProjectBySlug(PROJECTS, activeSlug),
+    [activeSlug],
+  );
+  const { previous, next } = useMemo(
+    () =>
+      activeProject
+        ? getAdjacentProjects(PROJECTS, activeProject.slug)
+        : { previous: null, next: null },
+    [activeProject],
+  );
 
-  const activeProject = getProjectBySlug(PROJECTS, activeSlug);
-  const { previous, next } = activeProject
-    ? getAdjacentProjects(PROJECTS, activeProject.slug)
-    : { previous: null, next: null };
-
-  const handleSelectProject = (project: ProjectItem) => {
+  const handleSelectProject = useCallback((project: ProjectItem) => {
     // Push when opening from closed so Back closes the drawer; replace when cycling inside
-    const mode = activeSlug === null ? 'push' : 'replace';
+    const currentSlug = parseProjectSlugFromSearch(
+      window.location.search,
+      PROJECTS,
+    );
+    const mode = currentSlug === null ? 'push' : 'replace';
     syncProjectDrawerUrl(project.slug, mode);
-  };
+  }, []);
 
-  const handleCloseDrawer = () => {
+  const handleCloseDrawer = useCallback(() => {
     syncProjectDrawerUrl(null, 'replace');
-  };
+  }, []);
+
+  const majorProjects = MAJOR_PROJECTS;
+  const labProjects = LAB_PROJECTS;
 
   return (
     <>

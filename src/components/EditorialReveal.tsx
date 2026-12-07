@@ -158,32 +158,21 @@ interface EditorialParallaxProps {
   desktopOnly?: boolean;
 }
 
-/**
- * Passive scroll-linked vertical parallax wrapper using useScroll + useTransform.
- * Automatically disables under prefers-reduced-motion: reduce.
- */
-export function EditorialParallax({
+function ActiveEditorialParallax({
   children,
   className,
-  offset = 16,
-  desktopOnly = false,
-}: EditorialParallaxProps) {
+  offset,
+}: {
+  children: ReactNode;
+  className?: string;
+  offset: number;
+}) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const prefersReducedMotion = useSafeReducedMotion();
-  const isDesktop = useSyncExternalStore(
-    subscribeDesktopViewport,
-    getDesktopViewportSnapshot,
-    getServerDesktopViewportSnapshot,
-  );
-
   const { scrollYProgress } = useScroll({
     target: ref,
     offset: ['start end', 'end start'],
   });
-
-  const activeOffset =
-    prefersReducedMotion || (desktopOnly && !isDesktop) ? 0 : offset;
-  const y = useTransform(scrollYProgress, [0, 1], [-activeOffset, activeOffset]);
+  const y = useTransform(scrollYProgress, [0, 1], [-offset, offset]);
 
   return (
     <div ref={ref} className={className}>
@@ -191,5 +180,33 @@ export function EditorialParallax({
         {children}
       </motion.div>
     </div>
+  );
+}
+
+/**
+ * Passive scroll-linked vertical parallax wrapper using useScroll + useTransform.
+ * Avoids attaching scroll listeners entirely when disabled via reduced-motion or mobile viewports.
+ */
+export function EditorialParallax({
+  children,
+  className,
+  offset = 16,
+  desktopOnly = false,
+}: EditorialParallaxProps) {
+  const prefersReducedMotion = useSafeReducedMotion();
+  const isDesktop = useSyncExternalStore(
+    subscribeDesktopViewport,
+    getDesktopViewportSnapshot,
+    getServerDesktopViewportSnapshot,
+  );
+
+  if (prefersReducedMotion || (desktopOnly && !isDesktop) || offset === 0) {
+    return <div className={className}>{children}</div>;
+  }
+
+  return (
+    <ActiveEditorialParallax className={className} offset={offset}>
+      {children}
+    </ActiveEditorialParallax>
   );
 }

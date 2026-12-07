@@ -5,6 +5,7 @@ import {
   canInsertDisk,
   CRT_CANVAS_HEIGHT,
   CRT_CANVAS_WIDTH,
+  DEFAULT_AUTO_BOOT_DISK_ID,
   DISK_MANIFEST,
   getDiskById,
   getDisksByGroup,
@@ -18,19 +19,22 @@ import {
   buildSnakeLevelConfig,
   isOppositeDirection,
 } from '../components/hero-workbench/engine/disks/arcade/SnakeGame';
+import { getSuperTonioStageConfig } from '../components/hero-workbench/engine/disks/arcade/SuperTonioGame';
 import { getSwarmWaveConfig } from '../components/hero-workbench/engine/disks/arcade/SwarmGame';
 import { getTankStageConfig } from '../components/hero-workbench/engine/disks/arcade/TankGame';
+import { getTRexDifficulty } from '../components/hero-workbench/engine/disks/arcade/TRexGame';
 import { deductFefoBatch } from '../components/hero-workbench/engine/disks/portfolio/BloomHubPosMini';
 import { PROJECTS } from '../data/projects';
 import { getProjectBySlug } from './portfolio';
 
-test('DISK_MANIFEST exposes 8 unique disks split into 4 work and 4 arcade builds', () => {
-  assert.equal(DISK_MANIFEST.length, 8);
+test('DISK_MANIFEST exposes 10 unique disks split into 4 work and 6 arcade builds with Super Tonio default', () => {
+  assert.equal(DISK_MANIFEST.length, 10);
   assert.equal(getDisksByGroup('work').length, 4);
-  assert.equal(getDisksByGroup('arcade').length, 4);
+  assert.equal(getDisksByGroup('arcade').length, 6);
+  assert.equal(DEFAULT_AUTO_BOOT_DISK_ID, 'super-tonio');
 
   const ids = new Set(DISK_MANIFEST.map((d) => d.id));
-  assert.equal(ids.size, 8);
+  assert.equal(ids.size, 10);
 
   // Every portfolio work disk drawerSlug must resolve to a real portfolio case study
   for (const disk of getDisksByGroup('work')) {
@@ -40,6 +44,8 @@ test('DISK_MANIFEST exposes 8 unique disks split into 4 work and 4 arcade builds
   }
 
   assert.equal(getDiskById('bloomhub-pos')?.fileName, 'BLOOMHUB_POS.DSK');
+  assert.equal(getDiskById('super-tonio')?.fileName, 'SUPER_TONIO.DSK');
+  assert.equal(getDiskById('t-rex')?.fileName, 'TREX.DSK');
   assert.equal(getDiskById('nonexistent'), null);
 });
 
@@ -186,4 +192,34 @@ test('BloomHubPosMini deductFefoBatch deducts earliest-expiring stock first and 
   const empty = deductFefoBatch(third.batches);
   assert.equal(empty.deducted, false);
   assert.equal(empty.batchCode, null);
+});
+
+test('SuperTonioGame exposes 3 progressive named stages and loops with increased enemy speed', () => {
+  const s1 = getSuperTonioStageConfig(1);
+  const s2 = getSuperTonioStageConfig(2);
+  const s3 = getSuperTonioStageConfig(3);
+  const s4 = getSuperTonioStageConfig(4);
+
+  assert.equal(s1.name, '1-1 STUDIO HILLS');
+  assert.equal(s2.name, '1-2 ROOFTOP RUN');
+  assert.equal(s3.name, '1-3 CAFFEINE CASTLE');
+  assert.ok(s3.enemySpeed > s1.enemySpeed);
+  assert.equal(s4.name, '1-1 STUDIO HILLS +1');
+  assert.ok(s4.enemySpeed > s1.enemySpeed);
+  assert.equal(s1.map.length, 13);
+});
+
+test('TRexGame scales speed, unlocks pterodactyls at 250, and toggles night mode at 700', () => {
+  const early = getTRexDifficulty(0);
+  const mid = getTRexDifficulty(300);
+  const night = getTRexDifficulty(750);
+  const dayAgain = getTRexDifficulty(1000);
+
+  assert.equal(early.allowPterodactyl, false);
+  assert.equal(early.isNight, false);
+  assert.equal(mid.allowPterodactyl, true);
+  assert.ok(mid.speed > early.speed);
+  assert.ok(mid.spawnMinGap < early.spawnMinGap);
+  assert.equal(night.isNight, true);
+  assert.equal(dayAgain.isNight, false);
 });

@@ -8,6 +8,15 @@ import {
   type WallFrameManifestItem,
 } from '../data/diskManifest';
 
+import {
+  buildAquaFlask,
+  buildMechanicalKeyboard,
+  buildMiniArcadeJoystick,
+  type AquaFlaskRig,
+  type MechanicalKeyboardRig,
+  type MiniJoystickRig,
+} from './DeskProps';
+
 export interface DiskRigEntry {
   meta: DiskManifestItem;
   group: THREE.Group;
@@ -39,6 +48,9 @@ export interface DeskRig {
   lampTargetWorldPos: THREE.Vector3;
   figurineGroup: THREE.Group;
   figurineRestY: number;
+  keyboard: MechanicalKeyboardRig;
+  joystick: MiniJoystickRig;
+  aquaFlask: AquaFlaskRig;
   wallBackdropMat: THREE.MeshStandardMaterial;
   diskEntries: Map<DiskId, DiskRigEntry>;
   wallFrames: WallFrameRigEntry[];
@@ -763,11 +775,12 @@ export function buildDeskRig(
   }
 
   // =========================================================================
-  // 6. ARCHITECTURAL DESK LAMP (RIGHT BACK CORNER — CLICKABLE LIGHTING TOGGLE)
+  // 6. ARCHITECTURAL DESK LAMP (RIGHT BACK CORNER — FACING FORWARD OVER DESK)
   // =========================================================================
   const lampGroup = new THREE.Group();
-  lampGroup.position.set(1.88, 0, -0.64);
-  lampGroup.rotation.y = -0.58;
+  lampGroup.position.set(1.94, 0, -0.62);
+  // Positive Y rotation swings local -X forward (+Z) and left (-X) over the workbench
+  lampGroup.rotation.y = 0.54;
 
   const lampBase = new THREE.Mesh(
     trackGeo(new THREE.CylinderGeometry(0.22, 0.25, 0.045, 24)),
@@ -777,12 +790,13 @@ export function buildDeskRig(
   lampBase.castShadow = enableShadows;
   lampGroup.add(lampBase);
 
+  // Lower strut rises cleanly from base (0, 0.04, 0) to elbow (0.14, 0.78, 0)
   const lowerStrut = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.018, 0.02, 0.78, 12)),
+    trackGeo(new THREE.CylinderGeometry(0.018, 0.02, 0.76, 12)),
     darkMetalMat,
   );
-  lowerStrut.position.set(-0.08, 0.39, 0);
-  lowerStrut.rotation.z = 0.24;
+  lowerStrut.position.set(0.07, 0.41, 0);
+  lowerStrut.rotation.z = -0.187;
   lowerStrut.castShadow = enableShadows;
   lampGroup.add(lowerStrut);
 
@@ -790,34 +804,41 @@ export function buildDeskRig(
     trackGeo(new THREE.SphereGeometry(0.036, 14, 12)),
     brushedAluminumMat,
   );
-  elbowJoint.position.set(-0.17, 0.76, 0);
+  elbowJoint.position.set(0.14, 0.78, 0);
   lampGroup.add(elbowJoint);
 
+  // Upper cantilever arm reaches forward-left from elbow (0.14, 0.78, 0) to wrist (-0.56, 1.34, 0)
   const upperStrut = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.016, 0.018, 0.84, 12)),
+    trackGeo(new THREE.CylinderGeometry(0.016, 0.018, 0.90, 12)),
     darkMetalMat,
   );
-  upperStrut.position.set(-0.46, 1.04, 0);
-  upperStrut.rotation.z = 0.84;
+  upperStrut.position.set(-0.21, 1.06, 0);
+  upperStrut.rotation.z = 0.896;
   upperStrut.castShadow = enableShadows;
   lampGroup.add(upperStrut);
 
-  // Conical studio lamp shade aimed downward-left toward desk & monitor
+  const wristJoint = new THREE.Mesh(
+    trackGeo(new THREE.SphereGeometry(0.03, 12, 10)),
+    brushedAluminumMat,
+  );
+  wristJoint.position.set(-0.56, 1.34, 0);
+  lampGroup.add(wristJoint);
+
+  // Conical studio lamp shade with open mouth aimed downward-left-forward across the workbench
   const shadeGroup = new THREE.Group();
-  shadeGroup.position.set(-0.78, 1.24, 0.04);
-  shadeGroup.rotation.z = 0.62;
+  shadeGroup.position.set(-0.66, 1.24, 0);
+  shadeGroup.rotation.z = -0.46;
 
   const lampShade = new THREE.Mesh(
-    trackGeo(new THREE.ConeGeometry(0.23, 0.32, 24, 1, true)),
-    darkMetalMat,
-  );
-  lampShade.material = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#1E1E22',
-      roughness: 0.38,
-      metalness: 0.72,
-      side: THREE.DoubleSide,
-    }),
+    trackGeo(new THREE.ConeGeometry(0.24, 0.32, 24, 1, true)),
+    trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#202026',
+        roughness: 0.36,
+        metalness: 0.72,
+        side: THREE.DoubleSide,
+      }),
+    ),
   );
   lampShade.castShadow = enableShadows;
   shadeGroup.add(lampShade);
@@ -830,7 +851,7 @@ export function buildDeskRig(
   shadeGroup.add(shadeCap);
 
   const lampBulb = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.062, 16, 12)),
+    trackGeo(new THREE.SphereGeometry(0.064, 16, 12)),
     lampBulbMat,
   );
   lampBulb.position.set(0, -0.05, 0);
@@ -842,18 +863,18 @@ export function buildDeskRig(
     {
       interactType: 'lamp',
       title: 'Studio Desk Lamp',
-      description: 'Click to toggle Warm Tungsten & Crisp Daylight',
+      description: 'Click to brighten the whole studio room or dim',
     },
     interactiveMeshes,
   );
   root.add(lampGroup);
-  addContactShadow(1.88, -0.64, 0.56, 0.56);
+  addContactShadow(1.94, -0.62, 0.56, 0.56);
 
   lampGroup.updateMatrixWorld(true);
-  const lampHeadWorldPos = new THREE.Vector3(0, -0.08, 0).applyMatrix4(
+  const lampHeadWorldPos = new THREE.Vector3(0, -0.1, 0).applyMatrix4(
     shadeGroup.matrixWorld,
   );
-  const lampTargetWorldPos = new THREE.Vector3(0.08, 0.12, 0.12);
+  const lampTargetWorldPos = new THREE.Vector3(-0.08, 0.22, 0.24);
 
   // =========================================================================
   // 7. MINIATURE MATTE-RESIN FIGURINE EASTER EGG (READY FOR FUTURE .GLB SWAP)
@@ -933,6 +954,34 @@ export function buildDeskRig(
   root.add(figurineGroup);
   addContactShadow(1.30, -0.48, 0.28, 0.28);
 
+  // =========================================================================
+  // 8. 65% MECHANICAL KEYBOARD, MINI ARCADE JOYSTICK & STICKERED 3D AQUAFLASK
+  // =========================================================================
+  const propMaterials = {
+    chassisDarkMat,
+    chassisMidMat,
+    bezelInnerMat,
+    brushedAluminumMat,
+    darkMetalMat,
+  };
+  const propTrackers = {
+    trackGeo,
+    trackMat,
+    trackTex,
+    tagInteractive: (obj: THREE.Object3D, payload: Record<string, unknown>) =>
+      tagInteractiveTree(obj, payload, interactiveMeshes),
+    addContactShadow,
+  };
+
+  const keyboard = buildMechanicalKeyboard(propMaterials, propTrackers, enableShadows);
+  root.add(keyboard.group);
+
+  const joystick = buildMiniArcadeJoystick(propMaterials, propTrackers, enableShadows);
+  root.add(joystick.group);
+
+  const aquaFlask = buildAquaFlask(propMaterials, propTrackers, enableShadows);
+  root.add(aquaFlask.group);
+
   return {
     root,
     crtScreenMesh,
@@ -948,6 +997,9 @@ export function buildDeskRig(
     lampTargetWorldPos,
     figurineGroup,
     figurineRestY,
+    keyboard,
+    joystick,
+    aquaFlask,
     wallBackdropMat,
     diskEntries,
     wallFrames,

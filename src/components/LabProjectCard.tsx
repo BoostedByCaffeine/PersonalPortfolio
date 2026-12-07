@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import type { ProjectItem } from '../data/projects';
 import EditorialReveal from './EditorialReveal';
@@ -12,7 +13,7 @@ interface LabProjectCardProps {
   revealDelay?: number;
 }
 
-export default function LabProjectCard({
+const LabProjectCard = memo(function LabProjectCard({
   project,
   onSelect,
   revealDelay = 0,
@@ -105,4 +106,6 @@ export default function LabProjectCard({
       </button>
     </article>
   );
-}
+});
+
+export default LabProjectCard;

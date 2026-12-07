@@ -16,9 +16,15 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { syncProjectDrawerUrl } from '../../lib/drawerNavigation';
+import {
+  PORTFOLIO_URL_CHANGE_EVENT,
+  parseProjectSlugFromSearch,
+  syncProjectDrawerUrl,
+} from '../../lib/drawerNavigation';
+import { PROJECTS } from '../../data/projects';
 import { useSafeReducedMotion } from '../../lib/useSafeReducedMotion';
 import {
+  DEFAULT_AUTO_BOOT_DISK_ID,
   getDiskById,
   getDisksByGroup,
   isBlockedGameplayKey,
@@ -47,9 +53,7 @@ export default function HeroWorkbench() {
   const [activeDiskId, setActiveDiskId] = useState<DiskId | null>(null);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(true);
-  const [lightingMood, setLightingMood] = useState<LightingMood>(() =>
-    readDocumentDarkTheme() ? 'tungsten' : 'daylight',
-  );
+  const [lightingMood, setLightingMood] = useState<LightingMood>('daylight');
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined'
@@ -61,15 +65,14 @@ export default function HeroWorkbench() {
   const arcadeDisks = useMemo(() => getDisksByGroup('arcade'), []);
   const activeDisk = useMemo(() => getDiskById(activeDiskId), [activeDiskId]);
 
-  // Mount Three.js DeskScene once, connect ResizeObserver, IntersectionObserver & Theme MutationObserver
+  // Mount Three.js DeskScene once, connect ResizeObserver, IntersectionObserver, Drawer Suspension & Visibility Pause
   useEffect(() => {
     const mountEl = canvasMountRef.current;
     const stageEl = stageRef.current;
     if (!mountEl || !stageEl) return;
 
     const initialMobile = window.innerWidth < MOBILE_BREAKPOINT_PX;
-    const initialDark = readDocumentDarkTheme();
-    const initialMood: LightingMood = initialDark ? 'tungsten' : 'daylight';
+    const initialMood: LightingMood = 'daylight';
 
     let scene: DeskScene;
     try {
@@ -104,6 +107,18 @@ export default function HeroWorkbench() {
 
     sceneRef.current = scene;
 
+    // Suspend 3D render loop immediately whenever a Case Study Drawer is open or the tab is hidden
+    const syncSuspension = () => {
+      const hasOpenCaseStudy =
+        parseProjectSlugFromSearch(window.location.search, PROJECTS) !== null;
+      scene.setSuspended(document.hidden || hasOpenCaseStudy);
+    };
+    syncSuspension();
+
+    window.addEventListener(PORTFOLIO_URL_CHANGE_EVENT, syncSuspension);
+    window.addEventListener('popstate', syncSuspension);
+    document.addEventListener('visibilitychange', syncSuspension);
+
     // ResizeObserver for crisp WebGL canvas aspect ratio + responsive mobile CRT lock
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
@@ -127,8 +142,8 @@ export default function HeroWorkbench() {
     );
     intersectionObserver.observe(stageEl);
 
-    // Sync initial lighting mood with site header theme toggle; lamp clicks override until theme flips
-    let lastObservedDark = initialDark;
+    // Sync lighting mood when user flips site theme toggle; clicking desk lamp overrides freely
+    let lastObservedDark = readDocumentDarkTheme();
     const themeObserver = new MutationObserver(() => {
       const nextDark = readDocumentDarkTheme();
       if (nextDark !== lastObservedDark) {
@@ -143,6 +158,9 @@ export default function HeroWorkbench() {
     });
 
     return () => {
+      window.removeEventListener(PORTFOLIO_URL_CHANGE_EVENT, syncSuspension);
+      window.removeEventListener('popstate', syncSuspension);
+      document.removeEventListener('visibilitychange', syncSuspension);
       themeObserver.disconnect();
       intersectionObserver.disconnect();
       resizeObserver.disconnect();
@@ -331,17 +349,17 @@ export default function HeroWorkbench() {
           <button
             type="button"
             onClick={handleToggleLighting}
-            aria-label="Toggle desk lamp lighting mood"
-            title="Toggle Warm Tungsten / Crisp Daylight"
+            aria-label="Toggle studio desk lamp room lighting"
+            title="Switch studio desk lamp between bright room light and dimmed mood"
             className="inline-flex h-9 items-center gap-2 rounded-sm border border-[#2E2E34] bg-[#121215] px-3 font-mono text-[11px] text-[#E4E4E7] transition-colors duration-150 hover:border-[#FAFAFA] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA]"
           >
-            {lightingMood === 'tungsten' ? (
-              <Moon className="h-3.5 w-3.5" strokeWidth={1.6} />
-            ) : (
+            {lightingMood === 'daylight' ? (
               <Sun className="h-3.5 w-3.5" strokeWidth={1.6} />
+            ) : (
+              <Moon className="h-3.5 w-3.5" strokeWidth={1.6} />
             )}
             <span className="hidden sm:inline">
-              {lightingMood === 'tungsten' ? 'Tungsten' : 'Daylight'}
+              {lightingMood === 'daylight' ? 'Room lit' : 'Room dim'}
             </span>
           </button>
         </div>
@@ -376,14 +394,24 @@ export default function HeroWorkbench() {
             </button>
           </div>
         ) : (
-          <div className="pointer-events-none absolute top-5 right-6 z-10 hidden md:block">
-            <p className="rounded-sm border border-[#2E2E34] bg-[#121215] px-3 py-1.5 font-mono text-[11px] text-[#E4E4E7]">
+          <div className="pointer-events-auto absolute top-4 right-4 z-10 hidden items-center gap-2 sm:top-5 sm:right-6 md:flex">
+            <p className="pointer-events-none rounded-sm border border-[#2E2E34] bg-[#121215] px-3 py-1.5 font-mono text-[11px] text-[#E4E4E7]">
               {mode === 'INSERTING'
                 ? 'Loading disk into drive...'
                 : mode === 'EJECTING'
                   ? 'Ejecting disk...'
-                  : 'Click a disk to boot · Click wall frames to inspect · Drag to orbit'}
+                  : 'Click CRT, keyboard, or any disk to play · Click AquaFlask to spin'}
             </p>
+            {mode === 'IDLE' ? (
+              <button
+                type="button"
+                onClick={() => handleSelectDisk(DEFAULT_AUTO_BOOT_DISK_ID)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-[#FAFAFA] bg-[#FAFAFA] px-3 font-mono text-[11px] font-medium text-[#09090B] transition-colors duration-150 hover:bg-[#E4E4E7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA]"
+              >
+                <Play className="h-3.5 w-3.5" strokeWidth={1.7} />
+                <span>Play Super Tonio</span>
+              </button>
+            ) : null}
           </div>
         )}
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { ProjectItem } from '../data/projects';
 import EditorialReveal, { EditorialParallax } from './EditorialReveal';
@@ -11,7 +12,7 @@ interface FeaturedProjectCardProps {
   onSelect: (project: ProjectItem) => void;
 }
 
-export default function FeaturedProjectCard({
+const FeaturedProjectCard = memo(function FeaturedProjectCard({
   project,
   onSelect,
 }: FeaturedProjectCardProps) {
@@ -193,4 +194,6 @@ export default function FeaturedProjectCard({
       </button>
     </article>
   );
-}
+});
+
+export default FeaturedProjectCard;

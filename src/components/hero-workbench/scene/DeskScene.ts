@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import {
   canEjectDisk,
   canInsertDisk,
+  DEFAULT_AUTO_BOOT_DISK_ID,
   getDiskById,
   IDLE_PHOSPHOR_TINT,
   type DiskId,
@@ -15,8 +16,10 @@ import { ScreenBridge, type DiskApp } from '../engine/ScreenBridge';
 import { IdleBiosApp } from '../engine/disks/IdleBiosApp';
 import { MazeGame } from '../engine/disks/arcade/MazeGame';
 import { SnakeGame } from '../engine/disks/arcade/SnakeGame';
+import { SuperTonioGame } from '../engine/disks/arcade/SuperTonioGame';
 import { SwarmGame } from '../engine/disks/arcade/SwarmGame';
 import { TankGame } from '../engine/disks/arcade/TankGame';
+import { TRexGame } from '../engine/disks/arcade/TRexGame';
 import { AseetInspectorMini } from '../engine/disks/portfolio/AseetInspectorMini';
 import { BloomHubPosMini } from '../engine/disks/portfolio/BloomHubPosMini';
 import { KlasikMini } from '../engine/disks/portfolio/KlasikMini';
@@ -51,16 +54,23 @@ interface DiskFlightAnimation {
   duration: number;
 }
 
-const IDLE_CAMERA_POS = new THREE.Vector3(0.02, 1.54, 4.22);
-const IDLE_CAMERA_TARGET = new THREE.Vector3(0.0, 0.92, -0.22);
+const IDLE_CAMERA_POS = new THREE.Vector3(0.02, 1.56, 4.32);
+const IDLE_CAMERA_TARGET = new THREE.Vector3(0.0, 0.86, -0.14);
 
 const SOFTWARE_GL_REGEX = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i;
 
-function detectSoftwareWebGL(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
+// Module-scope reusable scratch objects (zero per-frame GC allocation)
+const _keyDummy = new THREE.Object3D();
+
+function detectSoftwareWebGL(
+  gl: WebGLRenderingContext | WebGL2RenderingContext,
+): boolean {
   try {
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     if (!ext) return false;
-    const rendererStr = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) ?? '');
+    const rendererStr = String(
+      gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) ?? '',
+    );
     return SOFTWARE_GL_REGEX.test(rendererStr);
   } catch {
     return false;
@@ -77,6 +87,10 @@ function createDiskAppInstance(diskId: DiskId): DiskApp {
       return new KlasikMini();
     case 'aseet-view':
       return new AseetInspectorMini();
+    case 'super-tonio':
+      return new SuperTonioGame();
+    case 't-rex':
+      return new TRexGame();
     case 'snake':
       return new SnakeGame();
     case 'swarm':
@@ -110,9 +124,10 @@ export class DeskScene {
   private readonly raycaster: RaycastController;
   private readonly idleBios: IdleBiosApp;
 
-  // Lights
+  // Lights (single shadow caster + room-brightening bounce fill)
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly lampSpotLight: THREE.SpotLight;
+  private readonly roomFillLight: THREE.PointLight;
   private readonly rimLight: THREE.DirectionalLight;
 
   // Runtime state
@@ -122,14 +137,23 @@ export class DeskScene {
   private lightingMood: LightingMood;
   private mobileMode: boolean;
   private visible = true;
+  private suspended = false;
   private contextLost = false;
   private disposed = false;
 
-  // Hover & animation state
+  // Hover, hardware & animation state
   private hoveredId: string | null = null;
   private hoveredKind: string | null = null;
   private flight: DiskFlightAnimation | null = null;
   private figurineHopTimer = 0;
+  private aquaFlaskTargetRotY = 0;
+  private aquaFlaskCurrentRotY = 0;
+  private readonly pressedKeys = new Set<string>();
+  private stickTiltX = 0;
+  private stickTiltZ = 0;
+  private btnAPress = 0;
+  private btnBPress = 0;
+
   private desiredCameraPos = IDLE_CAMERA_POS.clone();
   private desiredCameraTarget = IDLE_CAMERA_TARGET.clone();
   private cameraSettling = false;
@@ -137,17 +161,21 @@ export class DeskScene {
   private elapsedSeconds = 0;
   private rafId: number | null = null;
   private fenceTimeoutId: number | null = null;
+  private shadowNeedsUpdate = true;
 
   // Scratch colors for smooth lighting transitions
-  private readonly bgColorCurrent = new THREE.Color('#141418');
-  private readonly bgColorTarget = new THREE.Color('#141418');
-  private readonly lampColorTarget = new THREE.Color('#FFE0B8');
-  private readonly wallColorTarget = new THREE.Color('#18181C');
-  private readonly hemiSkyTarget = new THREE.Color('#C8CED8');
-  private readonly hemiGroundTarget = new THREE.Color('#18181B');
-  private lampIntensityTarget = 7.4;
-  private hemiIntensityTarget = 0.72;
-  private rimIntensityTarget = 0.65;
+  private readonly bgColorCurrent = new THREE.Color('#2E3037');
+  private readonly bgColorTarget = new THREE.Color('#2E3037');
+  private readonly lampColorTarget = new THREE.Color('#FFF6E8');
+  private readonly roomFillColorTarget = new THREE.Color('#F4F7FF');
+  private readonly wallColorTarget = new THREE.Color('#3B3D46');
+  private readonly hemiSkyTarget = new THREE.Color('#FFFFFF');
+  private readonly hemiGroundTarget = new THREE.Color('#484852');
+  private lampIntensityTarget = 10.5;
+  private roomFillIntensityTarget = 5.0;
+  private hemiIntensityTarget = 1.82;
+  private rimIntensityTarget = 1.32;
+  private envIntensityTarget = 0.9;
 
   constructor(options: DeskSceneOptions) {
     this.container = options.container;
@@ -164,6 +192,7 @@ export class DeskScene {
         probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
       if (probeGl) {
         probedSoftware = detectSoftwareWebGL(probeGl);
+        probeGl.getExtension('WEBGL_lose_context')?.loseContext();
       }
     } catch {
       probedSoftware = false;
@@ -177,9 +206,12 @@ export class DeskScene {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Update shadow map on demand only when shadow casters move (saves ~40% GPU cost per frame)
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5),
     );
@@ -201,12 +233,12 @@ export class DeskScene {
 
     this.scene = new THREE.Scene();
     this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.55;
+    this.scene.environmentIntensity = 0.82;
 
     this.camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 40);
     this.camera.position.copy(IDLE_CAMERA_POS);
 
-    // Offscreen 640×480 CRT engine + default BIOS screen
+    // Offscreen 640×480 CRT engine
     this.audio = new AudioSynth();
     this.crtHandle = createCrtMaterial(
       document.createElement('canvas'),
@@ -215,22 +247,30 @@ export class DeskScene {
     this.screenBridge = new ScreenBridge(this.audio, () => {
       this.crtHandle.markDirty();
     });
-    // Swap canvas source to ScreenBridge's actual 640x480 canvas
     this.crtHandle.texture.image = this.screenBridge.canvas;
     this.crtHandle.texture.needsUpdate = true;
 
     this.idleBios = new IdleBiosApp();
-    this.screenBridge.mountApp(this.idleBios);
 
-    // Build modular 3D workbench rig
+    // Build modular 3D workbench rig (including keyboard, mini joystick, AquaFlask, forward lamp)
     this.rig = buildDeskRig(this.crtHandle.material, !this.isSoftwareGl);
     this.scene.add(this.rig.root);
 
-    // Studio lighting setup (single shadow caster: architectural desk lamp SpotLight)
-    this.hemiLight = new THREE.HemisphereLight('#C8CED8', '#18181B', 0.72);
+    this.aquaFlaskTargetRotY = this.rig.aquaFlask.restRotationY;
+    this.aquaFlaskCurrentRotY = this.rig.aquaFlask.restRotationY;
+
+    // Studio lighting rig: forward-aimed desk lamp SpotLight + wide room bounce PointLight + Hemisphere + Rim
+    this.hemiLight = new THREE.HemisphereLight('#FFFFFF', '#484852', 1.82);
     this.scene.add(this.hemiLight);
 
-    this.lampSpotLight = new THREE.SpotLight('#FFE0B8', 7.4, 8.5, Math.PI / 3.1, 0.58, 1.35);
+    this.lampSpotLight = new THREE.SpotLight(
+      '#FFF6E8',
+      10.5,
+      13.5,
+      Math.PI / 2.2,
+      0.78,
+      1.0,
+    );
     this.lampSpotLight.position.copy(this.rig.lampHeadWorldPos);
     this.lampSpotLight.target.position.copy(this.rig.lampTargetWorldPos);
     if (!this.isSoftwareGl) {
@@ -242,7 +282,12 @@ export class DeskScene {
     this.scene.add(this.lampSpotLight);
     this.scene.add(this.lampSpotLight.target);
 
-    this.rimLight = new THREE.DirectionalLight('#D8E0EA', 0.65);
+    // Overhead room fill light that lifts overall room dimness when the lamp is switched on
+    this.roomFillLight = new THREE.PointLight('#F4F7FF', 5.0, 18, 1.0);
+    this.roomFillLight.position.set(0.15, 2.6, 1.65);
+    this.scene.add(this.roomFillLight);
+
+    this.rimLight = new THREE.DirectionalLight('#E2E8F0', 1.32);
     this.rimLight.position.set(-2.6, 2.8, 1.8);
     this.scene.add(this.rimLight);
 
@@ -256,17 +301,32 @@ export class DeskScene {
     this.controls.enablePan = false;
     this.controls.enableDamping = !this.isSoftwareGl;
     this.controls.dampingFactor = 0.06;
-    this.controls.minAzimuthAngle = -0.38;
-    this.controls.maxAzimuthAngle = 0.38;
-    this.controls.minPolarAngle = 1.18;
+    this.controls.minAzimuthAngle = -0.44;
+    this.controls.maxAzimuthAngle = 0.44;
+    this.controls.minPolarAngle = 1.14;
     this.controls.maxPolarAngle = 1.48;
     this.controls.update();
 
+    // Auto-boot default game (Super Tonio) onto the CRT on load!
+    const defaultMeta = getDiskById(DEFAULT_AUTO_BOOT_DISK_ID);
+    const defaultApp = createDiskAppInstance(DEFAULT_AUTO_BOOT_DISK_ID);
+    this.screenBridge.mountApp(defaultApp);
+    this.crtHandle.setTint(defaultMeta?.phosphorTint ?? IDLE_PHOSPHOR_TINT);
+    this.rig.driveLedMat.emissiveIntensity = 1.15;
+
     if (this.mobileMode) {
+      // On mobile (<768px), camera is locked onto the CRT, so engage Super Tonio directly in PLAYING
+      this.activeDiskId = DEFAULT_AUTO_BOOT_DISK_ID;
+      this.mode = 'PLAYING';
       this.applyMobileCameraImmediate();
+      queueMicrotask(() => {
+        if (!this.disposed) {
+          this.callbacks.onModeChange('PLAYING', DEFAULT_AUTO_BOOT_DISK_ID);
+        }
+      });
     }
 
-    // Raycast controller for hover, disk insert, wall frames, lamp toggle & CRT pointer
+    // Raycast controller for hover, disk insert, wall frames, lamp, keyboard/joystick, AquaFlask & CRT
     this.raycaster = new RaycastController({
       domElement: this.renderer.domElement,
       camera: this.camera,
@@ -292,6 +352,15 @@ export class DeskScene {
       onFigurineClick: () => {
         this.triggerFigurineEasterEgg();
       },
+      onHardwareClick: () => {
+        this.insertDisk(DEFAULT_AUTO_BOOT_DISK_ID);
+      },
+      onAquaFlaskClick: () => {
+        this.triggerAquaFlaskSpin();
+      },
+      onCrtClickInIdle: () => {
+        this.insertDisk(DEFAULT_AUTO_BOOT_DISK_ID);
+      },
       onCrtPointer: (type, x, y) => {
         this.screenBridge.onPointer(type, x, y);
       },
@@ -305,6 +374,10 @@ export class DeskScene {
       'webglcontextrestored',
       this.handleContextRestored,
     );
+
+    if (!this.isSoftwareGl) {
+      this.renderer.compile(this.scene, this.camera);
+    }
 
     this.lastTickTime = performance.now();
     // Render one immediate frame synchronously so the canvas is never blank on first paint
@@ -340,27 +413,35 @@ export class DeskScene {
 
   private applyLightingTargets(mood: LightingMood, immediate: boolean): void {
     if (mood === 'daylight') {
-      this.bgColorTarget.set('#28282D');
-      this.wallColorTarget.set('#2E2E34');
-      this.lampColorTarget.set('#F5F8FC');
-      this.hemiSkyTarget.set('#F4F4F6');
-      this.hemiGroundTarget.set('#27272A');
-      this.lampIntensityTarget = 5.4;
-      this.hemiIntensityTarget = 1.28;
-      this.rimIntensityTarget = 1.05;
-      this.rig.lampBulbMat.emissive.set('#F4F8FF');
-      this.rig.lampBulbMat.emissiveIntensity = 1.65;
+      // Lamp ON: brightens the whole studio room and reduces overall dimness
+      this.bgColorTarget.set('#303239');
+      this.wallColorTarget.set('#40424C');
+      this.lampColorTarget.set('#FFF6E8');
+      this.roomFillColorTarget.set('#F5F8FF');
+      this.hemiSkyTarget.set('#FFFFFF');
+      this.hemiGroundTarget.set('#4E4E58');
+      this.lampIntensityTarget = 11.0;
+      this.roomFillIntensityTarget = 5.4;
+      this.hemiIntensityTarget = 1.9;
+      this.rimIntensityTarget = 1.38;
+      this.envIntensityTarget = 0.95;
+      this.rig.lampBulbMat.emissive.set('#FFF4DE');
+      this.rig.lampBulbMat.emissiveIntensity = 3.0;
     } else {
-      this.bgColorTarget.set('#111114');
-      this.wallColorTarget.set('#18181C');
-      this.lampColorTarget.set('#FFE0B8');
-      this.hemiSkyTarget.set('#B4BAC4');
-      this.hemiGroundTarget.set('#141418');
-      this.lampIntensityTarget = 8.4;
-      this.hemiIntensityTarget = 0.62;
-      this.rimIntensityTarget = 0.52;
-      this.rig.lampBulbMat.emissive.set('#FFE2BD');
-      this.rig.lampBulbMat.emissiveIntensity = 2.4;
+      // Lamp dimmed: calm evening studio atmosphere (still legible, soft warm key)
+      this.bgColorTarget.set('#141519');
+      this.wallColorTarget.set('#1E1F25');
+      this.lampColorTarget.set('#FFDCA8');
+      this.roomFillColorTarget.set('#D8DFEE');
+      this.hemiSkyTarget.set('#C4CAD4');
+      this.hemiGroundTarget.set('#1C1C22');
+      this.lampIntensityTarget = 4.6;
+      this.roomFillIntensityTarget = 1.25;
+      this.hemiIntensityTarget = 0.82;
+      this.rimIntensityTarget = 0.62;
+      this.envIntensityTarget = 0.5;
+      this.rig.lampBulbMat.emissive.set('#FFD8A6');
+      this.rig.lampBulbMat.emissiveIntensity = 1.15;
     }
 
     if (immediate) {
@@ -369,10 +450,13 @@ export class DeskScene {
       this.rig.wallBackdropMat.color.copy(this.wallColorTarget);
       this.lampSpotLight.color.copy(this.lampColorTarget);
       this.lampSpotLight.intensity = this.lampIntensityTarget;
+      this.roomFillLight.color.copy(this.roomFillColorTarget);
+      this.roomFillLight.intensity = this.roomFillIntensityTarget;
       this.hemiLight.color.copy(this.hemiSkyTarget);
       this.hemiLight.groundColor.copy(this.hemiGroundTarget);
       this.hemiLight.intensity = this.hemiIntensityTarget;
       this.rimLight.intensity = this.rimIntensityTarget;
+      this.scene.environmentIntensity = this.envIntensityTarget;
     }
   }
 
@@ -454,6 +538,7 @@ export class DeskScene {
     this.raycaster.clearHover();
     this.audio.playDiskInsert();
     this.rig.driveLedMat.emissiveIntensity = 2.0;
+    this.shadowNeedsUpdate = true;
 
     // Smooth 3-point CubicBezierCurve3 arcing from resting transform into drive slot
     const startPos = entry.group.position.clone();
@@ -476,7 +561,7 @@ export class DeskScene {
       startQuat: entry.group.quaternion.clone(),
       endQuat,
       elapsed: 0,
-      duration: this.prefersReducedMotion ? 0.05 : 0.65,
+      duration: this.prefersReducedMotion ? 0.05 : 0.6,
     };
 
     this.desiredCameraPos.copy(this.getFittedFocusCameraPos(false));
@@ -491,6 +576,7 @@ export class DeskScene {
     const entry = this.rig.diskEntries.get(this.activeDiskId);
     if (!entry) return;
 
+    this.pressedKeys.clear();
     this.audio.playDiskEject();
     this.screenBridge.mountApp(this.idleBios);
     this.crtHandle.setTint(IDLE_PHOSPHOR_TINT);
@@ -509,6 +595,7 @@ export class DeskScene {
 
     this.mode = 'EJECTING';
     this.rig.driveLedMat.emissiveIntensity = 1.0;
+    this.shadowNeedsUpdate = true;
 
     entry.group.visible = true;
     const startPos = this.rig.driveSlotEntryPos.clone();
@@ -534,7 +621,7 @@ export class DeskScene {
       startQuat,
       endQuat: entry.restQuaternion.clone(),
       elapsed: 0,
-      duration: this.prefersReducedMotion ? 0.05 : 0.55,
+      duration: this.prefersReducedMotion ? 0.05 : 0.5,
     };
 
     this.desiredCameraPos.copy(IDLE_CAMERA_POS);
@@ -553,6 +640,11 @@ export class DeskScene {
   }
 
   public sendKey(type: 'down' | 'up', code: string): void {
+    if (type === 'down') {
+      this.pressedKeys.add(code);
+    } else {
+      this.pressedKeys.delete(code);
+    }
     if (this.mode !== 'PLAYING') return;
     this.screenBridge.onKey(type, code);
   }
@@ -560,7 +652,8 @@ export class DeskScene {
   private triggerFigurineEasterEgg(): void {
     this.audio.playBlip(620, 0.07);
     this.figurineHopTimer = 0.48;
-    if (this.mode === 'IDLE') {
+    this.shadowNeedsUpdate = true;
+    if (this.mode === 'IDLE' && this.screenBridge.getActiveApp() === this.idleBios) {
       this.idleBios.pushStatusLine(
         'FIGURINE // ANTON.RESIN · STUDIO COMPANION ONLINE',
       );
@@ -568,12 +661,37 @@ export class DeskScene {
     }
   }
 
+  private triggerAquaFlaskSpin(): void {
+    this.audio.playBlip(860, 0.045);
+    this.aquaFlaskTargetRotY += Math.PI;
+    this.shadowNeedsUpdate = true;
+  }
+
   public setVisible(isVisible: boolean): void {
     if (this.visible === isVisible) return;
     this.visible = isVisible;
-    if (this.visible && !this.disposed && !this.contextLost) {
+    this.syncLoopActive();
+  }
+
+  public setSuspended(isSuspended: boolean): void {
+    if (this.suspended === isSuspended) return;
+    this.suspended = isSuspended;
+    if (isSuspended) {
+      this.pressedKeys.clear();
+    }
+    this.syncLoopActive();
+  }
+
+  private isLoopAllowed(): boolean {
+    return !this.disposed && !this.contextLost && this.visible && !this.suspended;
+  }
+
+  private syncLoopActive(): void {
+    if (this.isLoopAllowed()) {
       this.lastTickTime = performance.now();
-      this.scheduleNextFrame();
+      if (this.rafId === null && this.fenceTimeoutId === null) {
+        this.scheduleNextFrame();
+      }
     } else {
       this.cancelScheduledFrame();
     }
@@ -599,10 +717,8 @@ export class DeskScene {
 
   private handleContextRestored = (): void => {
     this.contextLost = false;
-    this.lastTickTime = performance.now();
-    if (this.visible && !this.disposed) {
-      this.scheduleNextFrame();
-    }
+    this.shadowNeedsUpdate = true;
+    this.syncLoopActive();
   };
 
   private cancelScheduledFrame(): void {
@@ -617,18 +733,20 @@ export class DeskScene {
   }
 
   private scheduleNextFrame(): void {
-    if (this.disposed || !this.visible || this.contextLost) return;
+    if (!this.isLoopAllowed()) return;
 
     if (this.isSoftwareGl) {
-      // GPU-fence pacing prevents software WebGL from stalling Playwright/VDI main thread
       const gl = this.renderer.getContext();
-      if ('fenceSync' in gl && typeof (gl as WebGL2RenderingContext).fenceSync === 'function') {
+      if (
+        'fenceSync' in gl &&
+        typeof (gl as WebGL2RenderingContext).fenceSync === 'function'
+      ) {
         const gl2 = gl as WebGL2RenderingContext;
         const sync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
         if (sync) {
           gl2.flush();
           const poll = () => {
-            if (this.disposed || !this.visible || this.contextLost) {
+            if (!this.isLoopAllowed()) {
               gl2.deleteSync(sync);
               return;
             }
@@ -657,9 +775,72 @@ export class DeskScene {
     this.rafId = requestAnimationFrame(this.tick);
   }
 
+  private updateHardwareActuation(dt: number): boolean {
+    let anyMoved = false;
+    const damp = 1 - Math.exp(-18 * dt);
+
+    // 1. Mini arcade joystick tilt & push-buttons
+    const left = this.pressedKeys.has('ArrowLeft') || this.pressedKeys.has('KeyA');
+    const right = this.pressedKeys.has('ArrowRight') || this.pressedKeys.has('KeyD');
+    const up = this.pressedKeys.has('ArrowUp') || this.pressedKeys.has('KeyW');
+    const down = this.pressedKeys.has('ArrowDown') || this.pressedKeys.has('KeyS');
+    const actionA = this.pressedKeys.has('Space');
+    const actionB = this.pressedKeys.has('Enter') || this.pressedKeys.has('KeyP');
+
+    const targetZ = (left ? 0.34 : 0) + (right ? -0.34 : 0);
+    const targetX = (up ? -0.34 : 0) + (down ? 0.34 : 0);
+
+    if (
+      Math.abs(this.stickTiltZ - targetZ) > 0.002 ||
+      Math.abs(this.stickTiltX - targetX) > 0.002
+    ) {
+      this.stickTiltZ += (targetZ - this.stickTiltZ) * damp;
+      this.stickTiltX += (targetX - this.stickTiltX) * damp;
+      this.rig.joystick.stickPivot.rotation.set(this.stickTiltX, 0, this.stickTiltZ);
+      anyMoved = true;
+    }
+
+    const targetBtnA = actionA ? 1 : 0;
+    const targetBtnB = actionB ? 1 : 0;
+    if (Math.abs(this.btnAPress - targetBtnA) > 0.004) {
+      this.btnAPress += (targetBtnA - this.btnAPress) * damp;
+      this.rig.joystick.actionButtonA.position.y =
+        this.rig.joystick.buttonRestY - this.btnAPress * 0.008;
+    }
+    if (Math.abs(this.btnBPress - targetBtnB) > 0.004) {
+      this.btnBPress += (targetBtnB - this.btnBPress) * damp;
+      this.rig.joystick.actionButtonB.position.y =
+        this.rig.joystick.buttonRestY - this.btnBPress * 0.008;
+    }
+
+    // 2. Mechanical keyboard instanced keycap plunge
+    let keyMatrixDirty = false;
+    for (const [code, entry] of this.rig.keyboard.trackedKeys.entries()) {
+      const targetPress = this.pressedKeys.has(code) ? 1 : 0;
+      if (Math.abs(entry.press - targetPress) > 0.005) {
+        entry.press += (targetPress - entry.press) * damp;
+        _keyDummy.position.set(
+          entry.basePosition.x,
+          entry.basePosition.y - entry.press * 0.011,
+          entry.basePosition.z,
+        );
+        _keyDummy.rotation.set(0, 0, 0);
+        _keyDummy.scale.copy(entry.scale);
+        _keyDummy.updateMatrix();
+        this.rig.keyboard.keycapsMesh.setMatrixAt(entry.index, _keyDummy.matrix);
+        keyMatrixDirty = true;
+      }
+    }
+    if (keyMatrixDirty) {
+      this.rig.keyboard.keycapsMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    return anyMoved;
+  }
+
   private tick = (now: number): void => {
     this.rafId = null;
-    if (this.disposed || !this.visible || this.contextLost) return;
+    if (!this.isLoopAllowed()) return;
 
     const rawDt = Math.max((now - this.lastTickTime) / 1000, 0.001);
     const dt = Math.min(rawDt, 0.08);
@@ -671,8 +852,8 @@ export class DeskScene {
     this.screenBridge.step(dt);
     this.crtHandle.setTime(this.elapsedSeconds);
 
-    // 2. Smoothly interpolate studio lighting mood
-    const lightLerp = Math.min(1, dt * 6);
+    // 2. Smoothly interpolate studio & room-brightening lighting mood
+    const lightLerp = Math.min(1, dt * 6.5);
     this.bgColorCurrent.lerp(this.bgColorTarget, lightLerp);
     this.scene.background = this.bgColorCurrent;
     this.rig.wallBackdropMat.color.lerp(this.wallColorTarget, lightLerp);
@@ -680,6 +861,12 @@ export class DeskScene {
     this.lampSpotLight.intensity = THREE.MathUtils.lerp(
       this.lampSpotLight.intensity,
       this.lampIntensityTarget,
+      lightLerp,
+    );
+    this.roomFillLight.color.lerp(this.roomFillColorTarget, lightLerp);
+    this.roomFillLight.intensity = THREE.MathUtils.lerp(
+      this.roomFillLight.intensity,
+      this.roomFillIntensityTarget,
       lightLerp,
     );
     this.hemiLight.color.lerp(this.hemiSkyTarget, lightLerp);
@@ -694,51 +881,81 @@ export class DeskScene {
       this.rimIntensityTarget,
       lightLerp,
     );
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(
+      this.scene.environmentIntensity,
+      this.envIntensityTarget,
+      lightLerp,
+    );
 
     // 3. Hover micro-lift for disks and wall frame edge highlights in IDLE
     if (this.mode === 'IDLE' && !this.mobileMode) {
       for (const [id, entry] of this.rig.diskEntries.entries()) {
         const isHovered = this.hoveredKind === 'disk' && this.hoveredId === id;
         const target = isHovered ? 1 : 0;
-        entry.hoverProgress = THREE.MathUtils.lerp(
-          entry.hoverProgress,
-          target,
-          Math.min(1, dt * 12),
-        );
-        const lift = entry.hoverProgress * (entry.meta.orientation === 'upright' ? 0.075 : 0.045);
-        entry.group.position.set(
-          entry.restPosition.x,
-          entry.restPosition.y + lift,
-          entry.restPosition.z,
-        );
+        if (Math.abs(entry.hoverProgress - target) > 0.004) {
+          entry.hoverProgress = THREE.MathUtils.lerp(
+            entry.hoverProgress,
+            target,
+            Math.min(1, dt * 12),
+          );
+          const lift =
+            entry.hoverProgress *
+            (entry.meta.orientation === 'upright' ? 0.075 : 0.045);
+          entry.group.position.set(
+            entry.restPosition.x,
+            entry.restPosition.y + lift,
+            entry.restPosition.z,
+          );
+          this.shadowNeedsUpdate = true;
+        }
       }
 
       for (const frame of this.rig.wallFrames) {
         const isHovered =
           this.hoveredKind === 'frame' && this.hoveredId === frame.meta.id;
-        frame.hoverProgress = THREE.MathUtils.lerp(
-          frame.hoverProgress,
-          isHovered ? 1 : 0,
-          Math.min(1, dt * 10),
-        );
-        const shade = 0.07 + frame.hoverProgress * 0.25;
-        frame.borderMat.color.setRGB(shade, shade, shade + 0.01);
+        const target = isHovered ? 1 : 0;
+        if (Math.abs(frame.hoverProgress - target) > 0.004) {
+          frame.hoverProgress = THREE.MathUtils.lerp(
+            frame.hoverProgress,
+            target,
+            Math.min(1, dt * 10),
+          );
+          const shade = 0.07 + frame.hoverProgress * 0.28;
+          frame.borderMat.color.setRGB(shade, shade, shade + 0.01);
+        }
       }
     }
 
-    // 4. Figurine tactile hop easter egg
+    // 4. Figurine hop & AquaFlask 180° sticker inspection spin
     if (this.figurineHopTimer > 0) {
       this.figurineHopTimer = Math.max(0, this.figurineHopTimer - dt);
       const t = 1 - this.figurineHopTimer / 0.48;
       const bounce = Math.sin(t * Math.PI) * 0.09;
       this.rig.figurineGroup.position.y = this.rig.figurineRestY + bounce;
-      this.rig.figurineGroup.rotation.y = -0.36 + Math.sin(t * Math.PI * 2) * 0.28;
-    } else {
+      this.rig.figurineGroup.rotation.y =
+        -0.36 + Math.sin(t * Math.PI * 2) * 0.28;
+      this.shadowNeedsUpdate = true;
+    } else if (this.rig.figurineGroup.position.y !== this.rig.figurineRestY) {
       this.rig.figurineGroup.position.y = this.rig.figurineRestY;
+      this.shadowNeedsUpdate = true;
     }
 
-    // 5. Disk Bezier flight animation (INSERTING / EJECTING)
+    if (Math.abs(this.aquaFlaskTargetRotY - this.aquaFlaskCurrentRotY) > 0.003) {
+      const spinLerp = 1 - Math.exp(-8 * dt);
+      this.aquaFlaskCurrentRotY +=
+        (this.aquaFlaskTargetRotY - this.aquaFlaskCurrentRotY) * spinLerp;
+      this.rig.aquaFlask.group.rotation.y = this.aquaFlaskCurrentRotY;
+      this.shadowNeedsUpdate = true;
+    }
+
+    // 5. Live mechanical keyboard & mini arcade joystick animation
+    if (this.updateHardwareActuation(dt)) {
+      this.shadowNeedsUpdate = true;
+    }
+
+    // 6. Disk Bezier flight animation (INSERTING / EJECTING)
     if (this.flight) {
+      this.shadowNeedsUpdate = true;
       this.flight.elapsed += animDt;
       const rawT = Math.min(1, this.flight.elapsed / this.flight.duration);
       const easedT = easeInOutCubic(rawT);
@@ -757,8 +974,11 @@ export class DeskScene {
         if (completed.direction === 'insert' && this.activeDiskId) {
           completed.entry.group.visible = false;
           const diskMeta = getDiskById(this.activeDiskId);
-          const app = createDiskAppInstance(this.activeDiskId);
-          this.screenBridge.mountApp(app);
+          // Avoid remounting if Super Tonio is already pre-booted and user clicks it to play
+          if (this.screenBridge.getActiveApp()?.id !== this.activeDiskId) {
+            const app = createDiskAppInstance(this.activeDiskId);
+            this.screenBridge.mountApp(app);
+          }
           this.crtHandle.setTint(diskMeta?.phosphorTint ?? IDLE_PHOSPHOR_TINT);
           this.mode = 'PLAYING';
           this.rig.driveLedMat.emissiveIntensity = 1.25;
@@ -778,12 +998,16 @@ export class DeskScene {
       }
     }
 
-    // 6. Camera transitions between IDLE orbit & PLAYING CRT focus
+    // 7. Camera transitions between IDLE orbit & PLAYING CRT focus
     if (this.mobileMode) {
       const mobilePos = this.getFittedFocusCameraPos(true);
       this.camera.position.copy(mobilePos);
       this.camera.lookAt(this.rig.crtFocusTarget);
-    } else if (this.mode === 'INSERTING' || this.mode === 'PLAYING' || this.cameraSettling) {
+    } else if (
+      this.mode === 'INSERTING' ||
+      this.mode === 'PLAYING' ||
+      this.cameraSettling
+    ) {
       const camLerp = this.prefersReducedMotion ? 1 : Math.min(1, animDt * 6.5);
       this.camera.position.lerp(this.desiredCameraPos, camLerp);
       this.controls.target.lerp(this.desiredCameraTarget, camLerp);
@@ -801,6 +1025,12 @@ export class DeskScene {
       }
     } else {
       this.controls.update();
+    }
+
+    // Only re-render shadow map when shadow-casting geometry actually moved
+    if (!this.isSoftwareGl && this.shadowNeedsUpdate) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.shadowNeedsUpdate = false;
     }
 
     this.renderer.render(this.scene, this.camera);

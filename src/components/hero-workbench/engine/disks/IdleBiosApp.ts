@@ -132,7 +132,7 @@ export class IdleBiosApp implements DiskApp {
     ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#A1A1AA';
-    ctx.fillText('LEFT STACK : 04 ARCADE DISKS', 34, 398);
+    ctx.fillText('LEFT STACK : 06 ARCADE DISKS', 34, 398);
 
     ctx.textAlign = 'right';
     ctx.fillText('RIGHT TRAY : 04 PORTFOLIO DISKS', CRT_CANVAS_WIDTH - 34, 398);
