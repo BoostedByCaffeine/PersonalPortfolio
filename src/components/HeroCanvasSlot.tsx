@@ -2,35 +2,28 @@
 
 import dynamic from 'next/dynamic';
 
-const HeroThreeScene = dynamic(() => import('./HeroThreeScene'), {
+const HeroWorkbench = dynamic(() => import('./hero-workbench/HeroWorkbench'), {
   ssr: false,
   loading: () => (
-    <div className="relative h-full w-full overflow-hidden architectural-dot-grid">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-      >
-        <div className="absolute inset-x-0 top-1/2 h-px bg-[#E4E4E7]/65 dark:bg-[#27272A]/70" />
-        <div className="absolute inset-y-0 right-[26%] hidden w-px bg-[#E4E4E7]/65 dark:bg-[#27272A]/70 lg:block" />
+    <div
+      aria-label="Loading interactive 3D studio workbench"
+      className="w-full"
+    >
+      <div className="relative flex h-[50vh] min-h-[340px] max-h-[440px] w-full items-center justify-center overflow-hidden bg-[#111114] md:h-[64vh] md:min-h-[490px] md:max-h-[680px]">
+        <div className="border border-[#27272A] bg-[#16161A] px-5 py-3 font-mono text-xs text-[#A1A1AA]">
+          AV // BIOS v2.6 · Initializing workbench...
+        </div>
       </div>
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#FAFAFA] via-[#FAFAFA]/60 to-transparent dark:from-[#09090B] dark:via-[#09090B]/60"
-      />
+      <div className="h-[57px] border-t border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]" />
     </div>
   ),
 });
 
 /**
- * Isolated full-bleed hero background slot.
- * Dynamically loads the interactive monochrome Three.js architectural sculpture
- * with ssr: false so Three.js does not block initial HTML/CSS paint.
+ * Isolated full-width interactive 3D workbench slot.
+ * Dynamically loads AV-WORKBENCH with ssr: false so Three.js never blocks
+ * initial server HTML paint or static GitHub Pages generation.
  */
-export default function HeroCanvasSlot({ modelUrl }: { modelUrl?: string } = {}) {
-  return (
-    <div className="absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
-      <HeroThreeScene modelUrl={modelUrl} />
-    </div>
-  );
+export default function HeroCanvasSlot() {
+  return <HeroWorkbench />;
 }
-

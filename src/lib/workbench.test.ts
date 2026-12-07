@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  canEjectDisk,
+  canInsertDisk,
+  CRT_CANVAS_HEIGHT,
+  CRT_CANVAS_WIDTH,
+  DISK_MANIFEST,
+  getDiskById,
+  getDisksByGroup,
+  getWallFrameById,
+  isBlockedGameplayKey,
+  mapUvToCanvas,
+  WALL_FRAME_MANIFEST,
+} from '../components/hero-workbench/data/diskManifest';
+import { getMazeSectorConfig } from '../components/hero-workbench/engine/disks/arcade/MazeGame';
+import {
+  buildSnakeLevelConfig,
+  isOppositeDirection,
+} from '../components/hero-workbench/engine/disks/arcade/SnakeGame';
+import { getSwarmWaveConfig } from '../components/hero-workbench/engine/disks/arcade/SwarmGame';
+import { getTankStageConfig } from '../components/hero-workbench/engine/disks/arcade/TankGame';
+import { deductFefoBatch } from '../components/hero-workbench/engine/disks/portfolio/BloomHubPosMini';
+import { PROJECTS } from '../data/projects';
+import { getProjectBySlug } from './portfolio';
+
+test('DISK_MANIFEST exposes 8 unique disks split into 4 work and 4 arcade builds', () => {
+  assert.equal(DISK_MANIFEST.length, 8);
+  assert.equal(getDisksByGroup('work').length, 4);
+  assert.equal(getDisksByGroup('arcade').length, 4);
+
+  const ids = new Set(DISK_MANIFEST.map((d) => d.id));
+  assert.equal(ids.size, 8);
+
+  // Every portfolio work disk drawerSlug must resolve to a real portfolio case study
+  for (const disk of getDisksByGroup('work')) {
+    assert.ok(disk.drawerSlug, `${disk.id} must define drawerSlug`);
+    const resolved = getProjectBySlug(PROJECTS, disk.drawerSlug);
+    assert.ok(resolved, `drawerSlug "${disk.drawerSlug}" must exist in PROJECTS`);
+  }
+
+  assert.equal(getDiskById('bloomhub-pos')?.fileName, 'BLOOMHUB_POS.DSK');
+  assert.equal(getDiskById('nonexistent'), null);
+});
+
+test('WALL_FRAME_MANIFEST maps all 3 editorial wall frames to real Design & Editorial projects', () => {
+  assert.equal(WALL_FRAME_MANIFEST.length, 3);
+  assert.equal(
+    getWallFrameById('frame-influence')?.projectSlug,
+    'school-magazine-editorial',
+  );
+  assert.equal(
+    getWallFrameById('frame-slide-study')?.projectSlug,
+    'figma-uiux-template-01',
+  );
+  assert.equal(
+    getWallFrameById('frame-elyu-travels')?.projectSlug,
+    'figma-uiux-template-03',
+  );
+
+  for (const frame of WALL_FRAME_MANIFEST) {
+    const resolved = getProjectBySlug(PROJECTS, frame.projectSlug);
+    assert.ok(
+      resolved,
+      `Wall frame "${frame.id}" slug "${frame.projectSlug}" must exist in PROJECTS`,
+    );
+  }
+});
+
+test('workbench state machine guards enforce strict IDLE/PLAYING transitions', () => {
+  assert.equal(canInsertDisk('IDLE'), true);
+  assert.equal(canInsertDisk('INSERTING'), false);
+  assert.equal(canInsertDisk('PLAYING'), false);
+  assert.equal(canInsertDisk('EJECTING'), false);
+
+  assert.equal(canEjectDisk('PLAYING'), true);
+  assert.equal(canEjectDisk('IDLE'), false);
+  assert.equal(canEjectDisk('INSERTING'), false);
+  assert.equal(canEjectDisk('EJECTING'), false);
+});
+
+test('mapUvToCanvas maps Three.js bottom-left UVs to 640x480 top-left pixels with clamping', () => {
+  assert.deepEqual(mapUvToCanvas(0, 1), { x: 0, y: 0 });
+  assert.deepEqual(mapUvToCanvas(1, 0), {
+    x: CRT_CANVAS_WIDTH,
+    y: CRT_CANVAS_HEIGHT,
+  });
+  assert.deepEqual(mapUvToCanvas(0.5, 0.5), {
+    x: CRT_CANVAS_WIDTH / 2,
+    y: CRT_CANVAS_HEIGHT / 2,
+  });
+  assert.deepEqual(mapUvToCanvas(-0.5, 1.5), { x: 0, y: 0 });
+  assert.deepEqual(mapUvToCanvas(1.8, -0.4), {
+    x: CRT_CANVAS_WIDTH,
+    y: CRT_CANVAS_HEIGHT,
+  });
+});
+
+test('isBlockedGameplayKey prevents native scroll only for gameplay keys', () => {
+  assert.equal(isBlockedGameplayKey('ArrowUp'), true);
+  assert.equal(isBlockedGameplayKey('ArrowDown'), true);
+  assert.equal(isBlockedGameplayKey('ArrowLeft'), true);
+  assert.equal(isBlockedGameplayKey('ArrowRight'), true);
+  assert.equal(isBlockedGameplayKey('Space'), true);
+  assert.equal(isBlockedGameplayKey('KeyP'), false);
+  assert.equal(isBlockedGameplayKey('Escape'), false);
+  assert.equal(isBlockedGameplayKey('KeyW'), false);
+});
+
+test('SnakeGame exposes 5 progressive named arenas, Level 6+ loop speed-up, and opposite-turn guard', () => {
+  const l1 = buildSnakeLevelConfig(1);
+  const l5 = buildSnakeLevelConfig(5);
+  const l6 = buildSnakeLevelConfig(6);
+
+  assert.equal(l1.name, 'OPEN FIELD');
+  assert.equal(l1.walls.length, 0);
+  assert.equal(l1.wrapEdges, true);
+
+  assert.equal(l5.name, 'THE VAULT');
+  assert.ok(l5.walls.length > 0);
+  assert.equal(l5.wrapEdges, false);
+  assert.ok(l5.tickMs < l1.tickMs);
+  assert.equal(l6.name, 'OPEN FIELD');
+  assert.ok(l6.tickMs < l1.tickMs);
+
+  assert.equal(isOppositeDirection({ x: 1, y: 0 }, { x: -1, y: 0 }), true);
+  assert.equal(isOppositeDirection({ x: 0, y: 1 }, { x: 0, y: -1 }), true);
+  assert.equal(isOppositeDirection({ x: 1, y: 0 }, { x: 0, y: 1 }), false);
+});
+
+test('SwarmGame configures 5 progressive waves including Level 4 Challenging Stage', () => {
+  const w1 = getSwarmWaveConfig(1);
+  const w4 = getSwarmWaveConfig(4);
+  const w5 = getSwarmWaveConfig(5);
+  const w6 = getSwarmWaveConfig(6);
+
+  assert.equal(w1.isChallenging, false);
+  assert.equal(w4.isChallenging, true);
+  assert.equal(w4.name, 'CHALLENGING STAGE');
+  assert.ok(w5.maxDivers > w1.maxDivers);
+  assert.ok(w5.fireInterval < w1.fireInterval);
+  assert.ok(w6.speedMult > w1.speedMult);
+});
+
+test('MazeGame configures 5 sectors with decreasing power duration and faster ghosts', () => {
+  const s1 = getMazeSectorConfig(1);
+  const s5 = getMazeSectorConfig(5);
+
+  assert.equal(s1.layoutIndex, 0);
+  assert.ok(s5.ghostSpeed > s1.ghostSpeed);
+  assert.ok(s5.powerDuration < s1.powerDuration);
+});
+
+test('TankGame exposes 5 handcrafted Battle City stages with escalating armor rosters', () => {
+  const st1 = getTankStageConfig(1);
+  const st5 = getTankStageConfig(5);
+
+  assert.equal(st1.name, 'OUTPOST');
+  assert.equal(st5.name, 'IRON CITADEL');
+  assert.ok(st5.quota > st1.quota);
+  assert.ok(st5.enemyPool.includes('heavy'));
+  assert.equal(st5.map.length, 11);
+});
+
+test('BloomHubPosMini deductFefoBatch deducts earliest-expiring stock first and guards zero stock', () => {
+  const initial = [
+    { code: 'B-LATER', qty: 2, expiresDays: 5 },
+    { code: 'B-SOON', qty: 1, expiresDays: 1 },
+  ];
+
+  const first = deductFefoBatch(initial);
+  assert.equal(first.deducted, true);
+  assert.equal(first.batchCode, 'B-SOON');
+  assert.equal(
+    first.batches.find((b) => b.code === 'B-SOON')?.qty,
+    0,
+  );
+
+  const second = deductFefoBatch(first.batches);
+  assert.equal(second.deducted, true);
+  assert.equal(second.batchCode, 'B-LATER');
+
+  const third = deductFefoBatch(second.batches);
+  assert.equal(third.deducted, true);
+
+  const empty = deductFefoBatch(third.batches);
+  assert.equal(empty.deducted, false);
+  assert.equal(empty.batchCode, null);
+});

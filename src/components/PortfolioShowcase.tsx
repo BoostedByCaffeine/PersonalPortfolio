@@ -3,8 +3,9 @@
 import { useSyncExternalStore } from 'react';
 import { PROJECTS, type ProjectItem } from '../data/projects';
 import {
-  buildProjectRelativeUrl,
+  PORTFOLIO_URL_CHANGE_EVENT,
   parseProjectSlugFromSearch,
+  syncProjectDrawerUrl,
 } from '../lib/drawerNavigation';
 import {
   getAdjacentProjects,
@@ -17,14 +18,12 @@ import EditorialReveal from './EditorialReveal';
 import FeaturedProjectCard from './FeaturedProjectCard';
 import LabProjectCard from './LabProjectCard';
 
-const URL_CHANGE_EVENT = 'portfolio:urlchange';
-
 function subscribeUrlProject(callback: () => void) {
   window.addEventListener('popstate', callback);
-  window.addEventListener(URL_CHANGE_EVENT, callback);
+  window.addEventListener(PORTFOLIO_URL_CHANGE_EVENT, callback);
   return () => {
     window.removeEventListener('popstate', callback);
-    window.removeEventListener(URL_CHANGE_EVENT, callback);
+    window.removeEventListener(PORTFOLIO_URL_CHANGE_EVENT, callback);
   };
 }
 
@@ -34,17 +33,6 @@ function getUrlProjectSnapshot(): string | null {
 
 function getServerUrlProjectSnapshot(): string | null {
   return null;
-}
-
-function syncUrlProject(nextSlug: string | null, mode: 'push' | 'replace') {
-  if (typeof window === 'undefined') return;
-  const nextUrl = buildProjectRelativeUrl(window.location.href, nextSlug);
-  if (mode === 'push') {
-    window.history.pushState({ project: nextSlug }, '', nextUrl);
-  } else {
-    window.history.replaceState({ project: nextSlug }, '', nextUrl);
-  }
-  window.dispatchEvent(new Event(URL_CHANGE_EVENT));
 }
 
 export default function PortfolioShowcase() {
@@ -65,11 +53,11 @@ export default function PortfolioShowcase() {
   const handleSelectProject = (project: ProjectItem) => {
     // Push when opening from closed so Back closes the drawer; replace when cycling inside
     const mode = activeSlug === null ? 'push' : 'replace';
-    syncUrlProject(project.slug, mode);
+    syncProjectDrawerUrl(project.slug, mode);
   };
 
   const handleCloseDrawer = () => {
-    syncUrlProject(null, 'replace');
+    syncProjectDrawerUrl(null, 'replace');
   };
 
   return (

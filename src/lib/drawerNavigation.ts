@@ -120,3 +120,25 @@ export function buildProjectRelativeUrl(
   const searchStr = url.searchParams.toString();
   return `${url.pathname}${searchStr ? `?${searchStr}` : ''}${url.hash}`;
 }
+
+export const PORTFOLIO_URL_CHANGE_EVENT = 'portfolio:urlchange';
+
+/**
+ * Synchronizes `?project=<slug>` in browser history and notifies subscribers
+ * (PortfolioShowcase) so any component—including AV-WORKBENCH wall frames and
+ * portfolio CRT disks—can open or close the unified CaseStudyDrawer.
+ */
+export function syncProjectDrawerUrl(
+  nextSlug: string | null,
+  mode: 'push' | 'replace' = 'push',
+): void {
+  if (typeof window === 'undefined') return;
+  const nextUrl = buildProjectRelativeUrl(window.location.href, nextSlug);
+  if (mode === 'push') {
+    window.history.pushState({ project: nextSlug }, '', nextUrl);
+  } else {
+    window.history.replaceState({ project: nextSlug }, '', nextUrl);
+  }
+  window.dispatchEvent(new Event(PORTFOLIO_URL_CHANGE_EVENT));
+}
+
