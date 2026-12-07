@@ -39,7 +39,13 @@ interface Trackers {
   trackMat: <T extends THREE.Material>(m: T) => T;
   trackTex: <T extends THREE.Texture>(t: T) => T;
   tagInteractive: (object: THREE.Object3D, payload: Record<string, unknown>) => void;
-  addContactShadow: (x: number, z: number, sx: number, sz: number) => void;
+  addContactShadow: (
+    x: number,
+    z: number,
+    sx: number,
+    sz: number,
+    y?: number,
+  ) => void;
 }
 
 /**
@@ -273,7 +279,7 @@ export function buildMechanicalKeyboard(
     title: '65% Mechanical Keyboard',
     description: 'WASD / Arrows & Space · Click to play on CRT',
   });
-  trackers.addContactShadow(-0.32, 0.72, 1.18, 0.50);
+  trackers.addContactShadow(-0.32, 0.72, 1.16, 0.46, 0.0068);
 
   return { group, keycapsMesh, trackedKeys };
 }
@@ -401,7 +407,7 @@ export function buildMiniArcadeJoystick(
     title: 'Mini Arcade Joystick',
     description: 'Synced with movement & jump keys · Click to play',
   });
-  trackers.addContactShadow(0.56, 0.74, 0.56, 0.42);
+  trackers.addContactShadow(0.56, 0.74, 0.54, 0.40, 0.0068);
 
   return {
     group,
@@ -938,4 +944,350 @@ export function buildAquaFlask(
   trackers.addContactShadow(1.16, 0.80, 0.28, 0.28);
 
   return { group, restRotationY };
+}
+
+/**
+ * Builds a clean vintage-inspired open flip-top 3.5" floppy storage case
+ * on the left side of the desk holding all 7 arcade disks upright in stepped slots.
+ */
+export function buildFlipTopFloppyCase(
+  mats: DeskPropMaterials,
+  trackers: Trackers,
+  enableShadows: boolean,
+): THREE.Group {
+  const group = new THREE.Group();
+  group.position.set(-1.66, 0, 0.06);
+  group.rotation.y = 0.24;
+
+  const outerW = 0.46;
+  const outerD = 0.88;
+  const wallT = 0.024;
+  const sideH = 0.16;
+
+  // Base floor
+  const floor = new THREE.Mesh(
+    trackers.trackGeo(new THREE.BoxGeometry(outerW, 0.026, outerD)),
+    mats.darkMetalMat,
+  );
+  floor.position.set(0, 0.013, 0);
+  floor.castShadow = enableShadows;
+  floor.receiveShadow = enableShadows;
+  group.add(floor);
+
+  // Subtle stepped internal terrace riser toward the back so every disk's label peaks cleanly
+  const rearRiser = new THREE.Mesh(
+    trackers.trackGeo(new THREE.BoxGeometry(outerW - wallT * 2 - 0.01, 0.036, 0.42)),
+    mats.bezelInnerMat,
+  );
+  rearRiser.position.set(0, 0.044, -0.18);
+  group.add(rearRiser);
+
+  // Side walls (left & right)
+  const sideWallGeo = trackers.trackGeo(new THREE.BoxGeometry(wallT, sideH, outerD));
+  const leftWall = new THREE.Mesh(sideWallGeo, mats.chassisDarkMat);
+  leftWall.position.set(-outerW / 2 + wallT / 2, sideH / 2 + 0.01, 0);
+  leftWall.castShadow = enableShadows;
+  leftWall.receiveShadow = enableShadows;
+  group.add(leftWall);
+
+  const rightWall = new THREE.Mesh(sideWallGeo, mats.chassisDarkMat);
+  rightWall.position.set(outerW / 2 - wallT / 2, sideH / 2 + 0.01, 0);
+  rightWall.castShadow = enableShadows;
+  rightWall.receiveShadow = enableShadows;
+  group.add(rightWall);
+
+  // Lower front lip + brushed aluminum thumb latch bar
+  const frontWall = new THREE.Mesh(
+    trackers.trackGeo(new THREE.BoxGeometry(outerW, 0.105, wallT)),
+    mats.chassisDarkMat,
+  );
+  frontWall.position.set(0, 0.062, outerD / 2 - wallT / 2);
+  frontWall.castShadow = enableShadows;
+  group.add(frontWall);
+
+  const frontClasp = new THREE.Mesh(
+    trackers.trackGeo(new THREE.BoxGeometry(0.11, 0.022, 0.012)),
+    mats.brushedAluminumMat,
+  );
+  frontClasp.position.set(0, 0.092, outerD / 2 + 0.004);
+  group.add(frontClasp);
+
+  // Taller rear spine wall + brushed aluminum hinge pin
+  const backWall = new THREE.Mesh(
+    trackers.trackGeo(new THREE.BoxGeometry(outerW, 0.20, wallT)),
+    mats.chassisMidMat,
+  );
+  backWall.position.set(0, 0.11, -outerD / 2 + wallT / 2);
+  backWall.castShadow = enableShadows;
+  group.add(backWall);
+
+  const hingePin = new THREE.Mesh(
+    trackers.trackGeo(new THREE.CylinderGeometry(0.011, 0.011, outerW + 0.01, 12)),
+    mats.brushedAluminumMat,
+  );
+  hingePin.rotation.z = Math.PI / 2;
+  hingePin.position.set(0, 0.206, -outerD / 2 + 0.008);
+  group.add(hingePin);
+
+  // Open smoked-acrylic flip-top cover resting cleanly backward on rear hinge
+  const lidPivot = new THREE.Group();
+  lidPivot.position.set(0, 0.206, -outerD / 2 + 0.008);
+  // Open backward past vertical (-104°) so it frames the case without obstructing any disk
+  lidPivot.rotation.x = -1.82;
+
+  const smokedAcrylicMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#1C1C22',
+      roughness: 0.22,
+      metalness: 0.12,
+      transparent: true,
+      opacity: 0.72,
+    }),
+  );
+
+  const lidTop = new THREE.Mesh(
+    trackers.trackGeo(new THREE.BoxGeometry(outerW, 0.018, outerD - 0.02)),
+    smokedAcrylicMat,
+  );
+  lidTop.position.set(0, 0.068, (outerD - 0.02) / 2);
+  lidPivot.add(lidTop);
+
+  // Crisp structural frame rails on the flip-top cover
+  const lidRailGeo = trackers.trackGeo(new THREE.BoxGeometry(0.016, 0.068, outerD - 0.02));
+  const lidLeftRail = new THREE.Mesh(lidRailGeo, mats.chassisMidMat);
+  lidLeftRail.position.set(-outerW / 2 + 0.008, 0.034, (outerD - 0.02) / 2);
+  lidPivot.add(lidLeftRail);
+
+  const lidRightRail = new THREE.Mesh(lidRailGeo, mats.chassisMidMat);
+  lidRightRail.position.set(outerW / 2 - 0.008, 0.034, (outerD - 0.02) / 2);
+  lidPivot.add(lidRightRail);
+
+  const lidFrontLip = new THREE.Mesh(
+    trackers.trackGeo(new THREE.BoxGeometry(outerW, 0.068, 0.016)),
+    mats.chassisMidMat,
+  );
+  lidFrontLip.position.set(0, 0.034, outerD - 0.028);
+  lidPivot.add(lidFrontLip);
+
+  group.add(lidPivot);
+  trackers.addContactShadow(-1.66, 0.06, 0.66, 1.06);
+
+  return group;
+}
+
+/**
+ * Builds a thin matte charcoal wool-felt studio desk mat framing the mechanical keyboard
+ * and mini arcade joystick cleanly.
+ */
+export function buildStudioDeskMat(
+  trackers: Trackers,
+  enableShadows: boolean,
+): THREE.Group {
+  const group = new THREE.Group();
+  group.position.set(-0.04, 0, 0.73);
+
+  const matFelt = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#19191E',
+      roughness: 0.94,
+      metalness: 0.02,
+    }),
+  );
+  const matTrim = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#2A2A32',
+      roughness: 0.86,
+      metalness: 0.04,
+    }),
+  );
+
+  // Subtle perimeter stitched edge bezel
+  const trimBase = new THREE.Mesh(
+    trackers.trackGeo(new THREE.BoxGeometry(1.94, 0.004, 0.56)),
+    matTrim,
+  );
+  trimBase.position.set(0, 0.002, 0);
+  trimBase.receiveShadow = enableShadows;
+  group.add(trimBase);
+
+  // Main matte felt surface sitting slightly proud inside the border
+  const feltTop = new THREE.Mesh(
+    trackers.trackGeo(new THREE.BoxGeometry(1.91, 0.004, 0.53)),
+    matFelt,
+  );
+  feltTop.position.set(0, 0.0036, 0);
+  feltTop.receiveShadow = enableShadows;
+  group.add(feltTop);
+
+  return group;
+}
+
+/**
+ * Builds a low-poly matte ceramic studio coffee mug with dark espresso surface & C-handle.
+ */
+export function buildCeramicMug(
+  trackers: Trackers,
+  enableShadows: boolean,
+): THREE.Group {
+  const group = new THREE.Group();
+  group.position.set(-1.19, 0, 0.78);
+  group.rotation.y = 0.58;
+
+  const ceramicMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#232328',
+      roughness: 0.78,
+      metalness: 0.05,
+    }),
+  );
+  const espressoMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#18110E',
+      roughness: 0.16,
+      metalness: 0.12,
+    }),
+  );
+
+  // Hollow sculpted stoneware vessel profile (LatheGeometry keeps poly count crisp & minimal)
+  const mugProfile = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.068, 0.0),
+    new THREE.Vector2(0.075, 0.012),
+    new THREE.Vector2(0.077, 0.162),
+    new THREE.Vector2(0.073, 0.172),
+    new THREE.Vector2(0.065, 0.172),
+    new THREE.Vector2(0.063, 0.135),
+    new THREE.Vector2(0.0, 0.135),
+  ];
+  const mugBody = new THREE.Mesh(
+    trackers.trackGeo(new THREE.LatheGeometry(mugProfile, 22)),
+    ceramicMat,
+  );
+  mugBody.castShadow = enableShadows;
+  mugBody.receiveShadow = enableShadows;
+  group.add(mugBody);
+
+  // Recessed dark espresso disc
+  const coffeeDisc = new THREE.Mesh(
+    trackers.trackGeo(new THREE.CircleGeometry(0.063, 20)),
+    espressoMat,
+  );
+  coffeeDisc.rotation.x = -Math.PI / 2;
+  coffeeDisc.position.set(0, 0.142, 0);
+  group.add(coffeeDisc);
+
+  // Ceramic C-handle oriented neatly to the side
+  const handle = new THREE.Mesh(
+    trackers.trackGeo(new THREE.TorusGeometry(0.044, 0.011, 8, 16, Math.PI)),
+    ceramicMat,
+  );
+  handle.rotation.z = Math.PI / 2;
+  handle.position.set(-0.074, 0.088, 0);
+  handle.castShadow = enableShadows;
+  group.add(handle);
+
+  trackers.addContactShadow(-1.19, 0.78, 0.24, 0.24);
+  return group;
+}
+
+/**
+ * Builds a minimalist monochrome linen studio notebook with off-white page edges,
+ * elastic closure band, and machined aluminum pen resting diagonally on top.
+ */
+export function buildStudioNotebook(
+  mats: DeskPropMaterials,
+  trackers: Trackers,
+  enableShadows: boolean,
+): THREE.Group {
+  const group = new THREE.Group();
+  group.position.set(-1.66, 0, 0.88);
+  group.rotation.y = 0.16;
+
+  const coverMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#1E1E24',
+      roughness: 0.88,
+      metalness: 0.03,
+    }),
+  );
+  const pagesMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#E4E4E7',
+      roughness: 0.9,
+      metalness: 0.0,
+    }),
+  );
+
+  const w = 0.44;
+  const d = 0.32;
+
+  // Bottom cover
+  const bottomCover = new THREE.Mesh(
+    trackers.trackGeo(new THREE.BoxGeometry(w, 0.005, d)),
+    coverMat,
+  );
+  bottomCover.position.set(0, 0.0025, 0);
+  bottomCover.castShadow = enableShadows;
+  bottomCover.receiveShadow = enableShadows;
+  group.add(bottomCover);
+
+  // Crisp off-white page block slightly inset from front/top/bottom edges
+  const pageBlock = new THREE.Mesh(
+    trackers.trackGeo(new THREE.BoxGeometry(w - 0.016, 0.022, d - 0.014)),
+    pagesMat,
+  );
+  pageBlock.position.set(0.004, 0.016, 0);
+  pageBlock.receiveShadow = enableShadows;
+  group.add(pageBlock);
+
+  // Top cover
+  const topCover = new THREE.Mesh(
+    trackers.trackGeo(new THREE.BoxGeometry(w, 0.005, d)),
+    coverMat,
+  );
+  topCover.position.set(0, 0.0295, 0);
+  topCover.castShadow = enableShadows;
+  topCover.receiveShadow = enableShadows;
+  group.add(topCover);
+
+  // Elastic band strap near right edge
+  const elasticBand = new THREE.Mesh(
+    trackers.trackGeo(new THREE.BoxGeometry(0.016, 0.034, d + 0.004)),
+    mats.bezelInnerMat,
+  );
+  elasticBand.position.set(w / 2 - 0.055, 0.016, 0);
+  group.add(elasticBand);
+
+  // Machined brushed-aluminum pen resting diagonally across the notebook cover
+  const penGroup = new THREE.Group();
+  penGroup.position.set(-0.02, 0.04, 0.01);
+  penGroup.rotation.y = 0.52;
+
+  const penBarrel = new THREE.Mesh(
+    trackers.trackGeo(new THREE.CylinderGeometry(0.0075, 0.0075, 0.24, 10)),
+    mats.brushedAluminumMat,
+  );
+  penBarrel.rotation.z = Math.PI / 2;
+  penBarrel.castShadow = enableShadows;
+  penGroup.add(penBarrel);
+
+  const penTip = new THREE.Mesh(
+    trackers.trackGeo(new THREE.ConeGeometry(0.0075, 0.028, 10)),
+    mats.darkMetalMat,
+  );
+  penTip.rotation.z = -Math.PI / 2;
+  penTip.position.set(0.134, 0, 0);
+  penGroup.add(penTip);
+
+  const penClip = new THREE.Mesh(
+    trackers.trackGeo(new THREE.BoxGeometry(0.065, 0.004, 0.004)),
+    mats.darkMetalMat,
+  );
+  penClip.position.set(-0.065, 0.009, 0);
+  penGroup.add(penClip);
+
+  group.add(penGroup);
+
+  trackers.addContactShadow(-1.66, 0.88, 0.54, 0.42);
+  return group;
 }

@@ -180,6 +180,18 @@ export class AudioSynth {
     });
   }
 
+  public playExorcismPulse(): void {
+    this.playTone(220, 290, 0.07, 'square', 0.032, 0);
+    this.playFilteredNoise(0.055, 1650, 2.2, 0.04, 0);
+  }
+
+  public playHorrorStinger(): void {
+    // Low dissonant tritone + static burst inspired by 1987 8-bit MORTIS screens
+    this.playTone(98, 65.4, 0.42, 'sawtooth', 0.095, 0);
+    this.playTone(138.6, 92.5, 0.42, 'square', 0.065, 0.02);
+    this.playFilteredNoise(0.28, 420, 1.1, 0.09, 0.04);
+  }
+
   public dispose(): void {
     if (this.ctx) {
       void this.ctx.close().catch(() => {});

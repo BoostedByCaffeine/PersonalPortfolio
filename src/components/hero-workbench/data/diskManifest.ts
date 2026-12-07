@@ -8,6 +8,7 @@ export type DiskId =
   | 'klasik-3d'
   | 'aseet-view'
   | 'super-tonio'
+  | 'faith-87'
   | 't-rex'
   | 'snake'
   | 'swarm'
@@ -33,11 +34,11 @@ export interface DiskManifestItem {
   phosphorTint: string;
   /** Thin label accent strip color on the physical 3D disk */
   accentColor: string;
-  /** Resting world position on desk or right-hand tray */
+  /** Resting world position in left flip-top case or right-hand tray */
   restPosition: Vec3Tuple;
   /** Resting Euler rotation in radians */
   restRotation: Vec3Tuple;
-  /** Standing upright in tray vs. flat/fanned on desk */
+  /** Standing upright in storage case/tray vs. flat on desk */
   orientation: 'upright' | 'flat';
   /** Portfolio drawer slug (when deep link opens slide-over case study) */
   drawerSlug?: string;
@@ -84,9 +85,9 @@ export const DISK_MANIFEST: readonly DiskManifestItem[] = [
     fileName: 'LILO_GARDEN.DSK',
     shortLabel: "Lilo's Garden",
     title: "Lilo's Garden Mini",
-    description: '2D pixel pet sanctuary with Lilo, Cheeto & weather toggle',
+    description: 'Sunlit pixel garden with white cats Lilo & Cheeto, shade tree & weather',
     group: 'work',
-    phosphorTint: '#B9E8C8',
+    phosphorTint: '#EEF8F0',
     accentColor: '#D4D4D8',
     restPosition: { x: 1.62, y: 0.25, z: 0.42 },
     restRotation: { x: 0, y: -0.22, z: 0 },
@@ -128,7 +129,7 @@ export const DISK_MANIFEST: readonly DiskManifestItem[] = [
     deepLinkLabel: 'Launch aSEEt Studio',
   },
 
-  // Left-Hand Desk Stack — 6 Playable Arcade Classics (cleanly spaced clear of keyboard)
+  // Left-Hand Flip-Top Floppy Case — 7 Playable Arcade Disks (standing upright in tiered slots)
   {
     id: 'super-tonio',
     fileName: 'SUPER_TONIO.DSK',
@@ -136,11 +137,24 @@ export const DISK_MANIFEST: readonly DiskManifestItem[] = [
     title: 'SUPER_TONIO.DSK',
     description: 'Mario-inspired platformer starring pixel Tonio · Default game',
     group: 'arcade',
-    phosphorTint: '#FFE4B8',
+    phosphorTint: '#FFE8C2',
     accentColor: '#F5B041',
-    restPosition: { x: -1.36, y: 0.025, z: 0.78 },
-    restRotation: { x: -Math.PI / 2, y: 0, z: 0.22 },
-    orientation: 'flat',
+    restPosition: { x: -1.582, y: 0.230, z: 0.381 },
+    restRotation: { x: 0, y: 0.24, z: 0 },
+    orientation: 'upright',
+  },
+  {
+    id: 'faith-87',
+    fileName: 'FAITH_87.DSK',
+    shortLabel: "Faith '87",
+    title: 'FAITH_87.DSK',
+    description: '1987 8-bit top-down exorcism survival across 3 nocturnal chapters',
+    group: 'arcade',
+    phosphorTint: '#EFEFEF',
+    accentColor: '#EF4444',
+    restPosition: { x: -1.608, y: 0.238, z: 0.274 },
+    restRotation: { x: 0, y: 0.24, z: 0 },
+    orientation: 'upright',
   },
   {
     id: 't-rex',
@@ -151,9 +165,9 @@ export const DISK_MANIFEST: readonly DiskManifestItem[] = [
     group: 'arcade',
     phosphorTint: '#F2F2EE',
     accentColor: '#E4E4E7',
-    restPosition: { x: -1.84, y: 0.025, z: 0.72 },
-    restRotation: { x: -Math.PI / 2, y: 0, z: -0.14 },
-    orientation: 'flat',
+    restPosition: { x: -1.634, y: 0.246, z: 0.167 },
+    restRotation: { x: 0, y: 0.24, z: 0 },
+    orientation: 'upright',
   },
   {
     id: 'snake',
@@ -164,9 +178,9 @@ export const DISK_MANIFEST: readonly DiskManifestItem[] = [
     group: 'arcade',
     phosphorTint: '#F4F4F0',
     accentColor: '#D4D4D8',
-    restPosition: { x: -1.42, y: 0.025, z: 0.30 },
-    restRotation: { x: -Math.PI / 2, y: 0, z: 0.12 },
-    orientation: 'flat',
+    restPosition: { x: -1.660, y: 0.254, z: 0.060 },
+    restRotation: { x: 0, y: 0.24, z: 0 },
+    orientation: 'upright',
   },
   {
     id: 'swarm',
@@ -177,22 +191,22 @@ export const DISK_MANIFEST: readonly DiskManifestItem[] = [
     group: 'arcade',
     phosphorTint: '#4DEEEA',
     accentColor: '#4DEEEA',
-    restPosition: { x: -1.92, y: 0.025, z: 0.24 },
-    restRotation: { x: -Math.PI / 2, y: 0, z: -0.20 },
-    orientation: 'flat',
+    restPosition: { x: -1.686, y: 0.262, z: -0.047 },
+    restRotation: { x: 0, y: 0.24, z: 0 },
+    orientation: 'upright',
   },
   {
     id: 'maze',
     fileName: 'MAZE.DSK',
     shortLabel: 'Maze',
     title: 'MAZE.DSK',
-    description: '3 symmetrical mazes, 4 ghost AIs & chained power pellets',
+    description: '3 balanced mazes with responsive turns, scatter waves & power pellets',
     group: 'arcade',
     phosphorTint: '#33FF66',
     accentColor: '#33FF66',
-    restPosition: { x: -1.40, y: 0.025, z: -0.16 },
-    restRotation: { x: -Math.PI / 2, y: 0, z: 0.08 },
-    orientation: 'flat',
+    restPosition: { x: -1.712, y: 0.270, z: -0.154 },
+    restRotation: { x: 0, y: 0.24, z: 0 },
+    orientation: 'upright',
   },
   {
     id: 'tank90',
@@ -203,9 +217,9 @@ export const DISK_MANIFEST: readonly DiskManifestItem[] = [
     group: 'arcade',
     phosphorTint: '#FFB000',
     accentColor: '#FFB000',
-    restPosition: { x: -1.88, y: 0.025, z: -0.22 },
-    restRotation: { x: -Math.PI / 2, y: 0, z: -0.28 },
-    orientation: 'flat',
+    restPosition: { x: -1.738, y: 0.278, z: -0.261 },
+    restRotation: { x: 0, y: 0.24, z: 0 },
+    orientation: 'upright',
   },
 ] as const;
 

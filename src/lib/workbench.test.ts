@@ -14,12 +14,17 @@ import {
   mapUvToCanvas,
   WALL_FRAME_MANIFEST,
 } from '../components/hero-workbench/data/diskManifest';
+import { getFaithChapterConfig } from '../components/hero-workbench/engine/disks/arcade/FaithHorrorGame';
 import { getMazeSectorConfig } from '../components/hero-workbench/engine/disks/arcade/MazeGame';
 import {
   buildSnakeLevelConfig,
   isOppositeDirection,
 } from '../components/hero-workbench/engine/disks/arcade/SnakeGame';
-import { getSuperTonioStageConfig } from '../components/hero-workbench/engine/disks/arcade/SuperTonioGame';
+import {
+  getSuperTonioStageConfig,
+  SUPER_TONIO_MAX_JUMP_PX,
+  SUPER_TONIO_TILE_SIZE,
+} from '../components/hero-workbench/engine/disks/arcade/SuperTonioGame';
 import { getSwarmWaveConfig } from '../components/hero-workbench/engine/disks/arcade/SwarmGame';
 import { getTankStageConfig } from '../components/hero-workbench/engine/disks/arcade/TankGame';
 import { getTRexDifficulty } from '../components/hero-workbench/engine/disks/arcade/TRexGame';
@@ -27,14 +32,22 @@ import { deductFefoBatch } from '../components/hero-workbench/engine/disks/portf
 import { PROJECTS } from '../data/projects';
 import { getProjectBySlug } from './portfolio';
 
-test('DISK_MANIFEST exposes 10 unique disks split into 4 work and 6 arcade builds with Super Tonio default', () => {
-  assert.equal(DISK_MANIFEST.length, 10);
+test('DISK_MANIFEST exposes 11 unique upright disks split into 4 work and 7 arcade builds with Super Tonio default', () => {
+  assert.equal(DISK_MANIFEST.length, 11);
   assert.equal(getDisksByGroup('work').length, 4);
-  assert.equal(getDisksByGroup('arcade').length, 6);
+  assert.equal(getDisksByGroup('arcade').length, 7);
   assert.equal(DEFAULT_AUTO_BOOT_DISK_ID, 'super-tonio');
 
   const ids = new Set(DISK_MANIFEST.map((d) => d.id));
-  assert.equal(ids.size, 10);
+  assert.equal(ids.size, 11);
+
+  for (const disk of DISK_MANIFEST) {
+    assert.equal(
+      disk.orientation,
+      'upright',
+      `${disk.id} must stand upright in its desk organizer`,
+    );
+  }
 
   // Every portfolio work disk drawerSlug must resolve to a real portfolio case study
   for (const disk of getDisksByGroup('work')) {
@@ -45,6 +58,7 @@ test('DISK_MANIFEST exposes 10 unique disks split into 4 work and 6 arcade build
 
   assert.equal(getDiskById('bloomhub-pos')?.fileName, 'BLOOMHUB_POS.DSK');
   assert.equal(getDiskById('super-tonio')?.fileName, 'SUPER_TONIO.DSK');
+  assert.equal(getDiskById('faith-87')?.fileName, 'FAITH_87.DSK');
   assert.equal(getDiskById('t-rex')?.fileName, 'TREX.DSK');
   assert.equal(getDiskById('nonexistent'), null);
 });
@@ -148,12 +162,15 @@ test('SwarmGame configures 5 progressive waves including Level 4 Challenging Sta
   assert.ok(w6.speedMult > w1.speedMult);
 });
 
-test('MazeGame configures 5 sectors with decreasing power duration and faster ghosts', () => {
+test('MazeGame configures 5 balanced sectors where player clearly outpaces ghosts', () => {
   const s1 = getMazeSectorConfig(1);
   const s5 = getMazeSectorConfig(5);
 
   assert.equal(s1.layoutIndex, 0);
+  assert.ok(s1.playerSpeed > s1.ghostSpeed * 1.5);
+  assert.ok(s1.powerDuration >= 8);
   assert.ok(s5.ghostSpeed > s1.ghostSpeed);
+  assert.ok(s5.playerSpeed > s5.ghostSpeed);
   assert.ok(s5.powerDuration < s1.powerDuration);
 });
 
@@ -194,7 +211,7 @@ test('BloomHubPosMini deductFefoBatch deducts earliest-expiring stock first and 
   assert.equal(empty.batchCode, null);
 });
 
-test('SuperTonioGame exposes 3 progressive named stages and loops with increased enemy speed', () => {
+test('SuperTonioGame exposes 3 playable stages where jump clears all pipes and floating brick tiers', () => {
   const s1 = getSuperTonioStageConfig(1);
   const s2 = getSuperTonioStageConfig(2);
   const s3 = getSuperTonioStageConfig(3);
@@ -207,6 +224,20 @@ test('SuperTonioGame exposes 3 progressive named stages and loops with increased
   assert.equal(s4.name, '1-1 STUDIO HILLS +1');
   assert.ok(s4.enemySpeed > s1.enemySpeed);
   assert.equal(s1.map.length, 13);
+
+  // Max jump height must comfortably clear 2-tile pipes (64px) and reach 3-tile ledges (96px)
+  assert.ok(SUPER_TONIO_MAX_JUMP_PX > SUPER_TONIO_TILE_SIZE * 3.5);
+
+  // Verify no stage has a pipe rising above row 9 (2 tiles above row-11 ground)
+  for (const stage of [s1, s2, s3]) {
+    for (let r = 0; r < 9; r++) {
+      assert.equal(
+        stage.map[r].includes('P') || stage.map[r].includes('p'),
+        false,
+        `${stage.name} row ${r} must not contain unreachable tall pipes`,
+      );
+    }
+  }
 });
 
 test('TRexGame scales speed, unlocks pterodactyls at 250, and toggles night mode at 700', () => {
@@ -222,4 +253,19 @@ test('TRexGame scales speed, unlocks pterodactyls at 250, and toggles night mode
   assert.ok(mid.spawnMinGap < early.spawnMinGap);
   assert.equal(night.isNight, true);
   assert.equal(dayAgain.isNight, false);
+});
+
+test('FaithHorrorGame exposes 3 nocturnal chapters and escalates speed on loop', () => {
+  const c1 = getFaithChapterConfig(1);
+  const c2 = getFaithChapterConfig(2);
+  const c3 = getFaithChapterConfig(3);
+  const c4 = getFaithChapterConfig(4);
+
+  assert.equal(c1.name, 'CH. I — DARK WOODS');
+  assert.equal(c1.isBoss, false);
+  assert.equal(c2.name, 'CH. II — THE CHAPEL');
+  assert.equal(c2.enemyCount, 4);
+  assert.equal(c3.name, 'CH. III — THE UNSPEAKABLE');
+  assert.equal(c3.isBoss, true);
+  assert.ok(c4.enemySpeed > c1.enemySpeed);
 });

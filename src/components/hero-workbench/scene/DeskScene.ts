@@ -14,6 +14,7 @@ import {
 import { AudioSynth } from '../engine/AudioSynth';
 import { ScreenBridge, type DiskApp } from '../engine/ScreenBridge';
 import { IdleBiosApp } from '../engine/disks/IdleBiosApp';
+import { FaithHorrorGame } from '../engine/disks/arcade/FaithHorrorGame';
 import { MazeGame } from '../engine/disks/arcade/MazeGame';
 import { SnakeGame } from '../engine/disks/arcade/SnakeGame';
 import { SuperTonioGame } from '../engine/disks/arcade/SuperTonioGame';
@@ -89,6 +90,8 @@ function createDiskAppInstance(diskId: DiskId): DiskApp {
       return new AseetInspectorMini();
     case 'super-tonio':
       return new SuperTonioGame();
+    case 'faith-87':
+      return new FaithHorrorGame();
     case 't-rex':
       return new TRexGame();
     case 'snake':
@@ -311,6 +314,7 @@ export class DeskScene {
     const defaultMeta = getDiskById(DEFAULT_AUTO_BOOT_DISK_ID);
     const defaultApp = createDiskAppInstance(DEFAULT_AUTO_BOOT_DISK_ID);
     this.screenBridge.mountApp(defaultApp);
+    this.screenBridge.forceRender();
     this.crtHandle.setTint(defaultMeta?.phosphorTint ?? IDLE_PHOSPHOR_TINT);
     this.rig.driveLedMat.emissiveIntensity = 1.15;
 

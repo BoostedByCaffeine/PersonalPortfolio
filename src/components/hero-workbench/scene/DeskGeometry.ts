@@ -10,8 +10,12 @@ import {
 
 import {
   buildAquaFlask,
+  buildCeramicMug,
+  buildFlipTopFloppyCase,
   buildMechanicalKeyboard,
   buildMiniArcadeJoystick,
+  buildStudioDeskMat,
+  buildStudioNotebook,
   type AquaFlaskRig,
   type MechanicalKeyboardRig,
   type MiniJoystickRig,
@@ -311,10 +315,16 @@ export function buildDeskRig(
     }),
   );
 
-  const addContactShadow = (x: number, z: number, sx: number, sz: number) => {
+  const addContactShadow = (
+    x: number,
+    z: number,
+    sx: number,
+    sz: number,
+    y = 0.002,
+  ) => {
     const decal = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(sx, sz)), shadowDecalMat);
     decal.rotation.x = -Math.PI / 2;
-    decal.position.set(x, 0.002, z);
+    decal.position.set(x, y, z);
     root.add(decal);
   };
 
@@ -678,9 +688,6 @@ export function buildDeskRig(
     });
   }
 
-  // Soft shadow under the left arcade disk cluster
-  addContactShadow(-1.60, 0.24, 1.05, 1.15);
-
   // =========================================================================
   // 5. BACK WALL — 3 CLICKABLE EDITORIAL PRINT FRAMES
   // =========================================================================
@@ -955,7 +962,7 @@ export function buildDeskRig(
   addContactShadow(1.30, -0.48, 0.28, 0.28);
 
   // =========================================================================
-  // 8. 65% MECHANICAL KEYBOARD, MINI ARCADE JOYSTICK & STICKERED 3D AQUAFLASK
+  // 8. FLIP-TOP FLOPPY CASE, DESK MAT, KEYBOARD, JOYSTICK, MUG, NOTEBOOK & AQUAFLASK
   // =========================================================================
   const propMaterials = {
     chassisDarkMat,
@@ -973,11 +980,17 @@ export function buildDeskRig(
     addContactShadow,
   };
 
+  root.add(buildFlipTopFloppyCase(propMaterials, propTrackers, enableShadows));
+  root.add(buildStudioDeskMat(propTrackers, enableShadows));
+
   const keyboard = buildMechanicalKeyboard(propMaterials, propTrackers, enableShadows);
   root.add(keyboard.group);
 
   const joystick = buildMiniArcadeJoystick(propMaterials, propTrackers, enableShadows);
   root.add(joystick.group);
+
+  root.add(buildCeramicMug(propTrackers, enableShadows));
+  root.add(buildStudioNotebook(propMaterials, propTrackers, enableShadows));
 
   const aquaFlask = buildAquaFlask(propMaterials, propTrackers, enableShadows);
   root.add(aquaFlask.group);

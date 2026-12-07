@@ -16,8 +16,9 @@ const MAZE_OFFSET_Y =
   Math.floor((ARCADE_PLAYFIELD_HEIGHT - MAZE_ROWS * MAZE_TILE) / 2);
 
 // '#' = Wall, '.' = Pellet, 'O' = Power Pellet, ' ' = Empty / Ghost House
+// All 3 maps include clean loop routes & side wrap tunnels with zero unavoidable dead-end traps.
 const MAZE_MAPS: readonly string[][] = [
-  // Layout 0: SECTOR 01 — Classic open loop maze
+  // Layout 0: SECTOR 01 — Classic open loop maze with side wrap-around tunnel
   [
     '###################',
     '#O.......#.......O#',
@@ -26,16 +27,16 @@ const MAZE_MAPS: readonly string[][] = [
     '#.##.#.#####.#.##.#',
     '#....#...#...#....#',
     '####.### # ###.####',
-    '#....#       #....#',
+    ' ....#       #.... ',
     '####.# ##### #.####',
     '#.................#',
     '#.##.###.#.###.##.#',
-    '#..#..... .....#..#',
-    '##.#.#.#####.#.#.##',
-    '#O...#...#...#...O#',
+    '#........ ........#',
+    '#.##.#.#####.#.##.#',
+    '#O...#.......#...O#',
     '###################',
   ],
-  // Layout 1: SECTOR 02 — Tighter central corridors + side wrap-around tunnel
+  // Layout 1: SECTOR 02 — Central corridors + side wrap-around tunnel
   [
     '###################',
     '#O...#.......#...O#',
@@ -53,7 +54,7 @@ const MAZE_MAPS: readonly string[][] = [
     '#O.......#.......O#',
     '###################',
   ],
-  // Layout 2: SECTOR 03 — Multi-chamber grid with 2 side tunnels
+  // Layout 2: SECTOR 03 — Multi-chamber grid with dual side wrap tunnels
   [
     '###################',
     '#O.......#.......O#',
@@ -85,7 +86,8 @@ interface GhostEntity {
   homeY: number;
   scatterX: number;
   scatterY: number;
-  eaten: boolean;
+  /** Seconds remaining before leaving the ghost house (staggered releases & eaten cooldown) */
+  releaseTimer: number;
 }
 
 export interface MazeSectorConfig {
@@ -95,6 +97,7 @@ export interface MazeSectorConfig {
   activeGhosts: number;
   powerDuration: number;
   ghostSpeed: number;
+  playerSpeed: number;
   chaseRatio: number;
 }
 
@@ -103,41 +106,46 @@ const SECTOR_SPECS: readonly Omit<MazeSectorConfig, 'level'>[] = [
     name: 'SECTOR 01',
     layoutIndex: 0,
     activeGhosts: 3,
-    powerDuration: 6.5,
-    ghostSpeed: 3.9,
-    chaseRatio: 0.65,
+    powerDuration: 8.5,
+    ghostSpeed: 3.1,
+    playerSpeed: 6.0,
+    chaseRatio: 0.52,
   },
   {
     name: 'SECTOR 02',
     layoutIndex: 1,
-    activeGhosts: 4,
-    powerDuration: 5.5,
-    ghostSpeed: 4.3,
-    chaseRatio: 0.72,
+    activeGhosts: 3,
+    powerDuration: 7.5,
+    ghostSpeed: 3.45,
+    playerSpeed: 6.1,
+    chaseRatio: 0.58,
   },
   {
     name: 'SECTOR 03',
     layoutIndex: 2,
     activeGhosts: 4,
-    powerDuration: 4.5,
-    ghostSpeed: 4.7,
-    chaseRatio: 0.78,
+    powerDuration: 6.5,
+    ghostSpeed: 3.8,
+    playerSpeed: 6.2,
+    chaseRatio: 0.64,
   },
   {
     name: 'SECTOR 01 — TURBO',
     layoutIndex: 0,
     activeGhosts: 4,
-    powerDuration: 3.5,
-    ghostSpeed: 5.2,
-    chaseRatio: 0.86,
+    powerDuration: 5.5,
+    ghostSpeed: 4.2,
+    playerSpeed: 6.3,
+    chaseRatio: 0.72,
   },
   {
     name: 'SECTOR 03 — OVERDRIVE',
     layoutIndex: 2,
     activeGhosts: 4,
-    powerDuration: 2.5,
-    ghostSpeed: 5.7,
-    chaseRatio: 0.94,
+    powerDuration: 4.5,
+    ghostSpeed: 4.6,
+    playerSpeed: 6.4,
+    chaseRatio: 0.78,
   },
 ];
 
@@ -149,8 +157,8 @@ export function getMazeSectorConfig(level: number): MazeSectorConfig {
   return {
     level: safe,
     ...base,
-    ghostSpeed: Math.min(7.2, base.ghostSpeed + loop * 0.45),
-    powerDuration: Math.max(1.8, base.powerDuration - loop * 0.4),
+    ghostSpeed: Math.min(5.6, base.ghostSpeed + loop * 0.35),
+    powerDuration: Math.max(3.2, base.powerDuration - loop * 0.4),
   };
 }
 
@@ -162,7 +170,7 @@ export class MazeGame implements DiskApp {
   private shell = new ArcadeShell({
     gameId: 'maze',
     title: 'MAZE.DSK',
-    controlHint: 'WASD / ARROWS · CORNER TURN BUFFER · EAT ALL PELLETS',
+    controlHint: 'WASD / ARROWS · INSTANT REVERSE · EAT ALL PELLETS',
     accent: '#33FF66',
     initialLives: 3,
   });
@@ -178,6 +186,7 @@ export class MazeGame implements DiskApp {
   private dirY = 0;
   private bufferedX = 1;
   private bufferedY = 0;
+  private spawnGraceTimer = 0;
 
   private ghosts: GhostEntity[] = [];
   private powerTimer = 0;
@@ -215,6 +224,8 @@ export class MazeGame implements DiskApp {
     this.bufferedY = 0;
     this.powerTimer = 0;
     this.eatChain = 0;
+    this.scatterTimer = 0;
+    this.spawnGraceTimer = 1.25;
 
     const specs: Array<{
       role: GhostRole;
@@ -222,11 +233,12 @@ export class MazeGame implements DiskApp {
       y: number;
       sx: number;
       sy: number;
+      delay: number;
     }> = [
-      { role: 'chaser', x: 9, y: 7, sx: 17, sy: 1 },
-      { role: 'ambusher', x: 8, y: 7, sx: 1, sy: 1 },
-      { role: 'flanker', x: 10, y: 7, sx: 17, sy: 13 },
-      { role: 'wanderer', x: 9, y: 6, sx: 1, sy: 13 },
+      { role: 'chaser', x: 9, y: 6, sx: 17, sy: 1, delay: 0.4 },
+      { role: 'ambusher', x: 8, y: 7, sx: 1, sy: 1, delay: 2.8 },
+      { role: 'flanker', x: 10, y: 7, sx: 17, sy: 13, delay: 5.5 },
+      { role: 'wanderer', x: 9, y: 7, sx: 1, sy: 13, delay: 8.2 },
     ];
 
     this.ghosts = specs.slice(0, this.sector.activeGhosts).map((s) => ({
@@ -239,7 +251,7 @@ export class MazeGame implements DiskApp {
       homeY: 7,
       scatterX: s.sx,
       scatterY: s.sy,
-      eaten: false,
+      releaseTimer: s.delay,
     }));
   }
 
@@ -313,6 +325,7 @@ export class MazeGame implements DiskApp {
     speed: number,
     dt: number,
     chooseNextDir: (col: number, row: number) => { dx: number; dy: number },
+    allowInstantReverse = false,
   ): { x: number; y: number; dirX: number; dirY: number } {
     const step = speed * dt;
     const col = Math.round(x);
@@ -324,7 +337,19 @@ export class MazeGame implements DiskApp {
     let nx = x;
     let ny = y;
 
-    if (distToCenter <= step + 0.06) {
+    // Authentic Pac-Man feel: player can immediately 180-degree reverse mid-corridor!
+    if (allowInstantReverse) {
+      if (
+        (this.bufferedX === -ndx && this.bufferedX !== 0 && ndy === 0) ||
+        (this.bufferedY === -ndy && this.bufferedY !== 0 && ndx === 0)
+      ) {
+        ndx = this.bufferedX;
+        ndy = this.bufferedY;
+      }
+    }
+
+    const turnSnapWindow = allowInstantReverse ? step + 0.14 : step + 0.08;
+    if (distToCenter <= turnSnapWindow) {
       const next = chooseNextDir(col, row);
       if (next.dx !== ndx || next.dy !== ndy) {
         nx = col;
@@ -360,6 +385,10 @@ export class MazeGame implements DiskApp {
 
     if (this.shell.phase !== 'PLAYING') return;
 
+    if (this.spawnGraceTimer > 0) {
+      this.spawnGraceTimer = Math.max(0, this.spawnGraceTimer - dt);
+    }
+
     this.scatterTimer += dt;
     if (this.powerTimer > 0) {
       this.powerTimer = Math.max(0, this.powerTimer - dt);
@@ -368,14 +397,13 @@ export class MazeGame implements DiskApp {
       }
     }
 
-    // Move player with corner-turning buffer
-    const playerSpeed = 5.4;
+    // Move player with generous corner-turning buffer + instant mid-corridor reverse
     const moved = this.moveAlongGrid(
       this.px,
       this.py,
       this.dirX,
       this.dirY,
-      playerSpeed,
+      this.sector.playerSpeed,
       dt,
       (col, row) => {
         if (!this.isWall(col + this.bufferedX, row + this.bufferedY)) {
@@ -383,6 +411,7 @@ export class MazeGame implements DiskApp {
         }
         return { dx: this.dirX, dy: this.dirY };
       },
+      true,
     );
     this.px = moved.x;
     this.py = moved.y;
@@ -404,6 +433,13 @@ export class MazeGame implements DiskApp {
       this.shell.addScore(50);
       this.powerTimer = this.sector.powerDuration;
       this.eatChain = 0;
+      // Reverse active ghosts on power pellet pickup (classic arcade cue!)
+      for (const g of this.ghosts) {
+        if (g.releaseTimer <= 0) {
+          g.dirX = -g.dirX;
+          g.dirY = -g.dirY;
+        }
+      }
       this.audio.playPowerUp();
     }
 
@@ -419,13 +455,21 @@ export class MazeGame implements DiskApp {
       return;
     }
 
-    // Move ghosts
-    const isChasePhase =
-      (this.scatterTimer % 12) / 12 < this.sector.chaseRatio;
+    // True alternating Scatter (first part of 14s cycle) & Chase waves for ALL ghosts
+    const cycleNorm = (this.scatterTimer % 14) / 14;
+    const isChasePhase = cycleNorm >= 1 - this.sector.chaseRatio;
 
     for (const g of this.ghosts) {
+      // Staggered exit / eaten respawn hold inside the ghost pen
+      if (g.releaseTimer > 0) {
+        g.releaseTimer = Math.max(0, g.releaseTimer - dt);
+        continue;
+      }
+
       const speed =
-        this.powerTimer > 0 ? this.sector.ghostSpeed * 0.65 : this.sector.ghostSpeed;
+        this.powerTimer > 0
+          ? this.sector.ghostSpeed * 0.56
+          : this.sector.ghostSpeed;
       const res = this.moveAlongGrid(
         g.x,
         g.y,
@@ -434,14 +478,15 @@ export class MazeGame implements DiskApp {
         speed,
         dt,
         (col, row) => this.pickGhostDirection(g, col, row, isChasePhase),
+        false,
       );
       g.x = res.x;
       g.y = res.y;
       g.dirX = res.dirX;
       g.dirY = res.dirY;
 
-      // Player-ghost collision
-      if (Math.hypot(g.x - this.px, g.y - this.py) < 0.62) {
+      // Fair player-ghost collision radius (0.48 tile)
+      if (Math.hypot(g.x - this.px, g.y - this.py) < 0.48) {
         if (this.powerTimer > 0) {
           this.eatChain = Math.min(3, this.eatChain + 1);
           const chainPoints = [200, 400, 800, 1600][this.eatChain - 1] ?? 200;
@@ -451,7 +496,9 @@ export class MazeGame implements DiskApp {
           g.y = g.homeY;
           g.dirX = 0;
           g.dirY = -1;
-        } else {
+          // Hold eaten ghost in pen for 2.8s so it doesn't instantly re-ambush
+          g.releaseTimer = 2.8;
+        } else if (this.spawnGraceTimer <= 0) {
           this.audio.playExplosion();
           this.shell.lives -= 1;
           if (this.shell.lives <= 0) {
@@ -479,6 +526,13 @@ export class MazeGame implements DiskApp {
       { dx: 1, dy: 0 },
     ];
 
+    // If inside ghost house (row 7, col 6..12), steer cleanly up & out the exit (col 9, row 5)
+    if (row === 7 && col >= 6 && col <= 12) {
+      if (col < 9) return { dx: 1, dy: 0 };
+      if (col > 9) return { dx: -1, dy: 0 };
+      return { dx: 0, dy: -1 };
+    }
+
     const valid = dirs.filter(
       (d) =>
         !this.isWall(col + d.dx, row + d.dy) &&
@@ -494,18 +548,23 @@ export class MazeGame implements DiskApp {
       return pool[Math.floor(Math.random() * pool.length)];
     }
 
-    let targetX = this.px;
-    let targetY = this.py;
+    // All ghosts respect Scatter mode so corridors open up naturally
+    let targetX = g.scatterX;
+    let targetY = g.scatterY;
 
-    if (g.role === 'ambusher') {
-      targetX = this.px + this.dirX * 4;
-      targetY = this.py + this.dirY * 4;
-    } else if (g.role === 'flanker' && !isChasePhase) {
-      targetX = g.scatterX;
-      targetY = g.scatterY;
+    if (isChasePhase) {
+      if (g.role === 'chaser') {
+        targetX = this.px;
+        targetY = this.py;
+      } else if (g.role === 'ambusher') {
+        targetX = this.px + this.dirX * 3;
+        targetY = this.py + this.dirY * 3;
+      } else {
+        targetX = this.px - this.dirX * 2;
+        targetY = this.py - this.dirY * 2;
+      }
     }
 
-    // Run away when vulnerable
     const flee = this.powerTimer > 0;
     let best = pool[0];
     let bestMetric = flee ? -Infinity : Infinity;
@@ -563,32 +622,36 @@ export class MazeGame implements DiskApp {
       }
     }
 
-    // Draw player (classic chomping arc)
-    const pWorldX = MAZE_OFFSET_X + (this.px + 0.5) * MAZE_TILE;
-    const pWorldY = MAZE_OFFSET_Y + (this.py + 0.5) * MAZE_TILE;
-    const facing = Math.atan2(this.dirY, this.dirX);
-    const mouth = 0.22 + Math.abs(Math.sin(this.blinkPhase * 12)) * 0.42;
-    ctx.fillStyle = '#F4F4F0';
-    ctx.beginPath();
-    ctx.moveTo(pWorldX, pWorldY);
-    ctx.arc(
-      pWorldX,
-      pWorldY,
-      10,
-      facing + mouth,
-      facing + Math.PI * 2 - mouth,
-    );
-    ctx.closePath();
-    ctx.fill();
+    // Draw player (classic chomping arc, subtly blinks during spawn grace)
+    const hideGrace =
+      this.spawnGraceTimer > 0 && Math.floor(this.blinkPhase * 14) % 2 === 0;
+    if (!hideGrace) {
+      const pWorldX = MAZE_OFFSET_X + (this.px + 0.5) * MAZE_TILE;
+      const pWorldY = MAZE_OFFSET_Y + (this.py + 0.5) * MAZE_TILE;
+      const facing = Math.atan2(this.dirY, this.dirX);
+      const mouth = 0.22 + Math.abs(Math.sin(this.blinkPhase * 12)) * 0.42;
+      ctx.fillStyle = '#F4F4F0';
+      ctx.beginPath();
+      ctx.moveTo(pWorldX, pWorldY);
+      ctx.arc(
+        pWorldX,
+        pWorldY,
+        10,
+        facing + mouth,
+        facing + Math.PI * 2 - mouth,
+      );
+      ctx.closePath();
+      ctx.fill();
+    }
 
     // Draw ghosts
     for (const g of this.ghosts) {
       const gx = MAZE_OFFSET_X + (g.x + 0.5) * MAZE_TILE;
       const gy = MAZE_OFFSET_Y + (g.y + 0.5) * MAZE_TILE;
-      const vulnerable = this.powerTimer > 0;
+      const vulnerable = this.powerTimer > 0 && g.releaseTimer <= 0;
       const blinkWire =
         vulnerable &&
-        (this.powerTimer > 1.5 || Math.floor(this.blinkPhase * 10) % 2 === 0);
+        (this.powerTimer > 2.0 || Math.floor(this.blinkPhase * 10) % 2 === 0);
 
       if (vulnerable) {
         ctx.strokeStyle = blinkWire ? '#F4F4F0' : '#33FF66';
@@ -598,6 +661,7 @@ export class MazeGame implements DiskApp {
         ctx.fillRect(gx - 4, gy - 3, 2, 2);
         ctx.fillRect(gx + 2, gy - 3, 2, 2);
       } else {
+        ctx.globalAlpha = g.releaseTimer > 0 ? 0.55 : 1;
         ctx.fillStyle =
           g.role === 'chaser'
             ? '#33FF66'
@@ -615,6 +679,7 @@ export class MazeGame implements DiskApp {
         ctx.fillStyle = '#070B08';
         ctx.fillRect(gx - 4, gy - 4, 3, 3);
         ctx.fillRect(gx + 1, gy - 4, 3, 3);
+        ctx.globalAlpha = 1;
       }
     }
 

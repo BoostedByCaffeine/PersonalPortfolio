@@ -324,7 +324,7 @@ export default function HeroWorkbench() {
         <div
           ref={canvasMountRef}
           className="h-full w-full"
-          aria-label="Interactive 3D AV-Workbench with playable 4:3 CRT monitor, eight floppy disks, clickable editorial wall frames, and architectural desk lamp"
+          aria-label="Interactive 3D AV-Workbench with playable 4:3 CRT monitor, eleven floppy disks in a flip-top case and portfolio tray, mechanical keyboard, mini arcade joystick, AquaFlask, clickable editorial wall frames, and architectural desk lamp"
         />
 
         {/* Top-left perimeter studio controls (solid monochrome surfaces, zero backdrop-blur) */}
@@ -568,8 +568,8 @@ export default function HeroWorkbench() {
         </div>
       ) : null}
 
-      {/* Unified hairline monochrome Disk Index Strip (accessible on desktop, primary selector on mobile) */}
-      <div className="border-t border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#09090B]">
+      {/* Mobile-only (<768px) compact disk picker; desktop visitors interact directly with the 3D disks */}
+      <div className="border-t border-[#E4E4E7] bg-[#FAFAFA] md:hidden dark:border-[#27272A] dark:bg-[#09090B]">
         <div className="mx-auto flex max-w-6xl flex-col gap-2.5 px-6 py-3 sm:flex-row sm:items-center sm:justify-between lg:px-8">
           <div className="flex items-center gap-2 overflow-x-auto pb-0.5 sm:pb-0">
             <span className="shrink-0 font-mono text-[10px] text-[#71717A] dark:text-[#A1A1AA]">
