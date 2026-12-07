@@ -1291,3 +1291,725 @@ export function buildStudioNotebook(
   trackers.addContactShadow(-1.66, 0.88, 0.54, 0.42);
   return group;
 }
+
+// ============================================================================
+// PROCEDURAL MATTE WALNUT WOOD-GRAIN DESK TEXTURE
+// ============================================================================
+
+export function createWalnutDeskTexture(): THREE.CanvasTexture {
+  const w = 1024;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  if (ctx) {
+    // Rich dark stained charcoal-walnut base
+    ctx.fillStyle = '#1B1715';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle horizontal butcher-block walnut plank tonal bands
+    const plankCount = 6;
+    const plankH = h / plankCount;
+    const tones = ['#1D1815', '#191513', '#201B17', '#1B1714', '#1F1916', '#181412'];
+    for (let p = 0; p < plankCount; p++) {
+      ctx.fillStyle = tones[p % tones.length];
+      ctx.fillRect(0, p * plankH, w, plankH);
+      // Hairline plank join seam
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.fillRect(0, p * plankH, w, 1.5);
+    }
+
+    // Organic flowing dark walnut wood-grain fibers
+    let seed = 4129;
+    const nextRand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return (seed >>> 16) / 65536;
+    };
+
+    for (let i = 0; i < 420; i++) {
+      const yBase = nextRand() * h;
+      const amp = 1.5 + nextRand() * 4.5;
+      const freq = 0.004 + nextRand() * 0.01;
+      const phase = nextRand() * Math.PI * 2;
+      const isLight = nextRand() > 0.48;
+      ctx.strokeStyle = isLight
+        ? `rgba(74, 58, 46, ${(0.07 + nextRand() * 0.1).toFixed(3)})`
+        : `rgba(8, 6, 5, ${(0.12 + nextRand() * 0.14).toFixed(3)})`;
+      ctx.lineWidth = 0.8 + nextRand() * 1.8;
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 24) {
+        const y = yBase + Math.sin(x * freq + phase) * amp;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 1);
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// ============================================================================
+// REALISTIC ARTICULATED ARCHITECT SPRING-ARM LAMP + VOLUMETRIC CONE + DUST MOTES
+// ============================================================================
+
+export interface ArchitectLampRig {
+  group: THREE.Group;
+  bulbMat: THREE.MeshStandardMaterial;
+  innerShadeMat: THREE.MeshStandardMaterial;
+  beamMaterial: THREE.ShaderMaterial;
+  dustMaterial: THREE.ShaderMaterial;
+  dustPoints: THREE.Points;
+  lampHeadWorldPos: THREE.Vector3;
+  lampTargetWorldPos: THREE.Vector3;
+}
+
+export function buildArchitectLamp(
+  mats: DeskPropMaterials,
+  trackers: Trackers,
+  enableShadows: boolean,
+): ArchitectLampRig {
+  const group = new THREE.Group();
+  group.position.set(1.98, 0, -0.58);
+  // Positive Y rotation swings local -X forward (+Z) and left (-X) over the workbench
+  group.rotation.y = 0.56;
+
+  const castIronMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#1A1A1F',
+      roughness: 0.42,
+      metalness: 0.72,
+    }),
+  );
+  const springSteelMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#A1A1AA',
+      roughness: 0.28,
+      metalness: 0.88,
+    }),
+  );
+  const innerShadeMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#FAF4E8',
+      emissive: new THREE.Color('#FFDDA8'),
+      emissiveIntensity: 1.4,
+      roughness: 0.52,
+      metalness: 0.05,
+      side: THREE.BackSide,
+    }),
+  );
+  const bulbMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#FFF9EC',
+      emissive: new THREE.Color('#FFE0A8'),
+      emissiveIntensity: 2.8,
+      roughness: 0.14,
+      metalness: 0.0,
+    }),
+  );
+  const brassAccentMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#B89548',
+      roughness: 0.34,
+      metalness: 0.82,
+    }),
+  );
+
+  // 1. Weighted stepped cast-iron architect desk base + tactile rotary dimmer knob
+  const baseLower = new THREE.Mesh(
+    trackers.trackGeo(new THREE.CylinderGeometry(0.22, 0.245, 0.032, 28)),
+    castIronMat,
+  );
+  baseLower.position.set(0, 0.016, 0);
+  baseLower.castShadow = enableShadows;
+  baseLower.receiveShadow = enableShadows;
+  group.add(baseLower);
+
+  const baseUpper = new THREE.Mesh(
+    trackers.trackGeo(new THREE.CylinderGeometry(0.165, 0.195, 0.022, 24)),
+    castIronMat,
+  );
+  baseUpper.position.set(0, 0.042, 0);
+  baseUpper.castShadow = enableShadows;
+  group.add(baseUpper);
+
+  const dimmerKnob = new THREE.Mesh(
+    trackers.trackGeo(new THREE.CylinderGeometry(0.02, 0.022, 0.018, 16)),
+    brassAccentMat,
+  );
+  dimmerKnob.position.set(-0.145, 0.044, 0.08);
+  group.add(dimmerKnob);
+
+  // Rotating vertical stem mount
+  const stem = new THREE.Mesh(
+    trackers.trackGeo(new THREE.CylinderGeometry(0.024, 0.028, 0.11, 14)),
+    mats.brushedAluminumMat,
+  );
+  stem.position.set(0, 0.10, 0);
+  group.add(stem);
+
+  // 2. Twin parallel lower architect arm rods from stem (0, 0.13, 0) to elbow (0.16, 0.82, 0)
+  const lowerRodGeo = trackers.trackGeo(new THREE.CylinderGeometry(0.009, 0.009, 0.72, 10));
+  for (const offset of [
+    { x: 0.055, z: -0.022 },
+    { x: 0.105, z: 0.022 },
+  ]) {
+    const rod = new THREE.Mesh(lowerRodGeo, castIronMat);
+    rod.position.set(offset.x, 0.475, offset.z);
+    rod.rotation.z = -0.225;
+    rod.castShadow = enableShadows;
+    group.add(rod);
+  }
+
+  // Visible twin steel tension springs flanking the lower arm linkage
+  const springGeo = trackers.trackGeo(new THREE.CylinderGeometry(0.012, 0.012, 0.24, 10));
+  for (const sz of [-0.032, 0.032]) {
+    const spring = new THREE.Mesh(springGeo, springSteelMat);
+    spring.position.set(0.04, 0.28, sz);
+    spring.rotation.z = -0.34;
+    group.add(spring);
+  }
+
+  // Machined elbow pivot yoke + knurled aluminum locking knob
+  const elbowHub = new THREE.Mesh(
+    trackers.trackGeo(new THREE.CylinderGeometry(0.028, 0.028, 0.078, 14)),
+    mats.brushedAluminumMat,
+  );
+  elbowHub.rotation.x = Math.PI / 2;
+  elbowHub.position.set(0.16, 0.82, 0);
+  group.add(elbowHub);
+
+  const elbowKnob = new THREE.Mesh(
+    trackers.trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.024, 14)),
+    brassAccentMat,
+  );
+  elbowKnob.rotation.x = Math.PI / 2;
+  elbowKnob.position.set(0.16, 0.82, 0.048);
+  group.add(elbowKnob);
+
+  // 3. Twin parallel upper cantilever arm rods reaching forward-left to wrist (-0.54, 1.36, 0)
+  const upperRodGeo = trackers.trackGeo(new THREE.CylinderGeometry(0.0085, 0.0085, 0.89, 10));
+  for (const sz of [-0.02, 0.02]) {
+    const rod = new THREE.Mesh(upperRodGeo, castIronMat);
+    rod.position.set(-0.19, 1.09, sz);
+    rod.rotation.z = 0.91;
+    rod.castShadow = enableShadows;
+    group.add(rod);
+  }
+
+  // Upper tension spring
+  const upperSpring = new THREE.Mesh(
+    trackers.trackGeo(new THREE.CylinderGeometry(0.01, 0.01, 0.22, 10)),
+    springSteelMat,
+  );
+  upperSpring.position.set(0.0, 0.96, 0);
+  upperSpring.rotation.z = 0.82;
+  group.add(upperSpring);
+
+  // Wrist pivot joint + knurled thumbscrew
+  const wristHub = new THREE.Mesh(
+    trackers.trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.068, 12)),
+    mats.brushedAluminumMat,
+  );
+  wristHub.rotation.x = Math.PI / 2;
+  wristHub.position.set(-0.54, 1.36, 0);
+  group.add(wristHub);
+
+  // 4. Sculpted Parabolic Architect Shade (LatheGeometry with matte-black exterior & warm white reflective interior)
+  const shadeGroup = new THREE.Group();
+  shadeGroup.position.set(-0.62, 1.28, 0);
+  shadeGroup.rotation.z = -0.44;
+
+  const shadeProfile = [
+    new THREE.Vector2(0.002, 0.20),
+    new THREE.Vector2(0.055, 0.195),
+    new THREE.Vector2(0.072, 0.155),
+    new THREE.Vector2(0.095, 0.095),
+    new THREE.Vector2(0.165, 0.005),
+    new THREE.Vector2(0.245, -0.105),
+    new THREE.Vector2(0.255, -0.118),
+  ];
+  const shadeOuterGeo = trackers.trackGeo(new THREE.LatheGeometry(shadeProfile, 28));
+  const shadeOuterMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#19191E',
+      roughness: 0.34,
+      metalness: 0.68,
+      side: THREE.FrontSide,
+    }),
+  );
+  const shadeOuter = new THREE.Mesh(shadeOuterGeo, shadeOuterMat);
+  shadeOuter.castShadow = enableShadows;
+  shadeGroup.add(shadeOuter);
+
+  // Warm reflective white interior lining (BackSide of same profile!)
+  const shadeInner = new THREE.Mesh(shadeOuterGeo, innerShadeMat);
+  shadeGroup.add(shadeInner);
+
+  // Ventilated brass/aluminum top heatsink finial cap
+  const finialCap = new THREE.Mesh(
+    trackers.trackGeo(new THREE.CylinderGeometry(0.044, 0.058, 0.055, 16)),
+    mats.brushedAluminumMat,
+  );
+  finialCap.position.set(0, 0.215, 0);
+  shadeGroup.add(finialCap);
+
+  // Visible warm Edison filament bulb tucked neatly inside the shade
+  const bulbMesh = new THREE.Mesh(
+    trackers.trackGeo(new THREE.SphereGeometry(0.058, 16, 14)),
+    bulbMat,
+  );
+  bulbMesh.scale.set(0.92, 1.18, 0.92);
+  bulbMesh.position.set(0, -0.02, 0);
+  shadeGroup.add(bulbMesh);
+
+  // 5. Fresnel-faded Volumetric Warm Light Cone projecting smoothly down from the shade mouth
+  const beamHeight = 1.65;
+  const beamGeo = trackers.trackGeo(
+    new THREE.CylinderGeometry(0.23, 0.92, beamHeight, 32, 1, true),
+  );
+  const beamMaterial = trackers.trackMat(
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uColor: { value: new THREE.Color('#FFE0B0') },
+        uOpacity: { value: 0.14 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormal;
+        varying vec3 vViewPos;
+        void main() {
+          vUv = uv;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          vViewPos = -mvPosition.xyz;
+          vNormal = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying vec3 vNormal;
+        varying vec3 vViewPos;
+        void main() {
+          // Vertical soft falloff: strongest near shade mouth (vUv.y = 1), smoothly fades to 0 near desk
+          float verticalFade = smoothstep(0.0, 0.72, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
+          // Soft Fresnel edge fade so cone silhouette never looks like a hard plastic triangle
+          float ndotv = abs(dot(normalize(vNormal), normalize(vViewPos)));
+          float edgeFade = pow(ndotv, 1.65);
+          float alpha = verticalFade * edgeFade * uOpacity;
+          gl_FragColor = vec4(uColor, alpha);
+        }
+      `,
+    }),
+  );
+  const beamCone = new THREE.Mesh(beamGeo, beamMaterial);
+  beamCone.position.set(0, -0.11 - beamHeight / 2, 0);
+  beamCone.renderOrder = 3;
+  // Never raycast the translucent volumetric beam cone
+  beamCone.raycast = () => {};
+  shadeGroup.add(beamCone);
+
+  group.add(shadeGroup);
+
+  // 6. Subtle Warm Floating Dust Motes suspended inside the architect lamp's beam zone
+  const dustCount = 64;
+  const dustPositions = new Float32Array(dustCount * 3);
+  const dustPhases = new Float32Array(dustCount);
+  let seed = 8813;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed >>> 16) / 65536;
+  };
+  for (let i = 0; i < dustCount; i++) {
+    // Cluster gently in the illuminated desk airspace between x ∈ [0.1, 1.75], y ∈ [0.14, 1.32], z ∈ [-0.55, 0.72]
+    dustPositions[i * 3 + 0] = 0.08 + rand() * 1.68;
+    dustPositions[i * 3 + 1] = 0.14 + rand() * 1.15;
+    dustPositions[i * 3 + 2] = -0.52 + rand() * 1.24;
+    dustPhases[i] = rand() * Math.PI * 2;
+  }
+  const dustGeo = trackers.trackGeo(new THREE.BufferGeometry());
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+  dustGeo.setAttribute('aPhase', new THREE.BufferAttribute(dustPhases, 1));
+
+  const dustMaterial = trackers.trackMat(
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0.42 },
+        uColor: { value: new THREE.Color('#FFE6BA') },
+      },
+      vertexShader: `
+        attribute float aPhase;
+        uniform float uTime;
+        varying float vTwinkle;
+        void main() {
+          vec3 p = position;
+          p.y += sin(uTime * 0.42 + aPhase) * 0.045;
+          p.x += cos(uTime * 0.31 + aPhase * 1.3) * 0.032;
+          vTwinkle = 0.55 + 0.45 * sin(uTime * 1.2 + aPhase * 2.1);
+          vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = clamp(12.0 / -mvPosition.z, 1.5, 4.2);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying float vTwinkle;
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5));
+          if (d > 0.5) discard;
+          float soft = smoothstep(0.5, 0.08, d);
+          gl_FragColor = vec4(uColor, soft * vTwinkle * uOpacity);
+        }
+      `,
+    }),
+  );
+  const dustPoints = new THREE.Points(dustGeo, dustMaterial);
+  dustPoints.raycast = () => {};
+
+  // Tag only physical lamp hardware (exclude volumetric cone) as clickable
+  trackers.tagInteractive(group, {
+    interactType: 'lamp',
+    title: 'Architect Spring-Arm Lamp',
+    description: 'Click to cycle dimmer: Bright · Warm Desk Pool · Off',
+  });
+  trackers.addContactShadow(1.98, -0.58, 0.56, 0.56);
+
+  group.updateMatrixWorld(true);
+  const lampHeadWorldPos = new THREE.Vector3(0, -0.06, 0).applyMatrix4(
+    shadeGroup.matrixWorld,
+  );
+  const lampTargetWorldPos = new THREE.Vector3(0.22, 0.06, 0.24);
+
+  return {
+    group,
+    bulbMat,
+    innerShadeMat,
+    beamMaterial,
+    dustMaterial,
+    dustPoints,
+    lampHeadWorldPos,
+    lampTargetWorldPos,
+  };
+}
+
+// ============================================================================
+// FLOATING DARK-WALNUT COLLECTOR'S WALL SHELF
+// ============================================================================
+
+export function buildFloatingWallShelf(
+  mats: DeskPropMaterials,
+  trackers: Trackers,
+  enableShadows: boolean,
+): THREE.Group {
+  const group = new THREE.Group();
+  // Mounted flush against back wall (z = -1.32) cleanly above the flip-top floppy case
+  group.position.set(-1.66, 0.92, -1.10);
+
+  const walnutShelfMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#3A2519',
+      roughness: 0.58,
+      metalness: 0.06,
+    }),
+  );
+
+  const plank = new THREE.Mesh(
+    trackers.trackGeo(new THREE.BoxGeometry(1.26, 0.044, 0.40)),
+    walnutShelfMat,
+  );
+  plank.castShadow = enableShadows;
+  plank.receiveShadow = enableShadows;
+  group.add(plank);
+
+  // Subtle matte-steel hidden L-brackets bolted into the wall underneath
+  const bracketVGeo = trackers.trackGeo(new THREE.BoxGeometry(0.028, 0.14, 0.014));
+  const bracketHGeo = trackers.trackGeo(new THREE.BoxGeometry(0.028, 0.014, 0.28));
+  for (const bx of [-0.46, 0.46]) {
+    const bv = new THREE.Mesh(bracketVGeo, mats.darkMetalMat);
+    bv.position.set(bx, -0.09, -0.19);
+    group.add(bv);
+
+    const bh = new THREE.Mesh(bracketHGeo, mats.darkMetalMat);
+    bh.position.set(bx, -0.028, -0.06);
+    group.add(bh);
+  }
+
+  return group;
+}
+
+// ============================================================================
+// MINI STUDIO MONITOR SPEAKERS FLANKING THE CRT
+// ============================================================================
+
+export function buildStudioSpeakers(
+  mats: DeskPropMaterials,
+  trackers: Trackers,
+  enableShadows: boolean,
+): THREE.Group {
+  const pairGroup = new THREE.Group();
+
+  const wooferMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#46453C',
+      roughness: 0.64,
+      metalness: 0.18,
+    }),
+  );
+  const tweeterMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#121216',
+      roughness: 0.28,
+      metalness: 0.24,
+    }),
+  );
+  const ledMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#FFFFFF',
+      emissive: new THREE.Color('#E4E4E7'),
+      emissiveIntensity: 1.1,
+    }),
+  );
+
+  const placements = [
+    { x: -1.08, z: -0.34, rotY: 0.22 },
+    { x: 0.78, z: -0.60, rotY: -0.22 },
+  ];
+
+  const cabGeo = trackers.trackGeo(new THREE.BoxGeometry(0.24, 0.36, 0.22));
+  const baffleGeo = trackers.trackGeo(new THREE.BoxGeometry(0.21, 0.33, 0.012));
+  const wooferRimGeo = trackers.trackGeo(new THREE.TorusGeometry(0.068, 0.009, 8, 22));
+  const wooferConeGeo = trackers.trackGeo(new THREE.CylinderGeometry(0.066, 0.022, 0.018, 20));
+  const wooferCapGeo = trackers.trackGeo(new THREE.SphereGeometry(0.02, 12, 10));
+  const tweeterGeo = trackers.trackGeo(new THREE.SphereGeometry(0.024, 14, 10));
+  const portGeo = trackers.trackGeo(new THREE.BoxGeometry(0.12, 0.016, 0.016));
+  const ledGeo = trackers.trackGeo(new THREE.BoxGeometry(0.014, 0.008, 0.01));
+
+  for (const p of placements) {
+    const spk = new THREE.Group();
+    spk.position.set(p.x, 0, p.z);
+    spk.rotation.y = p.rotY;
+
+    const cab = new THREE.Mesh(cabGeo, mats.chassisDarkMat);
+    cab.position.set(0, 0.18, 0);
+    cab.castShadow = enableShadows;
+    cab.receiveShadow = enableShadows;
+    spk.add(cab);
+
+    const baffle = new THREE.Mesh(baffleGeo, mats.chassisMidMat);
+    baffle.position.set(0, 0.18, 0.108);
+    spk.add(baffle);
+
+    // Lower woven woofer
+    const rim = new THREE.Mesh(wooferRimGeo, mats.bezelInnerMat);
+    rim.position.set(0, 0.125, 0.116);
+    spk.add(rim);
+
+    const cone = new THREE.Mesh(wooferConeGeo, wooferMat);
+    cone.rotation.x = Math.PI / 2;
+    cone.position.set(0, 0.125, 0.11);
+    spk.add(cone);
+
+    const cap = new THREE.Mesh(wooferCapGeo, mats.bezelInnerMat);
+    cap.position.set(0, 0.125, 0.112);
+    spk.add(cap);
+
+    // Upper silk dome tweeter
+    const tweeter = new THREE.Mesh(tweeterGeo, tweeterMat);
+    tweeter.scale.set(1, 1, 0.5);
+    tweeter.position.set(0, 0.272, 0.114);
+    spk.add(tweeter);
+
+    // Front bass-reflex port slot & power LED
+    const port = new THREE.Mesh(portGeo, mats.bezelInnerMat);
+    port.position.set(0, 0.036, 0.112);
+    spk.add(port);
+
+    const led = new THREE.Mesh(ledGeo, ledMat);
+    led.position.set(0.075, 0.036, 0.115);
+    spk.add(led);
+
+    pairGroup.add(spk);
+    trackers.addContactShadow(p.x, p.z, 0.32, 0.30);
+  }
+
+  return pairGroup;
+}
+
+// ============================================================================
+// SMALL POTTED TERRACOTTA SUCCULENT PLANT
+// ============================================================================
+
+export function buildPottedSucculent(
+  trackers: Trackers,
+  enableShadows: boolean,
+): THREE.Group {
+  const group = new THREE.Group();
+  // Nestled cleanly near the warm architect lamp pool behind the work disk tray
+  group.position.set(1.62, 0, -0.44);
+
+  const terracottaMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#A95D42',
+      roughness: 0.84,
+      metalness: 0.02,
+    }),
+  );
+  const soilMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#2B221C',
+      roughness: 0.96,
+      metalness: 0.0,
+    }),
+  );
+  const leafDarkMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#4F7759',
+      roughness: 0.68,
+      metalness: 0.02,
+    }),
+  );
+  const leafLightMat = trackers.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#7AA17F',
+      roughness: 0.64,
+      metalness: 0.02,
+    }),
+  );
+
+  // Sculpted terracotta pot with flared top lip
+  const potProfile = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.058, 0.0),
+    new THREE.Vector2(0.078, 0.115),
+    new THREE.Vector2(0.084, 0.125),
+    new THREE.Vector2(0.084, 0.145),
+    new THREE.Vector2(0.072, 0.145),
+    new THREE.Vector2(0.070, 0.122),
+  ];
+  const pot = new THREE.Mesh(
+    trackers.trackGeo(new THREE.LatheGeometry(potProfile, 22)),
+    terracottaMat,
+  );
+  pot.castShadow = enableShadows;
+  pot.receiveShadow = enableShadows;
+  group.add(pot);
+
+  const soil = new THREE.Mesh(
+    trackers.trackGeo(new THREE.CircleGeometry(0.072, 18)),
+    soilMat,
+  );
+  soil.rotation.x = -Math.PI / 2;
+  soil.position.set(0, 0.128, 0);
+  group.add(soil);
+
+  // Layered concentric rosette succulent petals (3 tiers)
+  const leafGeo = trackers.trackGeo(new THREE.SphereGeometry(0.026, 10, 8));
+  const tiers = [
+    { count: 8, radius: 0.048, y: 0.145, tilt: 0.85, scale: [0.9, 0.42, 1.55], mat: leafDarkMat },
+    { count: 7, radius: 0.032, y: 0.162, tilt: 0.56, scale: [0.78, 0.38, 1.3], mat: leafLightMat },
+    { count: 5, radius: 0.016, y: 0.175, tilt: 0.28, scale: [0.62, 0.36, 0.95], mat: leafLightMat },
+  ];
+
+  for (let t = 0; t < tiers.length; t++) {
+    const tier = tiers[t];
+    for (let i = 0; i < tier.count; i++) {
+      const a = (i / tier.count) * Math.PI * 2 + t * 0.45;
+      const leaf = new THREE.Mesh(leafGeo, tier.mat);
+      leaf.scale.set(tier.scale[0], tier.scale[1], tier.scale[2]);
+      leaf.position.set(Math.cos(a) * tier.radius, tier.y, Math.sin(a) * tier.radius);
+      leaf.rotation.y = -a + Math.PI / 2;
+      leaf.rotation.x = tier.tilt;
+      leaf.castShadow = enableShadows;
+      group.add(leaf);
+    }
+  }
+
+  trackers.addContactShadow(1.62, -0.44, 0.22, 0.22);
+  return group;
+}
+
+// ============================================================================
+// HAND-WRITTEN STUDIO STICKY NOTES ON CRT MONITOR BEZEL
+// ============================================================================
+
+function createStickyNoteTexture(
+  bg: string,
+  lines: string[],
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 160;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 160, 160);
+    // Subtle top adhesive band shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.06)';
+    ctx.fillRect(0, 0, 160, 22);
+    ctx.fillStyle = '#27272A';
+    ctx.font = 'bold 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textBaseline = 'top';
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, 16, 36 + idx * 28);
+    });
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function buildCrtStickyNotes(trackers: Trackers): THREE.Group {
+  const group = new THREE.Group();
+
+  // Positioned cleanly on the CRT monitor bezel frame corners (never blocking 4:3 glass!)
+  const note1Tex = trackers.trackTex(
+    createStickyNoteTexture('#FEF08A', ['SHIP v2.6', '— PET LILO', '— COFFEE!']),
+  );
+  const note1 = new THREE.Mesh(
+    trackers.trackGeo(new THREE.PlaneGeometry(0.11, 0.11)),
+    trackers.trackMat(
+      new THREE.MeshStandardMaterial({ map: note1Tex, roughness: 0.9, metalness: 0.0 }),
+    ),
+  );
+  // Lower-left CRT outer bezel corner (monitorX = -0.18, bezel front Z = -0.22 + 0.335 = 0.115)
+  note1.position.set(-0.78, 0.22, 0.116);
+  note1.rotation.z = 0.09;
+  group.add(note1);
+
+  const note2Tex = trackers.trackTex(
+    createStickyNoteTexture('#D9F99D', ['FAITH 87', 'HOLD SPACE', 'TO BANISH']),
+  );
+  const note2 = new THREE.Mesh(
+    trackers.trackGeo(new THREE.PlaneGeometry(0.105, 0.105)),
+    trackers.trackMat(
+      new THREE.MeshStandardMaterial({ map: note2Tex, roughness: 0.9, metalness: 0.0 }),
+    ),
+  );
+  // Upper-right CRT bezel corner
+  note2.position.set(0.43, 1.18, 0.116);
+  note2.rotation.z = -0.07;
+  group.add(note2);
+
+  return group;
+}

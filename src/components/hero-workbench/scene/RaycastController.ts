@@ -5,6 +5,8 @@ import {
   type WorkbenchMode,
 } from '../data/diskManifest';
 
+import type { CollectibleId } from './DeskCollectibles';
+
 export type HoverTargetKind =
   | 'disk'
   | 'frame'
@@ -12,7 +14,8 @@ export type HoverTargetKind =
   | 'figurine'
   | 'keyboard'
   | 'joystick'
-  | 'aquaflask';
+  | 'aquaflask'
+  | 'collectible';
 
 export interface HoverInfo {
   kind: HoverTargetKind;
@@ -37,6 +40,7 @@ export interface RaycastControllerOptions {
   onFigurineClick: () => void;
   onHardwareClick: () => void;
   onAquaFlaskClick: () => void;
+  onCollectibleClick: (collectibleId: CollectibleId) => void;
   onCrtClickInIdle: () => void;
   onCrtPointer: (type: 'down' | 'move' | 'up', x: number, y: number) => void;
 }
@@ -102,6 +106,15 @@ export class RaycastController {
       return;
     }
 
+    if (mode === 'INSPECTING') {
+      this.opts.domElement.style.cursor = 'grab';
+      if (this.currentHoverKey !== null) {
+        this.currentHoverKey = null;
+        this.opts.onHoverChange(null);
+      }
+      return;
+    }
+
     if (mode !== 'IDLE' || this.opts.isMobileMode()) {
       this.opts.domElement.style.cursor = 'default';
       if (this.currentHoverKey !== null) {
@@ -138,6 +151,7 @@ export class RaycastController {
       interactType?: HoverTargetKind;
       diskId?: string;
       frameId?: string;
+      collectibleId?: CollectibleId;
       title?: string;
       description?: string;
     };
@@ -148,7 +162,7 @@ export class RaycastController {
     }
 
     const id =
-      data.diskId ?? data.frameId ?? data.interactType;
+      data.diskId ?? data.frameId ?? data.collectibleId ?? data.interactType;
     const hoverKey = `${data.interactType}:${id}`;
 
     // Project hit point to container coordinates for tooltip placement
@@ -224,6 +238,7 @@ export class RaycastController {
       interactType?: HoverTargetKind;
       diskId?: DiskId;
       projectSlug?: string;
+      collectibleId?: CollectibleId;
     };
 
     if (data.interactType === 'disk' && data.diskId) {
@@ -241,6 +256,8 @@ export class RaycastController {
       this.opts.onHardwareClick();
     } else if (data.interactType === 'aquaflask') {
       this.opts.onAquaFlaskClick();
+    } else if (data.interactType === 'collectible' && data.collectibleId) {
+      this.opts.onCollectibleClick(data.collectibleId);
     }
   };
 

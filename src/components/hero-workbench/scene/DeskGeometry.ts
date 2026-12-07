@@ -8,15 +8,32 @@ import {
   type WallFrameManifestItem,
 } from '../data/diskManifest';
 
+import type {
+  CollectibleId,
+  InspectableCollectible,
+} from './DeskCollectibles';
+import {
+  buildBrandStickers,
+  buildJjkWallArt,
+  buildPottedDaisy,
+  buildShelfBooks,
+  type PottedDaisyRig,
+} from './DeskDecor';
 import {
   buildAquaFlask,
+  buildArchitectLamp,
   buildCeramicMug,
+  buildCrtStickyNotes,
   buildFlipTopFloppyCase,
+  buildFloatingWallShelf,
   buildMechanicalKeyboard,
   buildMiniArcadeJoystick,
   buildStudioDeskMat,
   buildStudioNotebook,
+  buildStudioSpeakers,
+  createWalnutDeskTexture,
   type AquaFlaskRig,
+  type ArchitectLampRig,
   type MechanicalKeyboardRig,
   type MiniJoystickRig,
 } from './DeskProps';
@@ -46,15 +63,14 @@ export interface DeskRig {
   driveSlotEntryPos: THREE.Vector3;
   driveSlotMidPos: THREE.Vector3;
   driveLedMat: THREE.MeshStandardMaterial;
-  lampGroup: THREE.Group;
-  lampBulbMat: THREE.MeshStandardMaterial;
-  lampHeadWorldPos: THREE.Vector3;
-  lampTargetWorldPos: THREE.Vector3;
+  lamp: ArchitectLampRig;
   figurineGroup: THREE.Group;
   figurineRestY: number;
   keyboard: MechanicalKeyboardRig;
   joystick: MiniJoystickRig;
   aquaFlask: AquaFlaskRig;
+  daisy: PottedDaisyRig;
+  collectibles: Map<CollectibleId, InspectableCollectible>;
   wallBackdropMat: THREE.MeshStandardMaterial;
   diskEntries: Map<DiskId, DiskRigEntry>;
   wallFrames: WallFrameRigEntry[];
@@ -217,12 +233,14 @@ export function buildDeskRig(
     return t;
   };
 
-  // Shared calibrated studio materials (strict monochrome palette)
+  // Shared calibrated studio materials + dark stained walnut desk surface
+  const walnutTex = trackTex(createWalnutDeskTexture());
   const deskSurfaceMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#111114',
-      roughness: 0.86,
-      metalness: 0.05,
+      map: walnutTex,
+      color: '#D8CFC8',
+      roughness: 0.78,
+      metalness: 0.06,
     }),
   );
   const deskTrimMat = trackMat(
@@ -280,14 +298,6 @@ export function buildDeskRig(
       emissive: new THREE.Color('#E4E4E7'),
       emissiveIntensity: 0.15,
       roughness: 0.3,
-    }),
-  );
-  const lampBulbMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#FFF6E8',
-      emissive: new THREE.Color('#FFE2BD'),
-      emissiveIntensity: 2.2,
-      roughness: 0.2,
     }),
   );
   const resinMat = trackMat(
@@ -782,106 +792,27 @@ export function buildDeskRig(
   }
 
   // =========================================================================
-  // 6. ARCHITECTURAL DESK LAMP (RIGHT BACK CORNER — FACING FORWARD OVER DESK)
+  // 6. ARTICULATED ARCHITECT SPRING-ARM LAMP (WITH VOLUMETRIC BEAM & DUST MOTES)
   // =========================================================================
-  const lampGroup = new THREE.Group();
-  lampGroup.position.set(1.94, 0, -0.62);
-  // Positive Y rotation swings local -X forward (+Z) and left (-X) over the workbench
-  lampGroup.rotation.y = 0.54;
-
-  const lampBase = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.22, 0.25, 0.045, 24)),
-    darkMetalMat,
-  );
-  lampBase.position.set(0, 0.0225, 0);
-  lampBase.castShadow = enableShadows;
-  lampGroup.add(lampBase);
-
-  // Lower strut rises cleanly from base (0, 0.04, 0) to elbow (0.14, 0.78, 0)
-  const lowerStrut = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.018, 0.02, 0.76, 12)),
-    darkMetalMat,
-  );
-  lowerStrut.position.set(0.07, 0.41, 0);
-  lowerStrut.rotation.z = -0.187;
-  lowerStrut.castShadow = enableShadows;
-  lampGroup.add(lowerStrut);
-
-  const elbowJoint = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.036, 14, 12)),
+  const propMaterials = {
+    chassisDarkMat,
+    chassisMidMat,
+    bezelInnerMat,
     brushedAluminumMat,
-  );
-  elbowJoint.position.set(0.14, 0.78, 0);
-  lampGroup.add(elbowJoint);
-
-  // Upper cantilever arm reaches forward-left from elbow (0.14, 0.78, 0) to wrist (-0.56, 1.34, 0)
-  const upperStrut = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.016, 0.018, 0.90, 12)),
     darkMetalMat,
-  );
-  upperStrut.position.set(-0.21, 1.06, 0);
-  upperStrut.rotation.z = 0.896;
-  upperStrut.castShadow = enableShadows;
-  lampGroup.add(upperStrut);
+  };
+  const propTrackers = {
+    trackGeo,
+    trackMat,
+    trackTex,
+    tagInteractive: (obj: THREE.Object3D, payload: Record<string, unknown>) =>
+      tagInteractiveTree(obj, payload, interactiveMeshes),
+    addContactShadow,
+  };
 
-  const wristJoint = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.03, 12, 10)),
-    brushedAluminumMat,
-  );
-  wristJoint.position.set(-0.56, 1.34, 0);
-  lampGroup.add(wristJoint);
-
-  // Conical studio lamp shade with open mouth aimed downward-left-forward across the workbench
-  const shadeGroup = new THREE.Group();
-  shadeGroup.position.set(-0.66, 1.24, 0);
-  shadeGroup.rotation.z = -0.46;
-
-  const lampShade = new THREE.Mesh(
-    trackGeo(new THREE.ConeGeometry(0.24, 0.32, 24, 1, true)),
-    trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#202026',
-        roughness: 0.36,
-        metalness: 0.72,
-        side: THREE.DoubleSide,
-      }),
-    ),
-  );
-  lampShade.castShadow = enableShadows;
-  shadeGroup.add(lampShade);
-
-  const shadeCap = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.045, 0.06, 0.08, 16)),
-    brushedAluminumMat,
-  );
-  shadeCap.position.set(0, 0.16, 0);
-  shadeGroup.add(shadeCap);
-
-  const lampBulb = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.064, 16, 12)),
-    lampBulbMat,
-  );
-  lampBulb.position.set(0, -0.05, 0);
-  shadeGroup.add(lampBulb);
-
-  lampGroup.add(shadeGroup);
-  tagInteractiveTree(
-    lampGroup,
-    {
-      interactType: 'lamp',
-      title: 'Studio Desk Lamp',
-      description: 'Click to brighten the whole studio room or dim',
-    },
-    interactiveMeshes,
-  );
-  root.add(lampGroup);
-  addContactShadow(1.94, -0.62, 0.56, 0.56);
-
-  lampGroup.updateMatrixWorld(true);
-  const lampHeadWorldPos = new THREE.Vector3(0, -0.1, 0).applyMatrix4(
-    shadeGroup.matrixWorld,
-  );
-  const lampTargetWorldPos = new THREE.Vector3(-0.08, 0.22, 0.24);
+  const lamp = buildArchitectLamp(propMaterials, propTrackers, enableShadows);
+  root.add(lamp.group);
+  root.add(lamp.dustPoints);
 
   // =========================================================================
   // 7. MINIATURE MATTE-RESIN FIGURINE EASTER EGG (READY FOR FUTURE .GLB SWAP)
@@ -962,26 +893,20 @@ export function buildDeskRig(
   addContactShadow(1.30, -0.48, 0.28, 0.28);
 
   // =========================================================================
-  // 8. FLIP-TOP FLOPPY CASE, DESK MAT, KEYBOARD, JOYSTICK, MUG, NOTEBOOK & AQUAFLASK
+  // 8. FLIP-TOP CASE, DESK MAT, INPUTS, SPEAKERS, SHELF BOOKS, DAISY, JJK WALL & STICKERS
   // =========================================================================
-  const propMaterials = {
-    chassisDarkMat,
-    chassisMidMat,
-    bezelInnerMat,
-    brushedAluminumMat,
-    darkMetalMat,
-  };
-  const propTrackers = {
-    trackGeo,
-    trackMat,
-    trackTex,
-    tagInteractive: (obj: THREE.Object3D, payload: Record<string, unknown>) =>
-      tagInteractiveTree(obj, payload, interactiveMeshes),
-    addContactShadow,
-  };
-
   root.add(buildFlipTopFloppyCase(propMaterials, propTrackers, enableShadows));
   root.add(buildStudioDeskMat(propTrackers, enableShadows));
+  root.add(buildFloatingWallShelf(propMaterials, propTrackers, enableShadows));
+  root.add(buildStudioSpeakers(propMaterials, propTrackers, enableShadows));
+  root.add(buildCrtStickyNotes(propTrackers));
+
+  const daisy = buildPottedDaisy(propTrackers, enableShadows);
+  root.add(daisy.group);
+
+  root.add(buildShelfBooks(propMaterials, propTrackers, enableShadows, basePath));
+  root.add(buildJjkWallArt(propTrackers, enableShadows, basePath));
+  root.add(buildBrandStickers(propTrackers, basePath));
 
   const keyboard = buildMechanicalKeyboard(propMaterials, propTrackers, enableShadows);
   root.add(keyboard.group);
@@ -995,6 +920,9 @@ export function buildDeskRig(
   const aquaFlask = buildAquaFlask(propMaterials, propTrackers, enableShadows);
   root.add(aquaFlask.group);
 
+  // Collectibles map retained empty for future optimized models
+  const collectibles = new Map<CollectibleId, InspectableCollectible>();
+
   return {
     root,
     crtScreenMesh,
@@ -1004,15 +932,14 @@ export function buildDeskRig(
     driveSlotEntryPos,
     driveSlotMidPos,
     driveLedMat,
-    lampGroup,
-    lampBulbMat,
-    lampHeadWorldPos,
-    lampTargetWorldPos,
+    lamp,
     figurineGroup,
     figurineRestY,
     keyboard,
     joystick,
     aquaFlask,
+    daisy,
+    collectibles,
     wallBackdropMat,
     diskEntries,
     wallFrames,

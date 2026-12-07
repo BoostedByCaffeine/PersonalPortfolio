@@ -4,6 +4,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import {
   canEjectDisk,
   canInsertDisk,
+  canInspectCollectible,
+  cycleLightingMood,
   DEFAULT_AUTO_BOOT_DISK_ID,
   getDiskById,
   IDLE_PHOSPHOR_TINT,
@@ -26,8 +28,16 @@ import { BloomHubPosMini } from '../engine/disks/portfolio/BloomHubPosMini';
 import { KlasikMini } from '../engine/disks/portfolio/KlasikMini';
 import { LiloGardenMini } from '../engine/disks/portfolio/LiloGardenMini';
 import { createCrtMaterial, type CrtMaterialHandle } from './CrtMaterial';
+import type { CollectibleId } from './DeskCollectibles';
 import { buildDeskRig, type DeskRig, type DiskRigEntry } from './DeskGeometry';
 import { RaycastController, type HoverInfo } from './RaycastController';
+
+export interface InspectedCollectibleSummary {
+  id: CollectibleId;
+  title: string;
+  subtitle: string;
+  description: string;
+}
 
 export interface DeskSceneCallbacks {
   onModeChange: (mode: WorkbenchMode, activeDiskId: DiskId | null) => void;
@@ -35,6 +45,7 @@ export interface DeskSceneCallbacks {
   onWallFrameSelect: (projectSlug: string) => void;
   onLightingMoodChange: (mood: LightingMood) => void;
   onPauseChange: (paused: boolean) => void;
+  onInspectChange: (item: InspectedCollectibleSummary | null) => void;
 }
 
 export interface DeskSceneOptions {
@@ -137,6 +148,7 @@ export class DeskScene {
   private readonly isSoftwareGl: boolean;
   private mode: WorkbenchMode = 'IDLE';
   private activeDiskId: DiskId | null = null;
+  private activeCollectibleId: CollectibleId | null = null;
   private lightingMood: LightingMood;
   private mobileMode: boolean;
   private visible = true;
@@ -166,19 +178,23 @@ export class DeskScene {
   private fenceTimeoutId: number | null = null;
   private shadowNeedsUpdate = true;
 
-  // Scratch colors for smooth lighting transitions
-  private readonly bgColorCurrent = new THREE.Color('#2E3037');
-  private readonly bgColorTarget = new THREE.Color('#2E3037');
-  private readonly lampColorTarget = new THREE.Color('#FFF6E8');
-  private readonly roomFillColorTarget = new THREE.Color('#F4F7FF');
+  // Scratch colors & dimmer targets for realistic 3-step architect lamp transitions
+  private readonly bgColorCurrent = new THREE.Color('#2D2F36');
+  private readonly bgColorTarget = new THREE.Color('#2D2F36');
+  private readonly lampColorTarget = new THREE.Color('#FFF2DC');
+  private readonly roomFillColorTarget = new THREE.Color('#F2F6FF');
   private readonly wallColorTarget = new THREE.Color('#3B3D46');
   private readonly hemiSkyTarget = new THREE.Color('#FFFFFF');
-  private readonly hemiGroundTarget = new THREE.Color('#484852');
-  private lampIntensityTarget = 10.5;
-  private roomFillIntensityTarget = 5.0;
-  private hemiIntensityTarget = 1.82;
-  private rimIntensityTarget = 1.32;
-  private envIntensityTarget = 0.9;
+  private readonly hemiGroundTarget = new THREE.Color('#46423E');
+  private lampIntensityTarget = 12.5;
+  private roomFillIntensityTarget = 4.6;
+  private hemiIntensityTarget = 1.75;
+  private rimIntensityTarget = 1.25;
+  private envIntensityTarget = 0.88;
+  private bulbEmissiveTarget = 2.8;
+  private innerShadeEmissiveTarget = 1.4;
+  private beamOpacityTarget = 0.14;
+  private dustOpacityTarget = 0.36;
 
   constructor(options: DeskSceneOptions) {
     this.container = options.container;
@@ -262,20 +278,20 @@ export class DeskScene {
     this.aquaFlaskTargetRotY = this.rig.aquaFlask.restRotationY;
     this.aquaFlaskCurrentRotY = this.rig.aquaFlask.restRotationY;
 
-    // Studio lighting rig: forward-aimed desk lamp SpotLight + wide room bounce PointLight + Hemisphere + Rim
-    this.hemiLight = new THREE.HemisphereLight('#FFFFFF', '#484852', 1.82);
+    // Studio lighting rig: realistic architect SpotLight + room bounce PointLight + Hemisphere + Rim
+    this.hemiLight = new THREE.HemisphereLight('#FFFFFF', '#46423E', 1.75);
     this.scene.add(this.hemiLight);
 
     this.lampSpotLight = new THREE.SpotLight(
-      '#FFF6E8',
-      10.5,
-      13.5,
-      Math.PI / 2.2,
-      0.78,
-      1.0,
+      '#FFF2DC',
+      12.5,
+      11.5,
+      Math.PI / 2.6,
+      0.72,
+      1.2,
     );
-    this.lampSpotLight.position.copy(this.rig.lampHeadWorldPos);
-    this.lampSpotLight.target.position.copy(this.rig.lampTargetWorldPos);
+    this.lampSpotLight.position.copy(this.rig.lamp.lampHeadWorldPos);
+    this.lampSpotLight.target.position.copy(this.rig.lamp.lampTargetWorldPos);
     if (!this.isSoftwareGl) {
       this.lampSpotLight.castShadow = true;
       this.lampSpotLight.shadow.mapSize.set(1024, 1024);
@@ -285,12 +301,12 @@ export class DeskScene {
     this.scene.add(this.lampSpotLight);
     this.scene.add(this.lampSpotLight.target);
 
-    // Overhead room fill light that lifts overall room dimness when the lamp is switched on
-    this.roomFillLight = new THREE.PointLight('#F4F7FF', 5.0, 18, 1.0);
+    // Overhead studio fill light scaled cleanly by the 3-step lamp dimmer
+    this.roomFillLight = new THREE.PointLight('#F2F6FF', 4.6, 18, 1.0);
     this.roomFillLight.position.set(0.15, 2.6, 1.65);
     this.scene.add(this.roomFillLight);
 
-    this.rimLight = new THREE.DirectionalLight('#E2E8F0', 1.32);
+    this.rimLight = new THREE.DirectionalLight('#E2E8F0', 1.25);
     this.rimLight.position.set(-2.6, 2.8, 1.8);
     this.scene.add(this.rimLight);
 
@@ -362,6 +378,9 @@ export class DeskScene {
       onAquaFlaskClick: () => {
         this.triggerAquaFlaskSpin();
       },
+      onCollectibleClick: (collectibleId) => {
+        this.inspectCollectible(collectibleId);
+      },
       onCrtClickInIdle: () => {
         this.insertDisk(DEFAULT_AUTO_BOOT_DISK_ID);
       },
@@ -409,43 +428,67 @@ export class DeskScene {
   }
 
   public toggleLightingMood(): void {
-    const next: LightingMood =
-      this.lightingMood === 'tungsten' ? 'daylight' : 'tungsten';
+    const next = cycleLightingMood(this.lightingMood);
     this.audio.playTick();
     this.setLightingMood(next);
   }
 
   private applyLightingTargets(mood: LightingMood, immediate: boolean): void {
-    if (mood === 'daylight') {
-      // Lamp ON: brightens the whole studio room and reduces overall dimness
-      this.bgColorTarget.set('#303239');
-      this.wallColorTarget.set('#40424C');
-      this.lampColorTarget.set('#FFF6E8');
-      this.roomFillColorTarget.set('#F5F8FF');
+    if (mood === 'bright') {
+      // Bright: full studio overhead lighting + subtle warm architect beam
+      this.bgColorTarget.set('#2D2F36');
+      this.wallColorTarget.set('#3B3D46');
+      this.lampColorTarget.set('#FFF2DC');
+      this.roomFillColorTarget.set('#F2F6FF');
       this.hemiSkyTarget.set('#FFFFFF');
-      this.hemiGroundTarget.set('#4E4E58');
-      this.lampIntensityTarget = 11.0;
-      this.roomFillIntensityTarget = 5.4;
-      this.hemiIntensityTarget = 1.9;
-      this.rimIntensityTarget = 1.38;
-      this.envIntensityTarget = 0.95;
-      this.rig.lampBulbMat.emissive.set('#FFF4DE');
-      this.rig.lampBulbMat.emissiveIntensity = 3.0;
+      this.hemiGroundTarget.set('#46423E');
+      this.lampIntensityTarget = 12.5;
+      this.roomFillIntensityTarget = 4.6;
+      this.hemiIntensityTarget = 1.75;
+      this.rimIntensityTarget = 1.25;
+      this.envIntensityTarget = 0.88;
+      this.bulbEmissiveTarget = 2.8;
+      this.innerShadeEmissiveTarget = 1.4;
+      this.beamOpacityTarget = 0.14;
+      this.dustOpacityTarget = 0.36;
+      this.rig.lamp.bulbMat.emissive.set('#FFE4B8');
+      this.rig.lamp.innerShadeMat.emissive.set('#FFE0AD');
+    } else if (mood === 'warm') {
+      // Warm Desk Pool: cozy low-key evening mood where the architect cone dramatically lights the desk
+      this.bgColorTarget.set('#111216');
+      this.wallColorTarget.set('#1A1B21');
+      this.lampColorTarget.set('#FFD08A');
+      this.roomFillColorTarget.set('#FFDFB5');
+      this.hemiSkyTarget.set('#B8BFD0');
+      this.hemiGroundTarget.set('#241D18');
+      this.lampIntensityTarget = 16.5;
+      this.roomFillIntensityTarget = 0.9;
+      this.hemiIntensityTarget = 0.56;
+      this.rimIntensityTarget = 0.42;
+      this.envIntensityTarget = 0.44;
+      this.bulbEmissiveTarget = 3.2;
+      this.innerShadeEmissiveTarget = 1.7;
+      this.beamOpacityTarget = 0.24;
+      this.dustOpacityTarget = 0.64;
+      this.rig.lamp.bulbMat.emissive.set('#FFCA7A');
+      this.rig.lamp.innerShadeMat.emissive.set('#FFC774');
     } else {
-      // Lamp dimmed: calm evening studio atmosphere (still legible, soft warm key)
-      this.bgColorTarget.set('#141519');
-      this.wallColorTarget.set('#1E1F25');
-      this.lampColorTarget.set('#FFDCA8');
-      this.roomFillColorTarget.set('#D8DFEE');
-      this.hemiSkyTarget.set('#C4CAD4');
-      this.hemiGroundTarget.set('#1C1C22');
-      this.lampIntensityTarget = 4.6;
-      this.roomFillIntensityTarget = 1.25;
-      this.hemiIntensityTarget = 0.82;
-      this.rimIntensityTarget = 0.62;
-      this.envIntensityTarget = 0.5;
-      this.rig.lampBulbMat.emissive.set('#FFD8A6');
-      this.rig.lampBulbMat.emissiveIntensity = 1.15;
+      // Off: lamp completely unlit (no bulb glow, no volumetric cone), calm cool ambient + CRT glow
+      this.bgColorTarget.set('#0C0D11');
+      this.wallColorTarget.set('#15171F');
+      this.lampColorTarget.set('#FFD08A');
+      this.roomFillColorTarget.set('#B4C6E7');
+      this.hemiSkyTarget.set('#9BA8C2');
+      this.hemiGroundTarget.set('#161820');
+      this.lampIntensityTarget = 0.0;
+      this.roomFillIntensityTarget = 0.45;
+      this.hemiIntensityTarget = 0.52;
+      this.rimIntensityTarget = 0.36;
+      this.envIntensityTarget = 0.36;
+      this.bulbEmissiveTarget = 0.0;
+      this.innerShadeEmissiveTarget = 0.0;
+      this.beamOpacityTarget = 0.0;
+      this.dustOpacityTarget = 0.0;
     }
 
     if (immediate) {
@@ -461,6 +504,10 @@ export class DeskScene {
       this.hemiLight.intensity = this.hemiIntensityTarget;
       this.rimLight.intensity = this.rimIntensityTarget;
       this.scene.environmentIntensity = this.envIntensityTarget;
+      this.rig.lamp.bulbMat.emissiveIntensity = this.bulbEmissiveTarget;
+      this.rig.lamp.innerShadeMat.emissiveIntensity = this.innerShadeEmissiveTarget;
+      this.rig.lamp.beamMaterial.uniforms.uOpacity.value = this.beamOpacityTarget;
+      this.rig.lamp.dustMaterial.uniforms.uOpacity.value = this.dustOpacityTarget;
     }
   }
 
@@ -633,6 +680,55 @@ export class DeskScene {
     this.cameraSettling = true;
 
     this.callbacks.onModeChange('EJECTING', this.activeDiskId);
+  }
+
+  public inspectCollectible(collectibleId: CollectibleId): void {
+    if (!canInspectCollectible(this.mode) || this.mobileMode) return;
+    const item = this.rig.collectibles.get(collectibleId);
+    if (!item) return;
+
+    this.audio.playTick();
+    this.raycaster.clearHover();
+    this.mode = 'INSPECTING';
+    this.activeCollectibleId = collectibleId;
+
+    this.desiredCameraPos.copy(item.inspectCameraPos);
+    this.desiredCameraTarget.copy(item.focusTarget);
+    this.cameraSettling = true;
+
+    // Disable OrbitControls during initial glide; tick() unlocks full orbit + zoom once settled
+    this.controls.enabled = false;
+    this.callbacks.onInspectChange({
+      id: item.id,
+      title: item.title,
+      subtitle: item.subtitle,
+      description: item.description,
+    });
+    this.callbacks.onModeChange('INSPECTING', null);
+  }
+
+  public exitInspect(): void {
+    if (this.mode !== 'INSPECTING') return;
+    this.audio.playTick();
+    this.activeCollectibleId = null;
+    this.mode = 'IDLE';
+
+    // Restore clamped desk OrbitControls limits
+    this.controls.enabled = false;
+    this.controls.enableZoom = false;
+    this.controls.minAzimuthAngle = -0.44;
+    this.controls.maxAzimuthAngle = 0.44;
+    this.controls.minPolarAngle = 1.14;
+    this.controls.maxPolarAngle = 1.48;
+    this.controls.minDistance = 0;
+    this.controls.maxDistance = Infinity;
+
+    this.desiredCameraPos.copy(IDLE_CAMERA_POS);
+    this.desiredCameraTarget.copy(IDLE_CAMERA_TARGET);
+    this.cameraSettling = true;
+
+    this.callbacks.onInspectChange(null);
+    this.callbacks.onModeChange('IDLE', null);
   }
 
   public togglePause(): void {
@@ -891,6 +987,31 @@ export class DeskScene {
       lightLerp,
     );
 
+    // Smoothly interpolate architect lamp bulb glow, inner shade bounce, volumetric beam & dust motes
+    this.rig.lamp.bulbMat.emissiveIntensity = THREE.MathUtils.lerp(
+      this.rig.lamp.bulbMat.emissiveIntensity,
+      this.bulbEmissiveTarget,
+      lightLerp,
+    );
+    this.rig.lamp.innerShadeMat.emissiveIntensity = THREE.MathUtils.lerp(
+      this.rig.lamp.innerShadeMat.emissiveIntensity,
+      this.innerShadeEmissiveTarget,
+      lightLerp,
+    );
+    this.rig.lamp.beamMaterial.uniforms.uOpacity.value = THREE.MathUtils.lerp(
+      this.rig.lamp.beamMaterial.uniforms.uOpacity.value,
+      this.beamOpacityTarget,
+      lightLerp,
+    );
+    this.rig.lamp.dustMaterial.uniforms.uOpacity.value = THREE.MathUtils.lerp(
+      this.rig.lamp.dustMaterial.uniforms.uOpacity.value,
+      this.dustOpacityTarget,
+      lightLerp,
+    );
+    if (!this.prefersReducedMotion) {
+      this.rig.lamp.dustMaterial.uniforms.uTime.value = this.elapsedSeconds;
+    }
+
     // 3. Hover micro-lift for disks and wall frame edge highlights in IDLE
     if (this.mode === 'IDLE' && !this.mobileMode) {
       for (const [id, entry] of this.rig.diskEntries.entries()) {
@@ -952,6 +1073,14 @@ export class DeskScene {
       this.shadowNeedsUpdate = true;
     }
 
+    // Ultra-subtle potted daisy breeze sway (static under prefers-reduced-motion)
+    if (!this.prefersReducedMotion) {
+      this.rig.daisy.stemsGroup.rotation.z =
+        Math.sin(this.elapsedSeconds * 0.95) * 0.018;
+      this.rig.daisy.stemsGroup.rotation.x =
+        Math.cos(this.elapsedSeconds * 0.72) * 0.012;
+    }
+
     // 5. Live mechanical keyboard & mini arcade joystick animation
     if (this.updateHardwareActuation(dt)) {
       this.shadowNeedsUpdate = true;
@@ -1002,11 +1131,43 @@ export class DeskScene {
       }
     }
 
-    // 7. Camera transitions between IDLE orbit & PLAYING CRT focus
+    // 7. Camera transitions between IDLE orbit, PLAYING CRT focus & INSPECTING collectible orbit
     if (this.mobileMode) {
       const mobilePos = this.getFittedFocusCameraPos(true);
       this.camera.position.copy(mobilePos);
       this.camera.lookAt(this.rig.crtFocusTarget);
+    } else if (this.mode === 'INSPECTING') {
+      if (this.cameraSettling) {
+        const camLerp = this.prefersReducedMotion ? 1 : Math.min(1, animDt * 6.8);
+        this.camera.position.lerp(this.desiredCameraPos, camLerp);
+        this.controls.target.lerp(this.desiredCameraTarget, camLerp);
+        this.camera.lookAt(this.controls.target);
+
+        if (
+          this.camera.position.distanceTo(this.desiredCameraPos) < 0.015 &&
+          this.controls.target.distanceTo(this.desiredCameraTarget) < 0.015
+        ) {
+          this.camera.position.copy(this.desiredCameraPos);
+          this.controls.target.copy(this.desiredCameraTarget);
+          this.cameraSettling = false;
+
+          // Unlock smooth close-up 360° orbit & zoom around the inspected collectible!
+          const inspected = this.activeCollectibleId
+            ? this.rig.collectibles.get(this.activeCollectibleId)
+            : null;
+          this.controls.enableZoom = true;
+          this.controls.minAzimuthAngle = -Infinity;
+          this.controls.maxAzimuthAngle = Infinity;
+          this.controls.minPolarAngle = 0.25;
+          this.controls.maxPolarAngle = Math.PI * 0.56;
+          this.controls.minDistance = inspected?.minDistance ?? 0.36;
+          this.controls.maxDistance = inspected?.maxDistance ?? 1.4;
+          this.controls.enabled = true;
+          this.controls.update();
+        }
+      } else {
+        this.controls.update();
+      }
     } else if (
       this.mode === 'INSERTING' ||
       this.mode === 'PLAYING' ||
@@ -1025,6 +1186,7 @@ export class DeskScene {
         this.camera.position.copy(this.desiredCameraPos);
         this.controls.target.copy(this.desiredCameraTarget);
         this.cameraSettling = false;
+        this.controls.enabled = true;
         this.controls.update();
       }
     } else {

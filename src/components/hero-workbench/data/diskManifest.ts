@@ -1,6 +1,11 @@
-export type WorkbenchMode = 'IDLE' | 'INSERTING' | 'PLAYING' | 'EJECTING';
+export type WorkbenchMode =
+  | 'IDLE'
+  | 'INSERTING'
+  | 'PLAYING'
+  | 'EJECTING'
+  | 'INSPECTING';
 export type DiskGroup = 'work' | 'arcade';
-export type LightingMood = 'tungsten' | 'daylight';
+export type LightingMood = 'bright' | 'warm' | 'off';
 
 export type DiskId =
   | 'bloomhub-pos'
@@ -230,9 +235,9 @@ export const WALL_FRAME_MANIFEST: readonly WallFrameManifestItem[] = [
     subtitle: 'Editorial Print · Click to inspect spreads',
     projectSlug: 'school-magazine-editorial',
     imageSrc: '/assets/aistudio/image_2a4b7bdb.png',
-    position: { x: -1.65, y: 1.88, z: -1.26 },
-    width: 0.86,
-    height: 1.12,
+    position: { x: -1.65, y: 1.98, z: -1.26 },
+    width: 0.78,
+    height: 0.92,
   },
   {
     id: 'frame-slide-study',
@@ -278,6 +283,16 @@ export function canInsertDisk(mode: WorkbenchMode): boolean {
 
 export function canEjectDisk(mode: WorkbenchMode): boolean {
   return mode === 'PLAYING';
+}
+
+export function canInspectCollectible(mode: WorkbenchMode): boolean {
+  return mode === 'IDLE';
+}
+
+export function cycleLightingMood(current: LightingMood): LightingMood {
+  if (current === 'bright') return 'warm';
+  if (current === 'warm') return 'off';
+  return 'bright';
 }
 
 /**

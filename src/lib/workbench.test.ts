@@ -3,8 +3,10 @@ import test from 'node:test';
 import {
   canEjectDisk,
   canInsertDisk,
+  canInspectCollectible,
   CRT_CANVAS_HEIGHT,
   CRT_CANVAS_WIDTH,
+  cycleLightingMood,
   DEFAULT_AUTO_BOOT_DISK_ID,
   DISK_MANIFEST,
   getDiskById,
@@ -87,16 +89,30 @@ test('WALL_FRAME_MANIFEST maps all 3 editorial wall frames to real Design & Edit
   }
 });
 
-test('workbench state machine guards enforce strict IDLE/PLAYING transitions', () => {
+test('workbench state machine guards enforce strict IDLE/PLAYING/INSPECTING transitions', () => {
   assert.equal(canInsertDisk('IDLE'), true);
   assert.equal(canInsertDisk('INSERTING'), false);
   assert.equal(canInsertDisk('PLAYING'), false);
   assert.equal(canInsertDisk('EJECTING'), false);
+  assert.equal(canInsertDisk('INSPECTING'), false);
 
   assert.equal(canEjectDisk('PLAYING'), true);
   assert.equal(canEjectDisk('IDLE'), false);
   assert.equal(canEjectDisk('INSERTING'), false);
   assert.equal(canEjectDisk('EJECTING'), false);
+  assert.equal(canEjectDisk('INSPECTING'), false);
+
+  assert.equal(canInspectCollectible('IDLE'), true);
+  assert.equal(canInspectCollectible('INSPECTING'), false);
+  assert.equal(canInspectCollectible('PLAYING'), false);
+  assert.equal(canInspectCollectible('INSERTING'), false);
+  assert.equal(canInspectCollectible('EJECTING'), false);
+});
+
+test('cycleLightingMood steps cleanly through bright -> warm -> off -> bright', () => {
+  assert.equal(cycleLightingMood('bright'), 'warm');
+  assert.equal(cycleLightingMood('warm'), 'off');
+  assert.equal(cycleLightingMood('off'), 'bright');
 });
 
 test('mapUvToCanvas maps Three.js bottom-left UVs to 640x480 top-left pixels with clamping', () => {

@@ -8,6 +8,7 @@ import {
   ChevronUp,
   CornerUpLeft,
   Disc,
+  LampDesk,
   Moon,
   Pause,
   Play,
@@ -32,7 +33,10 @@ import {
   type LightingMood,
   type WorkbenchMode,
 } from './data/diskManifest';
-import { DeskScene } from './scene/DeskScene';
+import {
+  DeskScene,
+  type InspectedCollectibleSummary,
+} from './scene/DeskScene';
 import type { HoverInfo } from './scene/RaycastController';
 
 const MOBILE_BREAKPOINT_PX = 768;
@@ -53,8 +57,10 @@ export default function HeroWorkbench() {
   const [activeDiskId, setActiveDiskId] = useState<DiskId | null>(null);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(true);
-  const [lightingMood, setLightingMood] = useState<LightingMood>('daylight');
+  const [lightingMood, setLightingMood] = useState<LightingMood>('bright');
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
+  const [inspectedItem, setInspectedItem] =
+    useState<InspectedCollectibleSummary | null>(null);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined'
       ? window.innerWidth < MOBILE_BREAKPOINT_PX
@@ -72,7 +78,7 @@ export default function HeroWorkbench() {
     if (!mountEl || !stageEl) return;
 
     const initialMobile = window.innerWidth < MOBILE_BREAKPOINT_PX;
-    const initialMood: LightingMood = 'daylight';
+    const initialMood: LightingMood = 'bright';
 
     let scene: DeskScene;
     try {
@@ -97,6 +103,9 @@ export default function HeroWorkbench() {
           },
           onPauseChange: (nextPaused) => {
             setPaused(nextPaused);
+          },
+          onInspectChange: (item) => {
+            setInspectedItem(item);
           },
         },
       });
@@ -142,13 +151,13 @@ export default function HeroWorkbench() {
     );
     intersectionObserver.observe(stageEl);
 
-    // Sync lighting mood when user flips site theme toggle; clicking desk lamp overrides freely
+    // Sync lighting mood when user flips site theme toggle; clicking desk lamp cycles freely
     let lastObservedDark = readDocumentDarkTheme();
     const themeObserver = new MutationObserver(() => {
       const nextDark = readDocumentDarkTheme();
       if (nextDark !== lastObservedDark) {
         lastObservedDark = nextDark;
-        const syncedMood: LightingMood = nextDark ? 'tungsten' : 'daylight';
+        const syncedMood: LightingMood = nextDark ? 'warm' : 'bright';
         scene.setLightingMood(syncedMood);
       }
     });
@@ -169,9 +178,9 @@ export default function HeroWorkbench() {
     };
   }, [prefersReducedMotion]);
 
-  // Keyboard routing while CRT is active in PLAYING (and scroll-guard during INSERTING)
+  // Keyboard routing while CRT is active in PLAYING/INSERTING, or Esc to exit collectible INSPECTING
   useEffect(() => {
-    if (mode !== 'PLAYING' && mode !== 'INSERTING') return;
+    if (mode !== 'PLAYING' && mode !== 'INSERTING' && mode !== 'INSPECTING') return;
 
     const isEditableOrModalOpen = (target: EventTarget | null): boolean => {
       if (document.querySelector('[role="dialog"]')) return true;
@@ -192,9 +201,15 @@ export default function HeroWorkbench() {
 
       if (event.code === 'Escape') {
         event.preventDefault();
-        scene.ejectDisk();
+        if (mode === 'INSPECTING') {
+          scene.exitInspect();
+        } else {
+          scene.ejectDisk();
+        }
         return;
       }
+
+      if (mode === 'INSPECTING') return;
 
       if (event.code === 'KeyP') {
         event.preventDefault();
@@ -210,7 +225,7 @@ export default function HeroWorkbench() {
     };
 
     const handleKeyUp = (event: KeyboardEvent) => {
-      if (isEditableOrModalOpen(event.target)) return;
+      if (mode === 'INSPECTING' || isEditableOrModalOpen(event.target)) return;
       const scene = sceneRef.current;
       if (!scene) return;
       if (isBlockedGameplayKey(event.code)) {
@@ -244,6 +259,10 @@ export default function HeroWorkbench() {
 
   const handleEject = useCallback(() => {
     sceneRef.current?.ejectDisk();
+  }, []);
+
+  const handleExitInspect = useCallback(() => {
+    sceneRef.current?.exitInspect();
   }, []);
 
   const handleSelectDisk = useCallback(
@@ -349,22 +368,28 @@ export default function HeroWorkbench() {
           <button
             type="button"
             onClick={handleToggleLighting}
-            aria-label="Toggle studio desk lamp room lighting"
-            title="Switch studio desk lamp between bright room light and dimmed mood"
+            aria-label="Cycle architect desk lamp dimmer"
+            title="Cycle architect lamp dimmer: Bright, Warm Desk Pool, or Off"
             className="inline-flex h-9 items-center gap-2 rounded-sm border border-[#2E2E34] bg-[#121215] px-3 font-mono text-[11px] text-[#E4E4E7] transition-colors duration-150 hover:border-[#FAFAFA] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA]"
           >
-            {lightingMood === 'daylight' ? (
+            {lightingMood === 'bright' ? (
               <Sun className="h-3.5 w-3.5" strokeWidth={1.6} />
+            ) : lightingMood === 'warm' ? (
+              <LampDesk className="h-3.5 w-3.5" strokeWidth={1.6} />
             ) : (
               <Moon className="h-3.5 w-3.5" strokeWidth={1.6} />
             )}
             <span className="hidden sm:inline">
-              {lightingMood === 'daylight' ? 'Room lit' : 'Room dim'}
+              {lightingMood === 'bright'
+                ? 'Lamp bright'
+                : lightingMood === 'warm'
+                  ? 'Lamp warm'
+                  : 'Lamp off'}
             </span>
           </button>
         </div>
 
-        {/* Top-right CRT playback controls (visible while a disk is active) */}
+        {/* Top-right CRT playback or collectible inspect controls */}
         {mode === 'PLAYING' && activeDisk ? (
           <div className="pointer-events-auto absolute top-4 right-4 z-10 flex items-center gap-2 sm:top-5 sm:right-6">
             <span className="hidden rounded-sm border border-[#27272A] bg-[#121215] px-2.5 py-2 font-mono text-[11px] text-[#A1A1AA] md:inline-block">
@@ -393,6 +418,20 @@ export default function HeroWorkbench() {
               <span>Eject (Esc)</span>
             </button>
           </div>
+        ) : mode === 'INSPECTING' && inspectedItem ? (
+          <div className="pointer-events-auto absolute top-4 right-4 z-10 flex items-center gap-2 sm:top-5 sm:right-6">
+            <span className="hidden rounded-sm border border-[#27272A] bg-[#121215] px-2.5 py-2 font-mono text-[11px] text-[#A1A1AA] md:inline-block">
+              Drag to orbit · Scroll to zoom
+            </span>
+            <button
+              type="button"
+              onClick={handleExitInspect}
+              className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-[#FAFAFA] bg-[#FAFAFA] px-3 font-mono text-[11px] font-medium text-[#09090B] transition-colors duration-150 hover:bg-[#E4E4E7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA]"
+            >
+              <CornerUpLeft className="h-3.5 w-3.5" strokeWidth={1.7} />
+              <span>Back to desk (Esc)</span>
+            </button>
+          </div>
         ) : (
           <div className="pointer-events-auto absolute top-4 right-4 z-10 hidden items-center gap-2 sm:top-5 sm:right-6 md:flex">
             <p className="pointer-events-none rounded-sm border border-[#2E2E34] bg-[#121215] px-3 py-1.5 font-mono text-[11px] text-[#E4E4E7]">
@@ -400,7 +439,7 @@ export default function HeroWorkbench() {
                 ? 'Loading disk into drive...'
                 : mode === 'EJECTING'
                   ? 'Ejecting disk...'
-                  : 'Click CRT, keyboard, or any disk to play · Click AquaFlask to spin'}
+                  : 'Click CRT or any disk to play · Click lamp to dim · Click AquaFlask to spin'}
             </p>
             {mode === 'IDLE' ? (
               <button
@@ -477,6 +516,21 @@ export default function HeroWorkbench() {
           <div className="pointer-events-none absolute bottom-5 left-6 z-10">
             <p className="rounded-sm border border-[#27272A] bg-[#121215] px-3 py-1.5 font-mono text-[11px] text-[#A1A1AA]">
               Move: Arrows / WASD · Action: Space · Pause: P · Eject: Esc
+            </p>
+          </div>
+        ) : null}
+
+        {/* Bottom-left quiet museum plaque while inspecting a 3D collectible */}
+        {mode === 'INSPECTING' && inspectedItem ? (
+          <div className="pointer-events-none absolute bottom-5 left-6 z-10 max-w-sm rounded-sm border border-[#2E2E34] bg-[#121215] px-3.5 py-2.5 text-left">
+            <p className="font-mono text-[10px] text-[#A1A1AA]">
+              {inspectedItem.subtitle}
+            </p>
+            <p className="mt-0.5 text-xs font-medium text-[#FAFAFA]">
+              {inspectedItem.title}
+            </p>
+            <p className="mt-0.5 text-[11px] leading-snug text-[#A1A1AA]">
+              {inspectedItem.description}
             </p>
           </div>
         ) : null}
