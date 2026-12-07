@@ -1,4 +1,5 @@
 import CertificatesSection from '@/src/components/CertificatesSection';
+import GeometricParticlesBackdrop from '@/src/components/GeometricParticlesBackdrop';
 import HeroSection from '@/src/components/HeroSection';
 import PortfolioShowcase from '@/src/components/PortfolioShowcase';
 import SiteFooter from '@/src/components/SiteFooter';
@@ -11,9 +12,14 @@ export default function HomePage() {
       <SiteHeader />
       <main>
         <HeroSection />
-        <PortfolioShowcase />
-        <WorkflowSection />
-        <CertificatesSection />
+        <div className="relative">
+          <GeometricParticlesBackdrop />
+          <div className="relative z-10">
+            <PortfolioShowcase />
+            <WorkflowSection />
+            <CertificatesSection />
+          </div>
+        </div>
       </main>
       <SiteFooter />
     </div>

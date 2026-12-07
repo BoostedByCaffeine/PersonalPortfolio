@@ -66,8 +66,8 @@ interface DiskFlightAnimation {
   duration: number;
 }
 
-const IDLE_CAMERA_POS = new THREE.Vector3(0.02, 1.56, 4.32);
-const IDLE_CAMERA_TARGET = new THREE.Vector3(0.0, 0.86, -0.14);
+const IDLE_CAMERA_POS = new THREE.Vector3(0.02, 1.48, 4.78);
+const IDLE_CAMERA_TARGET = new THREE.Vector3(0.0, 0.72, -0.14);
 
 const SOFTWARE_GL_REGEX = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i;
 
@@ -322,8 +322,8 @@ export class DeskScene {
     this.controls.dampingFactor = 0.06;
     this.controls.minAzimuthAngle = -0.44;
     this.controls.maxAzimuthAngle = 0.44;
-    this.controls.minPolarAngle = 1.14;
-    this.controls.maxPolarAngle = 1.48;
+    this.controls.minPolarAngle = 1.08;
+    this.controls.maxPolarAngle = 1.55;
     this.controls.update();
 
     // Auto-boot default game (Super Tonio) onto the CRT on load!
@@ -718,8 +718,8 @@ export class DeskScene {
     this.controls.enableZoom = false;
     this.controls.minAzimuthAngle = -0.44;
     this.controls.maxAzimuthAngle = 0.44;
-    this.controls.minPolarAngle = 1.14;
-    this.controls.maxPolarAngle = 1.48;
+    this.controls.minPolarAngle = 1.08;
+    this.controls.maxPolarAngle = 1.55;
     this.controls.minDistance = 0;
     this.controls.maxDistance = Infinity;
 

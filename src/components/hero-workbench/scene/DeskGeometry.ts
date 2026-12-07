@@ -37,6 +37,8 @@ import {
   type MechanicalKeyboardRig,
   type MiniJoystickRig,
 } from './DeskProps';
+import { buildStudioRoomArchitecture } from './DeskRoom';
+import { buildMcDonaldsUsagiReplica } from './McDonaldsUsagiReplica';
 
 export interface DiskRigEntry {
   meta: DiskManifestItem;
@@ -353,16 +355,6 @@ export function buildDeskRig(
   );
   deskFrontEdge.position.set(0, -0.015, 1.375);
   root.add(deskFrontEdge);
-
-  // Subtle architectural back wall + skirting trim
-  const backWall = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(9.2, 5.2)), wallBackdropMat);
-  backWall.position.set(0, 2.45, -1.32);
-  backWall.receiveShadow = enableShadows;
-  root.add(backWall);
-
-  const wallRail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(9.2, 0.05, 0.04)), deskTrimMat);
-  wallRail.position.set(0, 0.025, -1.30);
-  root.add(wallRail);
 
   // =========================================================================
   // 2. CENTERPIECE 4:3 STUDIO CRT MONITOR
@@ -810,6 +802,16 @@ export function buildDeskRig(
     addContactShadow,
   };
 
+  // Enclosed matte-charcoal studio room, wood plank floor & steel desk legs
+  root.add(
+    buildStudioRoomArchitecture(
+      propMaterials,
+      wallBackdropMat,
+      propTrackers,
+      enableShadows,
+    ),
+  );
+
   const lamp = buildArchitectLamp(propMaterials, propTrackers, enableShadows);
   root.add(lamp.group);
   root.add(lamp.dustPoints);
@@ -920,8 +922,18 @@ export function buildDeskRig(
   const aquaFlask = buildAquaFlask(propMaterials, propTrackers, enableShadows);
   root.add(aquaFlask.group);
 
-  // Collectibles map retained empty for future optimized models
-  const collectibles = new Map<CollectibleId, InspectableCollectible>();
+  // Clickable McDonald's Crew Usagi seated on its Happy Meal box on the floating shelf
+  const usagiCollectible = buildMcDonaldsUsagiReplica(
+    propTrackers,
+    enableShadows,
+    basePath,
+    new THREE.Vector3(-1.28, 0.942, -1.07),
+  );
+  root.add(usagiCollectible.group);
+
+  const collectibles = new Map<CollectibleId, InspectableCollectible>([
+    [usagiCollectible.id, usagiCollectible],
+  ]);
 
   return {
     root,

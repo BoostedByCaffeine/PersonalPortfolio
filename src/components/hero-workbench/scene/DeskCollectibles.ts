@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 
-export type CollectibleId = 'jackdaw' | 'edward-kenway' | 'chiikawa-quartet';
+export type CollectibleId =
+  | 'jackdaw'
+  | 'edward-kenway'
+  | 'chiikawa-quartet'
+  | 'usagi-mcdonalds';
 
 export interface InspectableCollectible {
   id: CollectibleId;

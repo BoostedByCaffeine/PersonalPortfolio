@@ -32,6 +32,12 @@ import { getTankStageConfig } from '../components/hero-workbench/engine/disks/ar
 import { getTRexDifficulty } from '../components/hero-workbench/engine/disks/arcade/TRexGame';
 import { deductFefoBatch } from '../components/hero-workbench/engine/disks/portfolio/BloomHubPosMini';
 import { PROJECTS } from '../data/projects';
+import {
+  createParticleField,
+  getShapeWireframe,
+  projectParticlePoint,
+  type ParticleShape,
+} from './particles';
 import { getProjectBySlug } from './portfolio';
 
 test('DISK_MANIFEST exposes 11 unique upright disks split into 4 work and 7 arcade builds with Super Tonio default', () => {
@@ -284,4 +290,67 @@ test('FaithHorrorGame exposes 3 nocturnal chapters and escalates speed on loop',
   assert.equal(c3.name, 'CH. III — THE UNSPEAKABLE');
   assert.equal(c3.isBoss, true);
   assert.ok(c4.enemySpeed > c1.enemySpeed);
+});
+
+test('createParticleField builds a balanced deterministic field of Cross, Circle, Triangle, and Square 3D shapes', () => {
+  const fieldA = createParticleField(36, 202604);
+  const fieldB = createParticleField(36, 202604);
+
+  assert.equal(fieldA.length, 36);
+  assert.deepEqual(fieldA, fieldB);
+
+  const counts: Record<ParticleShape, number> = {
+    cross: 0,
+    circle: 0,
+    triangle: 0,
+    square: 0,
+  };
+
+  for (const p of fieldA) {
+    counts[p.shape] += 1;
+    assert.ok(p.depth > 0.3 && p.depth < 2.0);
+    assert.ok(p.size >= 10);
+  }
+
+  assert.equal(counts.cross, 9);
+  assert.equal(counts.circle, 9);
+  assert.equal(counts.triangle, 9);
+  assert.equal(counts.square, 9);
+
+  for (const shape of ['cross', 'circle', 'triangle', 'square'] as const) {
+    const wf = getShapeWireframe(shape);
+    assert.ok(wf.vertices.length >= 6);
+    assert.ok(wf.frontEdges.length >= 2);
+    assert.ok(wf.depthEdges.length >= 4);
+    for (const [a, b] of [...wf.frontEdges, ...wf.depthEdges]) {
+      assert.ok(a >= 0 && a < wf.vertices.length);
+      assert.ok(b >= 0 && b < wf.vertices.length);
+    }
+  }
+});
+
+test('projectParticlePoint projects 3D coordinates deterministically with accurate perspective foreshortening', () => {
+  const near = projectParticlePoint(
+    { x: 1, y: 0, z: 0 },
+    { x: 0, y: 0, z: 500 },
+    { x: 0, y: 0, z: 0 },
+    20,
+    1200,
+    800,
+    600,
+  );
+  const far = projectParticlePoint(
+    { x: 1, y: 0, z: 0 },
+    { x: 0, y: 0, z: 1000 },
+    { x: 0, y: 0, z: 0 },
+    20,
+    1200,
+    800,
+    600,
+  );
+
+  assert.ok(near.scale > far.scale);
+  assert.ok(near.x > far.x);
+  assert.equal(near.y, 400);
+  assert.equal(far.y, 400);
 });

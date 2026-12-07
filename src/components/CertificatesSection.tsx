@@ -78,7 +78,7 @@ export default function CertificatesSection() {
     <section
       id="certificates"
       aria-labelledby="certificates-heading"
-      className="w-full bg-[#FAFAFA] transition-colors duration-200 dark:bg-[#09090B]"
+      className="w-full bg-transparent transition-colors duration-200"
     >
       <EditorialReveal variant="hairline" />
 

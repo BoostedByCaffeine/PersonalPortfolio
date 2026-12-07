@@ -80,7 +80,7 @@ export default function PortfolioShowcase() {
       <section
         id="work"
         aria-labelledby="main-project-heading"
-        className="w-full bg-[#FAFAFA] transition-colors duration-200 dark:bg-[#09090B]"
+        className="w-full bg-transparent transition-colors duration-200"
       >
         <EditorialReveal variant="hairline" />
         <div className="mx-auto max-w-6xl px-6 py-20 sm:py-24 lg:px-8 lg:py-28">
@@ -126,7 +126,7 @@ export default function PortfolioShowcase() {
       <section
         id="projects"
         aria-labelledby="hobbyist-projects-heading"
-        className="w-full bg-[#FAFAFA] transition-colors duration-200 dark:bg-[#09090B]"
+        className="w-full bg-transparent transition-colors duration-200"
       >
         <EditorialReveal variant="hairline" />
         <div className="mx-auto max-w-6xl px-6 py-20 sm:py-24 lg:px-8 lg:py-28">

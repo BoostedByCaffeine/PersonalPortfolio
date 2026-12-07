@@ -439,7 +439,7 @@ export default function HeroWorkbench() {
                 ? 'Loading disk into drive...'
                 : mode === 'EJECTING'
                   ? 'Ejecting disk...'
-                  : 'Click CRT or any disk to play · Click lamp to dim · Click AquaFlask to spin'}
+                  : 'Click CRT or any disk to play · Click Usagi to inspect · Click lamp to dim'}
             </p>
             {mode === 'IDLE' ? (
               <button
