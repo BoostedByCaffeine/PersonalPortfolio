@@ -8,12 +8,17 @@ import {
   getMonthColumnLabels,
   GITHUB_LIVE_CACHE_KEY,
   GITHUB_LIVE_CACHE_TTL_MS,
+  groupContributionDaysIntoWeeks,
   mapGitHubLevel,
+  mergeGitHubActivity,
+  parseContributionsApiPayload,
   readLiveGitHubCache,
+  resolveLatestPush,
   sliceWeeksByRange,
   stripRepoOwnerPrefix,
   writeLiveGitHubCache,
   type ContributionDay,
+  type GitHubSnapshot,
 } from './github';
 
 test('mapGitHubLevel maps GraphQL enum values to strict 0-4 scale and defaults unknown inputs to 0', () => {
@@ -120,7 +125,189 @@ test('sliceWeeksByRange, getMonthColumnLabels, countMatchingLevel, and stripRepo
   assert.equal(stripRepoOwnerPrefix('Klasik3D'), 'Klasik3D');
 });
 
-test('sessionStorage live cache helpers respect 15-minute TTL and guard SSR environments', () => {
+test('groupContributionDaysIntoWeeks aligns Sunday boundaries and deduplicates dates', () => {
+  // 2026-11-29 is Sunday, 2026-12-05 is Saturday, 2026-12-06 is Sunday, 2026-12-07 is Monday
+  const weeks = groupContributionDaysIntoWeeks([
+    { date: '2026-12-07', count: 9, level: 4 },
+    { date: '2026-12-06', count: 10, level: 4 },
+    { date: '2026-12-05', count: 5, level: 2 },
+    { date: '2026-11-29', count: 2, level: 1 },
+    { date: '2026-12-07', count: 9, level: 4 }, // duplicate
+  ]);
+
+  assert.equal(weeks.length, 2);
+  assert.equal(weeks[0][0].date, '2026-11-29');
+  assert.equal(weeks[0][1].date, '2026-12-05');
+  assert.equal(weeks[1][0].date, '2026-12-06');
+  assert.equal(weeks[1][1].date, '2026-12-07');
+  assert.equal(weeks[1][1].count, 9);
+});
+
+test('parseContributionsApiPayload parses y=last payload and reconciles total contributions', () => {
+  const parsed = parseContributionsApiPayload({
+    total: { lastYear: 265 },
+    contributions: [
+      { date: '2026-12-06', count: 10, level: 4 },
+      { date: '2026-12-07', count: 9, level: 4 },
+    ],
+  });
+
+  assert.ok(parsed);
+  assert.equal(parsed.totalContributions, 265);
+  assert.equal(parsed.weeks.length, 1);
+  assert.equal(parsed.weeks[0].length, 2);
+  assert.equal(parsed.weeks[0][1].count, 9);
+
+  assert.equal(parseContributionsApiPayload(null), null);
+  assert.equal(parseContributionsApiPayload({ contributions: [] }), null);
+});
+
+test('resolveLatestPush selects the strictly newest push across repos, unsorted events, and fallback', () => {
+  const resolved = resolveLatestPush({
+    fallback: {
+      repoName: 'PersonalPortfolio',
+      repoUrl: 'https://github.com/BoostedByCaffeine/PersonalPortfolio',
+      pushedAt: '2026-12-06T16:18:18Z',
+    },
+    events: [
+      {
+        type: 'PublicEvent',
+        repo: { name: 'BoostedByCaffeine/PersonalPortfolio' },
+        created_at: '2026-12-06T13:34:51Z',
+      },
+      {
+        type: 'PushEvent',
+        repo: { name: 'BoostedByCaffeine/OldRepo' },
+        created_at: '2026-12-06T20:15:10Z',
+      },
+      {
+        type: 'PushEvent',
+        repo: { name: 'BoostedByCaffeine/PersonalPortfolio' },
+        created_at: '2026-12-07T07:38:55Z',
+      },
+    ],
+    repos: [
+      {
+        name: 'PersonalPortfolio',
+        full_name: 'BoostedByCaffeine/PersonalPortfolio',
+        html_url: 'https://github.com/BoostedByCaffeine/PersonalPortfolio',
+        pushed_at: '2026-12-07T17:30:36Z',
+        private: false,
+      },
+      {
+        name: 'SecretPrivateRepo',
+        full_name: 'BoostedByCaffeine/SecretPrivateRepo',
+        html_url: 'https://github.com/BoostedByCaffeine/SecretPrivateRepo',
+        pushed_at: '2026-12-08T00:00:00Z',
+        private: true,
+      },
+    ],
+  });
+
+  assert.deepEqual(resolved, {
+    repoName: 'PersonalPortfolio',
+    repoUrl: 'https://github.com/BoostedByCaffeine/PersonalPortfolio',
+    pushedAt: '2026-12-07T17:30:36Z',
+  });
+
+  // When an external PushEvent is newer than owned repos, pick the PushEvent
+  const fromEvent = resolveLatestPush({
+    repos: [
+      {
+        name: 'PersonalPortfolio',
+        full_name: 'BoostedByCaffeine/PersonalPortfolio',
+        pushed_at: '2026-12-07T17:30:36Z',
+      },
+    ],
+    events: [
+      {
+        type: 'PushEvent',
+        repo: { name: 'external-org/collab-repo' },
+        created_at: '2026-12-07T18:05:00Z',
+      },
+    ],
+  });
+  assert.deepEqual(fromEvent, {
+    repoName: 'collab-repo',
+    repoUrl: 'https://github.com/external-org/collab-repo',
+    pushedAt: '2026-12-07T18:05:00Z',
+  });
+});
+
+test('mergeGitHubActivity updates weeks, totalContributions, streaks, peakDay, and latestPush together without downgrading fresher snapshots', () => {
+  const baseSnapshot: GitHubSnapshot = {
+    username: 'boostedbycaffeine',
+    name: 'Anton Valois',
+    bio: 'student',
+    avatarUrl: 'https://avatars.githubusercontent.com/u/150909586?v=4',
+    profileUrl: 'https://github.com/BoostedByCaffeine',
+    publicRepos: 7,
+    followers: 1,
+    latestPush: {
+      repoName: 'PersonalPortfolio',
+      repoUrl: 'https://github.com/BoostedByCaffeine/PersonalPortfolio',
+      pushedAt: '2026-12-06T16:18:18Z',
+    },
+    totalContributions: 15,
+    peakDay: { date: '2026-12-06', count: 10 },
+    currentStreak: 2,
+    longestStreak: 2,
+    weeks: [
+      [
+        { date: '2026-12-05', count: 5, level: 2 },
+      ],
+      [
+        { date: '2026-12-06', count: 10, level: 4 },
+      ],
+    ],
+    generatedAt: '2026-12-06T16:49:58.184Z',
+  };
+
+  // Live overlay with newer day (2026-12-07) overrides stale snapshot
+  const synced = mergeGitHubActivity(baseSnapshot, {
+    publicRepos: 8,
+    latestPush: {
+      repoName: 'PersonalPortfolio',
+      repoUrl: 'https://github.com/BoostedByCaffeine/PersonalPortfolio',
+      pushedAt: '2026-12-07T17:30:36Z',
+    },
+    weeks: [
+      [{ date: '2026-12-05', count: 5, level: 2 }],
+      [
+        { date: '2026-12-06', count: 10, level: 4 },
+        { date: '2026-12-07', count: 14, level: 4 },
+      ],
+    ],
+    totalContributions: 29,
+    fetchedAt: Date.now(),
+  });
+
+  assert.equal(synced.name, 'Dominique Anton E. Valois');
+  assert.equal(synced.publicRepos, 8);
+  assert.equal(synced.totalContributions, 29);
+  assert.equal(synced.currentStreak, 3);
+  assert.equal(synced.longestStreak, 3);
+  assert.deepEqual(synced.peakDay, { date: '2026-12-07', count: 14 });
+  assert.equal(synced.latestPush?.pushedAt, '2026-12-07T17:30:36Z');
+
+  // Stale overlay from an older date never downgrades a newer snapshot
+  const guarded = mergeGitHubActivity(baseSnapshot, {
+    weeks: [[{ date: '2026-12-05', count: 5, level: 2 }]],
+    totalContributions: 5,
+    latestPush: {
+      repoName: 'PersonalPortfolio',
+      repoUrl: 'https://github.com/BoostedByCaffeine/PersonalPortfolio',
+      pushedAt: '2026-12-05T01:00:00Z',
+    },
+    fetchedAt: Date.now(),
+  });
+
+  assert.equal(guarded.totalContributions, 15);
+  assert.equal(guarded.currentStreak, 2);
+  assert.equal(guarded.latestPush?.pushedAt, '2026-12-06T16:18:18Z');
+});
+
+test('sessionStorage live cache helpers respect TTL, allowStale reads, and guard SSR environments', () => {
   // In Node without window, both read and write safely no-op
   assert.equal(readLiveGitHubCache(), null);
   writeLiveGitHubCache({ publicRepos: 7, fetchedAt: Date.now() });
@@ -142,6 +329,7 @@ test('sessionStorage live cache helpers respect 15-minute TTL and guard SSR envi
     writeLiveGitHubCache({
       publicRepos: 9,
       followers: 4,
+      totalContributions: 265,
       fetchedAt: baseTime,
     });
     assert.ok(store.has(GITHUB_LIVE_CACHE_KEY));
@@ -149,9 +337,16 @@ test('sessionStorage live cache helpers respect 15-minute TTL and guard SSR envi
     const fresh = readLiveGitHubCache(baseTime + GITHUB_LIVE_CACHE_TTL_MS - 1000);
     assert.equal(fresh?.publicRepos, 9);
     assert.equal(fresh?.followers, 4);
+    assert.equal(fresh?.totalContributions, 265);
 
     const expired = readLiveGitHubCache(baseTime + GITHUB_LIVE_CACHE_TTL_MS + 1000);
     assert.equal(expired, null);
+
+    const stale = readLiveGitHubCache(
+      baseTime + GITHUB_LIVE_CACHE_TTL_MS + 1000,
+      { allowStale: true },
+    );
+    assert.equal(stale?.totalContributions, 265);
   } finally {
     delete (globalThis as unknown as { window?: unknown }).window;
   }

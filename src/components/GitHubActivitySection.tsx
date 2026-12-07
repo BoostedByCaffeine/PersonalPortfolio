@@ -18,15 +18,18 @@ import {
   formatContributionReadout,
   formatRelativeTime,
   getMonthColumnLabels,
+  mergeGitHubActivity,
+  parseContributionsApiPayload,
   readLiveGitHubCache,
+  resolveLatestPush,
   sliceWeeksByRange,
-  stripRepoOwnerPrefix,
   writeLiveGitHubCache,
   type ContributionDay,
   type ContributionLevel,
+  type GitHubPublicEventSummary,
+  type GitHubRepoSummary,
   type GitHubSnapshot,
   type HeatmapRange,
-  type LatestPushInfo,
   type LiveGitHubOverlay,
 } from '../lib/github';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
@@ -125,14 +128,6 @@ interface GitHubUserResponse {
   followers?: number;
 }
 
-interface GitHubPublicEvent {
-  type?: string;
-  created_at?: string;
-  repo?: {
-    name?: string;
-  };
-}
-
 interface GitHubActivitySectionProps {
   embedded?: boolean;
 }
@@ -162,152 +157,218 @@ export default function GitHubActivitySection({
   const [pinnedCell, setPinnedCell] = useState<ActiveCellState | null>(null);
   const [showLeftFade, setShowLeftFade] = useState(false);
 
-  // Layer 3: Silent live client hydration with 15-minute sessionStorage cache & AbortController
+  // Layer 3: Live client hydration (profile, latest push across repos + events, and 12-month contribution matrix)
+  // Uses stale-while-revalidate caching (2-minute TTL) and independent Promise.allSettled merging.
   useEffect(() => {
     const nowTimer = window.setTimeout(() => {
       setClientNowMs(Date.now());
     }, 0);
 
-    const cached = readLiveGitHubCache();
-    if (cached) {
-      const cacheTimer = window.setTimeout(() => {
-        setLiveOverlay(cached);
+    const staleOrFresh = readLiveGitHubCache(Date.now(), { allowStale: true });
+    let cacheTimer: number | undefined;
+    if (staleOrFresh) {
+      cacheTimer = window.setTimeout(() => {
+        setLiveOverlay(staleOrFresh);
       }, 0);
-      return () => {
-        window.clearTimeout(nowTimer);
-        window.clearTimeout(cacheTimer);
-      };
     }
 
-    const controller = new AbortController();
-    const { signal } = controller;
+    let activeController: AbortController | null = null;
+    let isMounted = true;
 
-    async function hydrateLiveProfile() {
-      try {
-        const [userRes, eventsRes] = await Promise.all([
-          fetch('https://api.github.com/users/boostedbycaffeine', {
+    async function hydrateLiveActivity(forceRefresh = false) {
+      const now = Date.now();
+      if (!forceRefresh && readLiveGitHubCache(now)) {
+        return;
+      }
+
+      activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
+      const { signal } = controller;
+
+      const username = encodeURIComponent(SNAPSHOT.username);
+      const githubHeaders = { Accept: 'application/vnd.github+json' };
+
+      const [userResult, reposResult, eventsResult, contribResult] =
+        await Promise.allSettled([
+          fetch(`https://api.github.com/users/${username}`, {
             signal,
-            headers: { Accept: 'application/vnd.github+json' },
+            cache: 'no-store',
+            headers: githubHeaders,
           }),
           fetch(
-            'https://api.github.com/users/boostedbycaffeine/events/public?per_page=10',
+            `https://api.github.com/users/${username}/repos?type=all&sort=pushed&direction=desc&per_page=10`,
             {
               signal,
-              headers: { Accept: 'application/vnd.github+json' },
+              cache: 'no-store',
+              headers: githubHeaders,
+            },
+          ),
+          fetch(
+            `https://api.github.com/users/${username}/events/public?per_page=30`,
+            {
+              signal,
+              cache: 'no-store',
+              headers: githubHeaders,
+            },
+          ),
+          fetch(
+            `https://github-contributions-api.jogruber.de/v4/${username}?y=last`,
+            {
+              signal,
+              cache: 'no-store',
+              headers: { Accept: 'application/json' },
             },
           ),
         ]);
 
-        if (!userRes.ok) return;
-        const userJson = (await userRes.json()) as GitHubUserResponse;
+      if (signal.aborted || !isMounted) return;
 
-        let latestPush: LatestPushInfo | null | undefined = undefined;
-        if (eventsRes.ok) {
-          const eventsJson = (await eventsRes.json()) as unknown;
-          if (Array.isArray(eventsJson)) {
-            const pushEvent = (eventsJson as GitHubPublicEvent[]).find(
-              (ev) => ev?.type === 'PushEvent' && ev.repo?.name && ev.created_at,
-            );
-            if (pushEvent?.repo?.name && pushEvent.created_at) {
-              const snapshotPushMs = SNAPSHOT.latestPush?.pushedAt
-                ? Date.parse(SNAPSHOT.latestPush.pushedAt)
-                : 0;
-              const eventPushMs = Date.parse(pushEvent.created_at);
-              if (Number.isNaN(snapshotPushMs) || eventPushMs >= snapshotPushMs) {
-                const fullRepo = pushEvent.repo.name;
-                latestPush = {
-                  repoName: stripRepoOwnerPrefix(fullRepo),
-                  repoUrl: `https://github.com/${fullRepo}`,
-                  pushedAt: pushEvent.created_at,
-                };
-              }
-            }
-          }
+      const priorOverlay = readLiveGitHubCache(Date.now(), {
+        allowStale: true,
+      });
+      let hasAnyFreshPayload = false;
+
+      let userJson: GitHubUserResponse | null = null;
+      if (userResult.status === 'fulfilled' && userResult.value.ok) {
+        try {
+          userJson = (await userResult.value.json()) as GitHubUserResponse;
+          hasAnyFreshPayload = true;
+        } catch {
+          userJson = null;
         }
-
-        const nextOverlay: LiveGitHubOverlay = {
-          name:
-            typeof userJson.name === 'string' && userJson.name.trim().length > 0
-              ? userJson.name.trim() === 'Anton' ||
-                userJson.name.trim() === 'Anton Valois'
-                ? 'Dominique Anton E. Valois'
-                : userJson.name.trim()
-              : undefined,
-          bio:
-            typeof userJson.bio === 'string' &&
-            userJson.bio.trim().length > 0 &&
-            userJson.bio.trim().toLowerCase() !== 'student'
-              ? userJson.bio.trim()
-              : undefined,
-          avatarUrl:
-            typeof userJson.avatar_url === 'string' &&
-            userJson.avatar_url.startsWith('https://')
-              ? userJson.avatar_url
-              : undefined,
-          publicRepos:
-            typeof userJson.public_repos === 'number'
-              ? userJson.public_repos
-              : undefined,
-          followers:
-            typeof userJson.followers === 'number'
-              ? userJson.followers
-              : undefined,
-          latestPush,
-          fetchedAt: Date.now(),
-        };
-
-        writeLiveGitHubCache(nextOverlay);
-        if (!signal.aborted) {
-          setLiveOverlay(nextOverlay);
-          setClientNowMs(Date.now());
-        }
-      } catch {
-        // Fail silently on rate limits (403/429), offline state, or invalid payloads
       }
+
+      let reposJson: GitHubRepoSummary[] | null = null;
+      if (reposResult.status === 'fulfilled' && reposResult.value.ok) {
+        try {
+          const parsed = (await reposResult.value.json()) as unknown;
+          if (Array.isArray(parsed)) {
+            reposJson = parsed as GitHubRepoSummary[];
+            hasAnyFreshPayload = true;
+          }
+        } catch {
+          reposJson = null;
+        }
+      }
+
+      let eventsJson: GitHubPublicEventSummary[] | null = null;
+      if (eventsResult.status === 'fulfilled' && eventsResult.value.ok) {
+        try {
+          const parsed = (await eventsResult.value.json()) as unknown;
+          if (Array.isArray(parsed)) {
+            eventsJson = parsed as GitHubPublicEventSummary[];
+            hasAnyFreshPayload = true;
+          }
+        } catch {
+          eventsJson = null;
+        }
+      }
+
+      let liveCalendar: {
+        weeks: ContributionDay[][];
+        totalContributions: number;
+      } | null = null;
+      if (contribResult.status === 'fulfilled' && contribResult.value.ok) {
+        try {
+          const parsed = (await contribResult.value.json()) as unknown;
+          liveCalendar = parseContributionsApiPayload(parsed);
+          if (liveCalendar) {
+            hasAnyFreshPayload = true;
+          }
+        } catch {
+          liveCalendar = null;
+        }
+      }
+
+      if (signal.aborted || !isMounted || !hasAnyFreshPayload) return;
+
+      const resolvedPush = resolveLatestPush({
+        repos: reposJson,
+        events: eventsJson,
+        fallback: priorOverlay?.latestPush ?? SNAPSHOT.latestPush,
+      });
+
+      const rawUserName =
+        typeof userJson?.name === 'string' && userJson.name.trim().length > 0
+          ? userJson.name.trim()
+          : undefined;
+      const normalizedUserName =
+        rawUserName === 'Anton' || rawUserName === 'Anton Valois'
+          ? 'Dominique Anton E. Valois'
+          : rawUserName;
+
+      const normalizedBio =
+        typeof userJson?.bio === 'string' &&
+        userJson.bio.trim().length > 0 &&
+        userJson.bio.trim().toLowerCase() !== 'student'
+          ? userJson.bio.trim()
+          : undefined;
+
+      const nextOverlay: LiveGitHubOverlay = {
+        name: normalizedUserName ?? priorOverlay?.name,
+        bio: normalizedBio ?? priorOverlay?.bio,
+        avatarUrl:
+          typeof userJson?.avatar_url === 'string' &&
+          userJson.avatar_url.startsWith('https://')
+            ? userJson.avatar_url
+            : priorOverlay?.avatarUrl,
+        publicRepos:
+          typeof userJson?.public_repos === 'number'
+            ? userJson.public_repos
+            : priorOverlay?.publicRepos,
+        followers:
+          typeof userJson?.followers === 'number'
+            ? userJson.followers
+            : priorOverlay?.followers,
+        latestPush: resolvedPush,
+        weeks: liveCalendar?.weeks ?? priorOverlay?.weeks,
+        totalContributions:
+          liveCalendar?.totalContributions ?? priorOverlay?.totalContributions,
+        fetchedAt: Date.now(),
+      };
+
+      writeLiveGitHubCache(nextOverlay);
+      setLiveOverlay(nextOverlay);
+      setClientNowMs(Date.now());
     }
 
-    void hydrateLiveProfile();
+    void hydrateLiveActivity(false);
+
+    // Keep relative push time fresh and revalidate when tab regains visibility after cache TTL
+    const clockInterval = window.setInterval(() => {
+      setClientNowMs(Date.now());
+    }, 60_000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        setClientNowMs(Date.now());
+        void hydrateLiveActivity(false);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
+      isMounted = false;
       window.clearTimeout(nowTimer);
-      controller.abort();
+      if (cacheTimer !== undefined) {
+        window.clearTimeout(cacheTimer);
+      }
+      window.clearInterval(clockInterval);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      activeController?.abort();
     };
   }, []);
 
-  // Merge snapshot with optional live client overlay
-  const profile = useMemo(() => {
-    const mergedLatestPush =
-      liveOverlay?.latestPush !== undefined
-        ? liveOverlay.latestPush
-        : SNAPSHOT.latestPush;
-
-    const resolvedName =
-      (liveOverlay?.name ?? SNAPSHOT.name) === 'Anton Valois' ||
-      (liveOverlay?.name ?? SNAPSHOT.name) === 'Anton'
-        ? 'Dominique Anton E. Valois'
-        : (liveOverlay?.name ?? SNAPSHOT.name);
-
-    const rawBio = liveOverlay?.bio ?? SNAPSHOT.bio;
-    const resolvedBio =
-      !rawBio || rawBio.trim().toLowerCase() === 'student'
-        ? 'BSIT Student · CBSUA–Sipocot · Full-stack web & 3D web builds'
-        : rawBio;
-
-    return {
-      username: SNAPSHOT.username,
-      name: resolvedName,
-      bio: resolvedBio,
-      avatarUrl: liveOverlay?.avatarUrl ?? SNAPSHOT.avatarUrl,
-      profileUrl: SNAPSHOT.profileUrl,
-      publicRepos: liveOverlay?.publicRepos ?? SNAPSHOT.publicRepos,
-      followers: liveOverlay?.followers ?? SNAPSHOT.followers,
-      latestPush: mergedLatestPush,
-    };
-  }, [liveOverlay]);
+  // Merge static snapshot with live client overlay (profile, latest push, contributions, and streaks)
+  const profile = useMemo(
+    () => mergeGitHubActivity(SNAPSHOT, liveOverlay),
+    [liveOverlay],
+  );
 
   const visibleWeeks = useMemo(
-    () => sliceWeeksByRange(SNAPSHOT.weeks, range),
-    [range],
+    () => sliceWeeksByRange(profile.weeks, range),
+    [profile.weeks, range],
   );
 
   const visibleStats = useMemo(
@@ -510,7 +571,7 @@ export default function GitHubActivitySection({
 
   const commitsMetricCount =
     range === '12M'
-      ? SNAPSHOT.totalContributions
+      ? profile.totalContributions
       : visibleStats.totalContributions;
   const commitsMetricLabel = range === '12M' ? '12-Mo Commits' : '6-Mo Commits';
   const idlePeriodLabel = range === '12M' ? '12 months' : '6 months';
@@ -655,9 +716,9 @@ export default function GitHubActivitySection({
 
                 <div className="flex items-center justify-between gap-4 border-t border-[#E4E4E7] bg-[#FAFAFA]/60 px-4 py-3 dark:border-[#27272A] dark:bg-[#161618]/40 sm:px-5">
                   <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                    <span>
-                      Streak {SNAPSHOT.currentStreak}d · Best{' '}
-                      {SNAPSHOT.longestStreak}d
+                    <span data-testid="github-streak">
+                      Streak {profile.currentStreak}d · Best{' '}
+                      {profile.longestStreak}d
                     </span>
                   </div>
 
