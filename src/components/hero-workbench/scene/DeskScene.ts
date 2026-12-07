@@ -46,6 +46,7 @@ export interface DeskSceneCallbacks {
   onLightingMoodChange: (mood: LightingMood) => void;
   onPauseChange: (paused: boolean) => void;
   onInspectChange: (item: InspectedCollectibleSummary | null) => void;
+  onFirstFrameReady?: () => void;
 }
 
 export interface DeskSceneOptions {
@@ -405,6 +406,11 @@ export class DeskScene {
     this.lastTickTime = performance.now();
     // Render one immediate frame synchronously so the canvas is never blank on first paint
     this.renderer.render(this.scene, this.camera);
+    requestAnimationFrame(() => {
+      if (!this.disposed) {
+        this.callbacks.onFirstFrameReady?.();
+      }
+    });
     this.scheduleNextFrame();
   }
 

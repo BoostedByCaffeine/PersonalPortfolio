@@ -14,7 +14,10 @@ import {
 } from '../lib/portfolio';
 import CaseStudyDrawer from './CaseStudyDrawer';
 import DesignEditorialSection from './DesignEditorialSection';
-import EditorialReveal from './EditorialReveal';
+import EditorialReveal, {
+  KineticSectionNumber,
+  VelocitySkewCard,
+} from './EditorialReveal';
 import FeaturedProjectCard from './FeaturedProjectCard';
 import LabProjectCard from './LabProjectCard';
 
@@ -83,13 +86,11 @@ export default function PortfolioShowcase() {
         className="w-full bg-transparent transition-colors duration-200"
       >
         <EditorialReveal variant="hairline" />
-        <div className="mx-auto max-w-6xl px-6 py-20 sm:py-24 lg:px-8 lg:py-28">
-          <div className="mb-12">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8 lg:py-28">
+          <div className="mb-10 sm:mb-12">
             <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
               <div className="flex items-baseline gap-3">
-                <span className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                  02.
-                </span>
+                <KineticSectionNumber value="02." />
                 <EditorialReveal variant="line">
                   <h2
                     id="main-project-heading"
@@ -112,10 +113,12 @@ export default function PortfolioShowcase() {
           <div className="space-y-8">
             {majorProjects.map((project) => (
               <EditorialReveal key={project.id} delay={0.06}>
-                <FeaturedProjectCard
-                  project={project}
-                  onSelect={handleSelectProject}
-                />
+                <VelocitySkewCard maxDeg={1.45}>
+                  <FeaturedProjectCard
+                    project={project}
+                    onSelect={handleSelectProject}
+                  />
+                </VelocitySkewCard>
               </EditorialReveal>
             ))}
           </div>
@@ -129,13 +132,11 @@ export default function PortfolioShowcase() {
         className="w-full bg-transparent transition-colors duration-200"
       >
         <EditorialReveal variant="hairline" />
-        <div className="mx-auto max-w-6xl px-6 py-20 sm:py-24 lg:px-8 lg:py-28">
-          <div className="mb-12">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8 lg:py-28">
+          <div className="mb-10 sm:mb-12">
             <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
               <div className="flex items-baseline gap-3">
-                <span className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                  03.
-                </span>
+                <KineticSectionNumber value="03." />
                 <EditorialReveal variant="line">
                   <h2
                     id="hobbyist-projects-heading"
@@ -157,12 +158,13 @@ export default function PortfolioShowcase() {
 
           <div className="group/grid grid grid-cols-1 gap-6 md:grid-cols-3">
             {labProjects.map((project, idx) => (
-              <LabProjectCard
-                key={project.id}
-                project={project}
-                onSelect={handleSelectProject}
-                revealDelay={idx * 0.08}
-              />
+              <VelocitySkewCard key={project.id} className="h-full">
+                <LabProjectCard
+                  project={project}
+                  onSelect={handleSelectProject}
+                  revealDelay={idx * 0.08}
+                />
+              </VelocitySkewCard>
             ))}
           </div>
         </div>

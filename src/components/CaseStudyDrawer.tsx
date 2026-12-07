@@ -1,6 +1,7 @@
 'use client';
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -375,7 +376,7 @@ export const CaseStudyBody = memo(function CaseStudyBody({
   const isContainHero = project.heroMedia?.fit === 'contain';
 
   return (
-    <div className="space-y-10 px-6 py-7 sm:px-8 sm:py-8">
+    <div className="space-y-8 px-4 py-6 sm:space-y-10 sm:px-8 sm:py-8">
       {/* 2. Hero Visual (Screenshot when available, else architectural placeholder) */}
       <div className="border border-[#E4E4E7] bg-white dark:border-[#27272A] dark:bg-[#09090B]">
         {project.heroMedia ? (
@@ -383,7 +384,7 @@ export const CaseStudyBody = memo(function CaseStudyBody({
             <div
               className={
                 isContainHero
-                  ? 'architectural-dot-grid flex h-[380px] items-center justify-center bg-[#F4F4F5] p-5 dark:bg-[#141416]'
+                  ? 'architectural-dot-grid flex h-[280px] items-center justify-center bg-[#F4F4F5] p-4 sm:h-[380px] sm:p-5 dark:bg-[#141416]'
                   : ''
               }
             >
@@ -1131,8 +1132,9 @@ export default function CaseStudyDrawer({
   };
 
   const transitionDuration = prefersReducedMotion ? 0.01 : 0.26;
+  const canPortal = typeof document !== 'undefined';
 
-  return (
+  const drawerContent = (
     <>
       <AnimatePresence>
         {project && (
@@ -1145,16 +1147,16 @@ export default function CaseStudyDrawer({
               duration: prefersReducedMotion ? 0.01 : 0.2,
               ease: DRAWER_EASE,
             }}
-            className="fixed inset-0 z-50"
+            className="fixed inset-0 z-[70]"
           >
             {/* Solid translucent charcoal scrim (no expensive backdrop-blur readback over WebGL) */}
             <div
               onClick={handleCloseDrawer}
               aria-hidden="true"
-              className="absolute inset-0 bg-black/48 dark:bg-black/72"
+              className="absolute inset-0 bg-black/52 dark:bg-black/74"
             />
 
-            {/* Slide-over drawer panel — GPU-composited transform, crisp 1px architectural divider */}
+            {/* Slide-over drawer panel — 100dvh safe-area aware, immune to ancestor stacking contexts */}
             <motion.div
               role="dialog"
               aria-modal="true"
@@ -1167,18 +1169,18 @@ export default function CaseStudyDrawer({
                 duration: transitionDuration,
                 ease: DRAWER_EASE,
               }}
-              className="absolute top-0 right-0 flex h-full w-full max-w-[680px] flex-col border-l border-[#D4D4D8] bg-white will-change-transform dark:border-[#27272A] dark:bg-[#111113]"
+              className="absolute top-0 right-0 flex h-dvh w-full max-w-[680px] flex-col border-l border-[#D4D4D8] bg-white will-change-transform dark:border-[#27272A] dark:bg-[#111113]"
             >
               {/* 1. Sticky Drawer Header + Compact Jump-Nav + 1px Reading Progress Hairline */}
-              <header className="sticky top-0 z-20 border-b border-[#E4E4E7] bg-white dark:border-[#27272A] dark:bg-[#111113]">
-                <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-3.5 sm:px-8">
-                  <div className="min-w-0">
-                    <div className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+              <header className="relative z-20 shrink-0 border-b border-[#E4E4E7] bg-white pt-[env(safe-area-inset-top)] dark:border-[#27272A] dark:bg-[#111113]">
+                <div className="flex items-start justify-between gap-3 px-4 pt-4 pb-3 sm:gap-4 sm:px-8 sm:pt-5 sm:pb-3.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-mono text-[11px] tabular-nums text-[#71717A] sm:text-xs dark:text-[#A1A1AA]">
                       {getProjectTierLabel(project)}
                     </div>
                     <h2
                       id="case-study-drawer-title"
-                      className="mt-1 truncate font-serif text-2xl font-medium tracking-[-0.02em] text-[#09090B] dark:text-[#FAFAFA] sm:text-3xl"
+                      className="mt-1 line-clamp-2 font-serif text-xl font-medium leading-tight tracking-[-0.02em] text-[#09090B] sm:truncate sm:text-3xl dark:text-[#FAFAFA]"
                     >
                       {project.title}
                     </h2>
@@ -1189,16 +1191,16 @@ export default function CaseStudyDrawer({
                     type="button"
                     onClick={handleCloseDrawer}
                     aria-label="Close case study drawer"
-                    className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-[#E4E4E7] bg-white text-[#18181B] transition-colors duration-150 hover:border-[#09090B] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                    className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-[#E4E4E7] bg-white text-[#18181B] transition-colors duration-150 hover:border-[#09090B] hover:bg-[#FAFAFA] sm:h-10 sm:w-10 dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
                   >
-                    <X className="h-4 w-4" strokeWidth={1.5} />
+                    <X className="h-4 w-4" strokeWidth={1.6} />
                   </button>
                 </div>
 
                 {/* Compact Monospace Jump-Nav */}
                 <nav
                   aria-label="Case study sections"
-                  className="flex items-center gap-4 overflow-x-auto border-t border-[#E4E4E7]/80 px-6 py-2.5 dark:border-[#27272A]/80 sm:px-8"
+                  className="flex items-center gap-4 overflow-x-auto border-t border-[#E4E4E7]/80 px-4 py-2.5 sm:px-8 dark:border-[#27272A]/80"
                 >
                   {drawerSections.map((sec) => {
                     const isActive = activeSection === sec.id;
@@ -1263,7 +1265,7 @@ export default function CaseStudyDrawer({
               </div>
 
               {/* 7. Sticky Bottom Drawer Navigation */}
-              <footer className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t border-[#E4E4E7] bg-white px-6 py-4 dark:border-[#27272A] dark:bg-[#111113] sm:px-8">
+              <footer className="relative z-20 flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-t border-[#E4E4E7] bg-white px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-8 sm:py-4 dark:border-[#27272A] dark:bg-[#111113]">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -1361,7 +1363,7 @@ export default function CaseStudyDrawer({
               duration: prefersReducedMotion ? 0.01 : 0.2,
               ease: DRAWER_EASE,
             }}
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/88 p-4 sm:p-8"
+            className="fixed inset-0 z-[80] flex items-center justify-center bg-black/88 p-4 sm:p-8"
             onClick={() => setInspectedScreenId(null)}
           >
             <motion.div
@@ -1462,4 +1464,7 @@ export default function CaseStudyDrawer({
       </AnimatePresence>
     </>
   );
+
+  if (!canPortal) return null;
+  return createPortal(drawerContent, document.body);
 }

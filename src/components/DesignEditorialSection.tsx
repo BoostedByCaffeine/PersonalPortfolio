@@ -9,7 +9,10 @@ import {
   filterDesignProjects,
   getDesignCategoryLabel,
 } from '../lib/portfolio';
-import EditorialReveal from './EditorialReveal';
+import EditorialReveal, {
+  KineticSectionNumber,
+  VelocitySkewCard,
+} from './EditorialReveal';
 import ProjectPlaceholderFrame from './ProjectPlaceholderFrame';
 import ThemeAwareImage from './ThemeAwareImage';
 
@@ -41,14 +44,12 @@ const DesignEditorialSection = memo(function DesignEditorialSection({
     >
       <EditorialReveal variant="hairline" />
 
-      <div className="mx-auto max-w-6xl px-6 py-20 sm:py-24 lg:px-8 lg:py-28">
+      <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8 lg:py-28">
         {/* Section Header */}
         <div className="mb-10">
           <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-baseline gap-3">
-              <span className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                04.
-              </span>
+              <KineticSectionNumber value="04." />
               <EditorialReveal variant="line">
                 <h2
                   id="design-editorial-heading"
@@ -128,11 +129,12 @@ const DesignEditorialSection = memo(function DesignEditorialSection({
             const isContainFit = project.heroMedia?.fit === 'contain';
 
             return (
-              <EditorialReveal key={project.id} delay={idx * 0.05}>
-                <article
-                  data-testid={`design-card-${project.slug}`}
-                  className="h-full"
-                >
+              <EditorialReveal key={project.id} delay={idx * 0.05} className="h-full">
+                <VelocitySkewCard className="h-full">
+                  <article
+                    data-testid={`design-card-${project.slug}`}
+                    className="h-full"
+                  >
                   <button
                     type="button"
                     onClick={() => onSelect(project)}
@@ -209,7 +211,8 @@ const DesignEditorialSection = memo(function DesignEditorialSection({
                       </div>
                     </div>
                   </button>
-                </article>
+                  </article>
+                </VelocitySkewCard>
               </EditorialReveal>
             );
           })}

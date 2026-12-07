@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { PROFILE, SKILL_ITEMS } from '../data/profile';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
-import EditorialReveal from './EditorialReveal';
+import { SKILL_QUIPS } from '../lib/witty';
+import EditorialReveal, { KineticSectionNumber } from './EditorialReveal';
 import GitHubActivitySection from './GitHubActivitySection';
 import TechSkillIcon from './TechSkillIcon';
 
@@ -21,6 +22,7 @@ type BioStepId = (typeof BIO_STEPS)[number]['id'];
 export default function WorkflowSection() {
   const prefersReducedMotion = useSafeReducedMotion();
   const [activeStep, setActiveStep] = useState<BioStepId>('01');
+  const [activeSkillId, setActiveSkillId] = useState<string | null>(null);
   const sectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -84,14 +86,12 @@ export default function WorkflowSection() {
     >
       <EditorialReveal variant="hairline" />
 
-      <div className="mx-auto max-w-6xl px-6 py-20 sm:py-24 lg:px-8 lg:py-28">
+      <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8 lg:py-28">
         {/* Unified Section Header */}
-        <div className="mb-14">
+        <div className="mb-12 sm:mb-14">
           <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-baseline gap-3">
-              <span className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                05.
-              </span>
+              <KineticSectionNumber value="05." />
               <EditorialReveal variant="line">
                 <h2
                   id="bio-github-heading"
@@ -295,29 +295,82 @@ export default function WorkflowSection() {
                   </span>
                 </div>
 
+                {/* Live cheeky footnote line responding to hover, focus, or tap */}
+                <p
+                  data-testid="skill-quip-bar"
+                  aria-live="polite"
+                  className="mt-2.5 min-h-[1.25rem] font-mono text-[11px] text-[#52525B] transition-colors duration-150 dark:text-[#A1A1AA]"
+                >
+                  {activeSkillId && SKILL_QUIPS[activeSkillId] ? (
+                    <>
+                      <span className="text-[#09090B] dark:text-[#FAFAFA]">
+                        Note:
+                      </span>{' '}
+                      {SKILL_QUIPS[activeSkillId]}
+                    </>
+                  ) : (
+                    <span className="text-[#A1A1AA] dark:text-[#71717A]">
+                      Hover or tap any tool for an honest field note.
+                    </span>
+                  )}
+                </p>
+
                 <ul
                   data-testid="skills-icon-grid"
-                  className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3"
+                  className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-3"
                 >
-                  {SKILL_ITEMS.map((skill, idx) => (
-                    <li
-                      key={skill.id}
-                      className="group/skill flex items-center justify-between gap-2.5 border-b border-[#E4E4E7]/85 pb-2.5 transition-colors duration-150 hover:border-[#09090B] dark:border-[#27272A]/85 dark:hover:border-[#FAFAFA]"
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <TechSkillIcon
-                          iconKey={skill.iconKey}
-                          className="h-4 w-4 shrink-0 text-[#52525B] transition-colors duration-150 group-hover/skill:text-[#09090B] dark:text-[#A1A1AA] dark:group-hover/skill:text-[#FAFAFA]"
-                        />
-                        <span className="truncate font-mono text-xs font-medium text-[#18181B] dark:text-[#FAFAFA]">
-                          {skill.label}
-                        </span>
-                      </span>
-                      <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#A1A1AA] dark:text-[#52525B]">
-                        {String(idx + 1).padStart(2, '0')}
-                      </span>
-                    </li>
-                  ))}
+                  {SKILL_ITEMS.map((skill, idx) => {
+                    const quip = SKILL_QUIPS[skill.id];
+                    const isSelected = activeSkillId === skill.id;
+                    return (
+                      <li key={skill.id} className="relative">
+                        <button
+                          type="button"
+                          title={quip}
+                          onMouseEnter={() => setActiveSkillId(skill.id)}
+                          onMouseLeave={() =>
+                            setActiveSkillId((prev) =>
+                              prev === skill.id ? null : prev,
+                            )
+                          }
+                          onFocus={() => setActiveSkillId(skill.id)}
+                          onBlur={() =>
+                            setActiveSkillId((prev) =>
+                              prev === skill.id ? null : prev,
+                            )
+                          }
+                          onClick={() =>
+                            setActiveSkillId((prev) =>
+                              prev === skill.id ? null : skill.id,
+                            )
+                          }
+                          aria-pressed={isSelected}
+                          className={`group/skill flex w-full cursor-pointer items-center justify-between gap-2.5 border-b pb-2.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] ${
+                            isSelected
+                              ? 'border-[#09090B] dark:border-[#FAFAFA]'
+                              : 'border-[#E4E4E7]/85 hover:border-[#09090B] dark:border-[#27272A]/85 dark:hover:border-[#FAFAFA]'
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <TechSkillIcon
+                              iconKey={skill.iconKey}
+                              className={`h-4 w-4 shrink-0 transition-colors duration-150 ${
+                                isSelected
+                                  ? 'text-[#09090B] dark:text-[#FAFAFA]'
+                                  : 'text-[#52525B] group-hover/skill:text-[#09090B] dark:text-[#A1A1AA] dark:group-hover/skill:text-[#FAFAFA]'
+                              }`}
+                            />
+                            <span className="truncate font-mono text-xs font-medium text-[#18181B] dark:text-[#FAFAFA]">
+                              {skill.label}
+                            </span>
+                          </span>
+                          <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#A1A1AA] dark:text-[#52525B]">
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </EditorialReveal>
             </div>

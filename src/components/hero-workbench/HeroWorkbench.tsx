@@ -38,6 +38,7 @@ import {
   type InspectedCollectibleSummary,
 } from './scene/DeskScene';
 import type { HoverInfo } from './scene/RaycastController';
+import WorkbenchBootOverlay from './WorkbenchBootOverlay';
 
 const MOBILE_BREAKPOINT_PX = 768;
 
@@ -53,6 +54,7 @@ export default function HeroWorkbench() {
   const sceneRef = useRef<DeskScene | null>(null);
 
   const [webglFailed, setWebglFailed] = useState(false);
+  const [sceneReady, setSceneReady] = useState(false);
   const [mode, setMode] = useState<WorkbenchMode>('IDLE');
   const [activeDiskId, setActiveDiskId] = useState<DiskId | null>(null);
   const [paused, setPaused] = useState(false);
@@ -80,6 +82,7 @@ export default function HeroWorkbench() {
     const initialMobile = window.innerWidth < MOBILE_BREAKPOINT_PX;
     const initialMood: LightingMood = 'bright';
 
+    let bootTimerId: number | null = null;
     let scene: DeskScene;
     try {
       scene = new DeskScene({
@@ -107,10 +110,19 @@ export default function HeroWorkbench() {
           onInspectChange: (item) => {
             setInspectedItem(item);
           },
+          onFirstFrameReady: () => {
+            const settleMs = prefersReducedMotion ? 0 : 420;
+            bootTimerId = window.setTimeout(() => {
+              setSceneReady(true);
+            }, settleMs);
+          },
         },
       });
     } catch {
-      queueMicrotask(() => setWebglFailed(true));
+      queueMicrotask(() => {
+        setSceneReady(true);
+        setWebglFailed(true);
+      });
       return;
     }
 
@@ -167,6 +179,9 @@ export default function HeroWorkbench() {
     });
 
     return () => {
+      if (bootTimerId !== null) {
+        window.clearTimeout(bootTimerId);
+      }
       window.removeEventListener(PORTFOLIO_URL_CHANGE_EVENT, syncSuspension);
       window.removeEventListener('popstate', syncSuspension);
       document.removeEventListener('visibilitychange', syncSuspension);
@@ -338,12 +353,15 @@ export default function HeroWorkbench() {
   return (
     <div ref={stageRef} className="w-full select-none">
       {/* Full-width interactive 3D workbench viewport */}
-      <div className="relative h-[50vh] min-h-[340px] max-h-[440px] w-full overflow-hidden bg-[#111114] md:h-[64vh] md:min-h-[490px] md:max-h-[680px]">
+      <div className="relative h-[46svh] min-h-[310px] max-h-[420px] w-full overflow-hidden bg-[#111114] md:h-[64vh] md:min-h-[490px] md:max-h-[680px]">
+        {/* Looped AV BrandMark boot reveal parting on first rendered 3D frame */}
+        <WorkbenchBootOverlay ready={sceneReady} />
+
         {/* Dedicated WebGL canvas mount — never shares children with React DOM */}
         <div
           ref={canvasMountRef}
           className="h-full w-full"
-          aria-label="Interactive 3D AV-Workbench with playable 4:3 CRT monitor, eleven floppy disks in a flip-top case and portfolio tray, mechanical keyboard, mini arcade joystick, AquaFlask, clickable editorial wall frames, and architectural desk lamp"
+          aria-label="Interactive 3D AV-Workbench with playable 4:3 CRT monitor, eleven floppy disks in a flip-top case and portfolio tray, mechanical keyboard, mini arcade joystick, AquaFlask, clickable McDonald's Usagi replica, editorial wall frames, and architectural desk lamp"
         />
 
         {/* Top-left perimeter studio controls (solid monochrome surfaces, zero backdrop-blur) */}

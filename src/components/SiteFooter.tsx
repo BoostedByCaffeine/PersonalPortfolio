@@ -1,13 +1,31 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ArrowUpRight, Check, Copy } from 'lucide-react';
 import { CONTACT_LINKS, PROFILE } from '../data/profile';
+import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
+import { getColophonStampQuip, getCopyEmailQuip } from '../lib/witty';
 import AvMonogram from './AvMonogram';
-import EditorialReveal from './EditorialReveal';
+import EditorialReveal, {
+  EDITORIAL_EASE,
+  MagneticHover,
+} from './EditorialReveal';
 
 export default function SiteFooter() {
+  const prefersReducedMotion = useSafeReducedMotion();
   const [copied, setCopied] = useState(false);
+  const [copyCount, setCopyCount] = useState(0);
+  const [stampClicks, setStampClicks] = useState(0);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleCopyEmail = async () => {
     try {
@@ -24,20 +42,29 @@ export default function SiteFooter() {
         document.execCommand('copy');
         document.body.removeChild(tempInput);
       }
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2400);
     } catch {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2400);
+      // Clipboard fallback still transitions UI feedback state
     }
+
+    setCopyCount((prev) => prev + 1);
+    setCopied(true);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopied(false);
+    }, 2600);
   };
+
+  const copyLabel = copied ? getCopyEmailQuip(copyCount) : 'Copy Email';
+  const stampState = getColophonStampQuip(stampClicks);
 
   return (
     <footer
       id="contact"
-      className="w-full border-t border-[#27272A] bg-[#09090B] text-white dark:bg-[#050506]"
+      className="relative z-10 w-full border-t border-[#27272A] bg-[#09090B]/90 text-white dark:bg-[#050506]/90"
     >
-      <div className="mx-auto max-w-6xl px-6 py-20 sm:py-24 lg:px-8">
+      <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <EditorialReveal>
           <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:items-end">
             {/* Direct Email Contact Block */}
@@ -45,7 +72,7 @@ export default function SiteFooter() {
               <p className="font-mono text-xs text-[#A1A1AA]">
                 Contact &amp; Collaborations
               </p>
-              <h2 className="mt-4 font-serif text-balance text-3xl font-medium tracking-[-0.02em] text-white sm:text-4xl lg:leading-[1.15]">
+              <h2 className="mt-4 font-serif text-balance text-2xl font-medium tracking-[-0.02em] text-white sm:text-4xl lg:leading-[1.15]">
                 Open for full-stack web projects, UI/UX collaborations, and
                 creative 3D builds.
               </h2>
@@ -53,31 +80,34 @@ export default function SiteFooter() {
               <div className="mt-8 flex flex-wrap items-center gap-4">
                 <a
                   href={`mailto:${PROFILE.email}`}
-                  className="font-mono text-lg tracking-tight text-white underline decoration-[#3F3F46] underline-offset-8 transition-colors hover:decoration-white sm:text-xl"
+                  className="break-all font-mono text-base tracking-tight text-white underline decoration-[#3F3F46] underline-offset-8 transition-colors hover:decoration-white sm:break-normal sm:text-xl"
                 >
                   {PROFILE.email}
                 </a>
 
-                <button
-                  type="button"
-                  onClick={handleCopyEmail}
-                  aria-label={
-                    copied ? 'Email address copied' : 'Copy email address'
-                  }
-                  className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-sm border border-[#27272A] bg-[#18181B] px-4 py-2 font-mono text-xs text-white transition-colors duration-150 hover:border-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                >
-                  {copied ? (
-                    <>
-                      <Check className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      <span>Copy Email</span>
-                    </>
-                  )}
-                </button>
+                <MagneticHover>
+                  <button
+                    type="button"
+                    onClick={handleCopyEmail}
+                    data-testid="copy-email-button"
+                    aria-label={
+                      copied ? 'Email address copied' : 'Copy email address'
+                    }
+                    className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-sm border border-[#27272A] bg-[#18181B] px-4 py-2 font-mono text-xs text-white transition-colors duration-150 hover:border-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  >
+                    {copied ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <span>{copyLabel}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <span>{copyLabel}</span>
+                      </>
+                    )}
+                  </button>
+                </MagneticHover>
               </div>
             </div>
 
@@ -112,13 +142,53 @@ export default function SiteFooter() {
             </div>
           </div>
 
-          {/* Quiet Human Colophon with AV Monogram */}
+          {/* Quiet Human Colophon with Interactive AV Monogram Studio Stamp */}
           <div className="mt-16 flex flex-col gap-4 border-t border-[#27272A] pt-8 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3">
-              <AvMonogram inverted className="h-6 w-6" />
+            <div className="flex flex-wrap items-center gap-3">
+              <motion.button
+                type="button"
+                onClick={() => setStampClicks((c) => c + 1)}
+                whileTap={prefersReducedMotion ? undefined : { scale: 0.88, rotate: -6 }}
+                aria-label="Stamp the studio colophon"
+                title="Click to stamp the colophon"
+                data-testid="colophon-stamp-button"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border border-transparent transition-colors duration-150 hover:border-[#3F3F46] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                <AvMonogram inverted className="h-6 w-6" />
+              </motion.button>
+
               <p className="text-xs text-[#A1A1AA]">
                 © 2026 {PROFILE.fullName}
               </p>
+
+              <AnimatePresence mode="wait">
+                {stampState && (
+                  <motion.span
+                    key={stampState.label}
+                    data-testid="colophon-stamp-note"
+                    initial={
+                      prefersReducedMotion
+                        ? { opacity: 1 }
+                        : { opacity: 0, y: 4 }
+                    }
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={
+                      prefersReducedMotion
+                        ? { opacity: 0 }
+                        : { opacity: 0, y: -4 }
+                    }
+                    transition={{
+                      duration: prefersReducedMotion ? 0 : 0.18,
+                      ease: EDITORIAL_EASE,
+                    }}
+                    className={`border-l border-[#3F3F46] pl-3 font-mono text-[11px] tabular-nums ${
+                      stampState.milestone ? 'text-white' : 'text-[#A1A1AA]'
+                    }`}
+                  >
+                    {stampState.label}
+                  </motion.span>
+                )}
+              </AnimatePresence>
             </div>
             <p className="font-mono text-[11px] text-[#71717A]">
               {PROFILE.degreeShort} · {PROFILE.universityShort}

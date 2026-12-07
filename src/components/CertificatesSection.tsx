@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -19,7 +20,11 @@ import {
   resolveCertificatePdfHref,
 } from '../lib/certificates';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
-import EditorialReveal, { EDITORIAL_EASE } from './EditorialReveal';
+import { CERTIFICATE_QUIPS } from '../lib/witty';
+import EditorialReveal, {
+  EDITORIAL_EASE,
+  KineticSectionNumber,
+} from './EditorialReveal';
 
 export default function CertificatesSection() {
   const prefersReducedMotion = useSafeReducedMotion();
@@ -82,14 +87,12 @@ export default function CertificatesSection() {
     >
       <EditorialReveal variant="hairline" />
 
-      <div className="mx-auto max-w-6xl px-6 py-20 sm:py-24 lg:px-8 lg:py-28">
+      <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8 lg:py-28">
         {/* Section Header */}
         <div className="mb-10">
           <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-baseline gap-3">
-              <span className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                06.
-              </span>
+              <KineticSectionNumber value="06." />
               <EditorialReveal variant="line">
                 <h2
                   id="certificates-heading"
@@ -165,6 +168,11 @@ export default function CertificatesSection() {
                         Cert. No. {cert.certificateNo}
                       </p>
                     )}
+                    {CERTIFICATE_QUIPS[cert.id] && (
+                      <p className="mt-1 font-mono text-[11px] text-[#71717A] opacity-75 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 dark:text-[#A1A1AA] sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                        — {CERTIFICATE_QUIPS[cert.id]}
+                      </p>
+                    )}
                   </div>
 
                   {/* Issuer & Hours */}
@@ -207,25 +215,27 @@ export default function CertificatesSection() {
         </div>
       </div>
 
-      {/* Fullscreen Certificate Lightbox Modal */}
-      <AnimatePresence>
-        {activeCertificate && (
-          <motion.div
-            key="certificate-lightbox-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="certificate-lightbox-title"
-            data-testid="certificate-lightbox"
-            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0 }}
-            transition={{
-              duration: prefersReducedMotion ? 0 : 0.2,
-              ease: EDITORIAL_EASE,
-            }}
-            onClick={handleClose}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#09090B]/88 p-4 backdrop-blur-[4px] sm:p-6 lg:p-8"
-          >
+      {/* Fullscreen Certificate Lightbox Modal (portaled above SiteHeader) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {activeCertificate && (
+              <motion.div
+                key="certificate-lightbox-backdrop"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="certificate-lightbox-title"
+                data-testid="certificate-lightbox"
+                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0 }}
+                transition={{
+                  duration: prefersReducedMotion ? 0 : 0.2,
+                  ease: EDITORIAL_EASE,
+                }}
+                onClick={handleClose}
+                className="fixed inset-0 z-[75] flex items-center justify-center bg-[#09090B]/88 p-3 backdrop-blur-[4px] sm:p-6 lg:p-8"
+              >
             <motion.div
               key={activeCertificate.id}
               initial={
@@ -388,8 +398,10 @@ export default function CertificatesSection() {
               </div>
             </motion.div>
           </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body,
         )}
-      </AnimatePresence>
     </section>
   );
 }

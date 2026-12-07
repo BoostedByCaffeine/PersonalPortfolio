@@ -4,10 +4,14 @@ import { useRef, useSyncExternalStore, type ReactNode } from 'react';
 import {
   motion,
   useInView,
+  useMotionValue,
   useScroll,
+  useSpring,
   useTransform,
+  useVelocity,
 } from 'motion/react';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
+import { clampVelocitySkew } from '../lib/witty';
 
 export type EditorialRevealVariant = 'fade-up' | 'curtain' | 'line' | 'hairline';
 
@@ -149,6 +153,20 @@ function getServerDesktopViewportSnapshot() {
   return false;
 }
 
+function subscribeFinePointer(callback: () => void) {
+  const mql = window.matchMedia('(hover: hover) and (pointer: fine)');
+  mql.addEventListener('change', callback);
+  return () => mql.removeEventListener('change', callback);
+}
+
+function getFinePointerSnapshot() {
+  return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+}
+
+function getServerFinePointerSnapshot() {
+  return false;
+}
+
 interface EditorialParallaxProps {
   children: ReactNode;
   className?: string;
@@ -172,7 +190,8 @@ function ActiveEditorialParallax({
     target: ref,
     offset: ['start end', 'end start'],
   });
-  const y = useTransform(scrollYProgress, [0, 1], [-offset, offset]);
+  const rawY = useTransform(scrollYProgress, [0, 1], [-offset, offset]);
+  const y = useSpring(rawY, { stiffness: 160, damping: 28, mass: 0.3 });
 
   return (
     <div ref={ref} className={className}>
@@ -184,7 +203,7 @@ function ActiveEditorialParallax({
 }
 
 /**
- * Passive scroll-linked vertical parallax wrapper using useScroll + useTransform.
+ * Passive scroll-linked vertical parallax wrapper using spring-smoothed useScroll + useTransform.
  * Avoids attaching scroll listeners entirely when disabled via reduced-motion or mobile viewports.
  */
 export function EditorialParallax({
@@ -208,5 +227,154 @@ export function EditorialParallax({
     <ActiveEditorialParallax className={className} offset={offset}>
       {children}
     </ActiveEditorialParallax>
+  );
+}
+
+function ActiveVelocitySkewCard({
+  children,
+  className,
+  maxDeg,
+}: {
+  children: ReactNode;
+  className?: string;
+  maxDeg: number;
+}) {
+  const { scrollY } = useScroll();
+  const scrollVelocity = useVelocity(scrollY);
+  const rawSkew = useTransform(scrollVelocity, (v) =>
+    clampVelocitySkew(v, maxDeg),
+  );
+  const skewY = useSpring(rawSkew, {
+    stiffness: 260,
+    damping: 28,
+    mass: 0.35,
+  });
+
+  return (
+    <motion.div
+      style={{ skewY, transformOrigin: 'center center' }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/**
+ * Spring-damped scroll velocity skew wrapper for editorial project cards.
+ * Responds to scroll momentum with a tight, tactile skewY lean (±2.1deg max)
+ * on fine-pointer desktop devices and cleanly no-ops on touch or reduced motion.
+ */
+export function VelocitySkewCard({
+  children,
+  className,
+  maxDeg = 2.1,
+}: {
+  children: ReactNode;
+  className?: string;
+  maxDeg?: number;
+}) {
+  const prefersReducedMotion = useSafeReducedMotion();
+  const isFinePointer = useSyncExternalStore(
+    subscribeFinePointer,
+    getFinePointerSnapshot,
+    getServerFinePointerSnapshot,
+  );
+
+  if (prefersReducedMotion || !isFinePointer) {
+    return <div className={className}>{children}</div>;
+  }
+
+  return (
+    <ActiveVelocitySkewCard className={className} maxDeg={maxDeg}>
+      {children}
+    </ActiveVelocitySkewCard>
+  );
+}
+
+/**
+ * Kinetic vertical odometer numeral for section headers (`02.`, `03.`, `04.`, `05.`, `06.`).
+ * Rolls cleanly into place on viewport entry with tabular numerals.
+ */
+export function KineticSectionNumber({
+  value,
+  className = '',
+}: {
+  value: string;
+  className?: string;
+}) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const isInView = useInView(ref, { once: true, amount: 'some' });
+  const prefersReducedMotion = useSafeReducedMotion();
+  const revealed = prefersReducedMotion || isInView;
+
+  return (
+    <span
+      ref={ref}
+      className={`inline-flex overflow-hidden align-baseline font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA] ${className}`}
+    >
+      <motion.span
+        initial={prefersReducedMotion ? false : { y: '115%', opacity: 0 }}
+        animate={revealed ? { y: '0%', opacity: 1 } : { y: '115%', opacity: 0 }}
+        transition={{
+          duration: prefersReducedMotion ? 0 : 0.56,
+          ease: EDITORIAL_EASE,
+        }}
+        className="inline-block"
+      >
+        {value}
+      </motion.span>
+    </span>
+  );
+}
+
+/**
+ * Subtle magnetic cursor micro-pull (±4px) for primary CTAs on fine-pointer desktop devices.
+ */
+export function MagneticHover({
+  children,
+  className,
+  strength = 4,
+}: {
+  children: ReactNode;
+  className?: string;
+  strength?: number;
+}) {
+  const prefersReducedMotion = useSafeReducedMotion();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
+  const springX = useSpring(x, { stiffness: 320, damping: 24, mass: 0.22 });
+  const springY = useSpring(y, { stiffness: 320, damping: 24, mass: 0.22 });
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (prefersReducedMotion || event.pointerType !== 'mouse') return;
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const dx = event.clientX - (rect.left + rect.width / 2);
+    const dy = event.clientY - (rect.top + rect.height / 2);
+    x.set(Math.max(-strength, Math.min(strength, dx * 0.12)));
+    y.set(Math.max(-strength, Math.min(strength, dy * 0.16)));
+  };
+
+  const handlePointerLeave = () => {
+    x.set(0);
+    y.set(0);
+  };
+
+  if (prefersReducedMotion) {
+    return <div className={className}>{children}</div>;
+  }
+
+  return (
+    <motion.div
+      ref={containerRef}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+      style={{ x: springX, y: springY }}
+      className={className}
+    >
+      {children}
+    </motion.div>
   );
 }

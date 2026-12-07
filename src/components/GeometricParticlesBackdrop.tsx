@@ -9,32 +9,39 @@ import {
   type ProjectedPoint,
 } from '../lib/particles';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
+import { KONAMI_BURST_EVENT } from '../lib/witty';
 
 const FOCAL_LENGTH = 680;
-const CURSOR_REPEL_RADIUS = 190;
-const CURSOR_REPEL_STRENGTH = 34;
+const CURSOR_REPEL_RADIUS = 195;
+const CURSOR_REPEL_STRENGTH = 36;
 
 function readDocumentDarkTheme(): boolean {
   if (typeof document === 'undefined') return false;
   return document.documentElement.classList.contains('dark');
 }
 
+/**
+ * Full-page fixed 3D PlayStation-symbol particle layer (`×`, `○`, `△`, `□`).
+ * Dynamically clips below `<section id="top">` (the 3D Hero) so shapes float cleanly
+ * behind EVERY section below the hero (Main Project, Hobbyist Projects, Design & Editorial,
+ * Bio/Stack/GitHub, E-Certificates, and Contact Footer) with zero WebGL contention.
+ */
 export default function GeometricParticlesBackdrop() {
   const prefersReducedMotion = useSafeReducedMotion();
-  const hostRef = useRef<HTMLDivElement | null>(null);
+  const layerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
-    const hostEl = hostRef.current;
+    const layerEl = layerRef.current;
     const canvas = canvasRef.current;
-    if (!hostEl || !canvas) return;
+    if (!layerEl || !canvas) return;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     const isCompactViewport = window.innerWidth < 768;
     const particles: GeometricParticle[] = createParticleField(
-      isCompactViewport ? 22 : 36,
+      isCompactViewport ? 24 : 40,
       202604,
     );
 
@@ -42,13 +49,20 @@ export default function GeometricParticlesBackdrop() {
     let height = Math.max(window.innerHeight, 320);
     let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     let isDark = readDocumentDarkTheme();
-    let isVisible = true;
     let isHidden = document.hidden;
     let rafId: number | null = null;
     let lastTime = performance.now();
     let elapsed = 0;
 
-    // Smoothly damped cursor state (in viewport coordinates)
+    // Region boundaries in viewport coordinates
+    let clipTop = height;
+    let footerTop = height * 2;
+    let isHeroCoveringViewport = false;
+
+    // Konami Easter-egg celebratory hyper-spin burst energy (0..1)
+    let burstEnergy = 0;
+
+    // Smoothly damped cursor & scroll state
     let pointerActive = false;
     let pointerTargetX = width * 0.5;
     let pointerTargetY = height * 0.5;
@@ -69,19 +83,49 @@ export default function GeometricParticlesBackdrop() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
+    const syncClipBounds = () => {
+      const heroEl = document.getElementById('top');
+      if (heroEl) {
+        const rect = heroEl.getBoundingClientRect();
+        clipTop = Math.max(0, Math.min(height, Math.round(rect.bottom)));
+      } else {
+        clipTop = 0;
+      }
+
+      const footerEl = document.getElementById('contact');
+      if (footerEl) {
+        footerTop = footerEl.getBoundingClientRect().top;
+      } else {
+        footerTop = height + 200;
+      }
+
+      const nextCovered = clipTop >= height - 2;
+      layerEl.style.clipPath = `inset(${clipTop}px 0px 0px 0px)`;
+      layerEl.style.opacity = nextCovered ? '0' : '1';
+      isHeroCoveringViewport = nextCovered;
+    };
+
     syncCanvasSize();
+    syncClipBounds();
 
     const drawFrame = (dt: number, animate: boolean) => {
       ctx.clearRect(0, 0, width, height);
+      if (isHeroCoveringViewport) return;
 
       const damp = animate ? 1 - Math.exp(-5.5 * dt) : 1;
       const targetNormX = pointerActive ? pointerNormX : 0;
       const targetNormY = pointerActive ? pointerNormY : 0;
       dampedNormX += (targetNormX - dampedNormX) * damp;
       dampedNormY += (targetNormY - dampedNormY) * damp;
-      dampedScrollY += (window.scrollY - dampedScrollY) * (animate ? 1 - Math.exp(-8 * dt) : 1);
+      dampedScrollY +=
+        (window.scrollY - dampedScrollY) *
+        (animate ? 1 - Math.exp(-8.5 * dt) : 1);
 
-      const strokeRgb = isDark ? '228, 228, 231' : '24, 24, 27';
+      if (animate && burstEnergy > 0.002) {
+        burstEnergy *= Math.exp(-1.35 * dt);
+        if (burstEnergy < 0.002) burstEnergy = 0;
+      }
+
       const maxDim = Math.max(width, height);
       const spreadX = width * 0.56;
       const spreadY = height * 0.58;
@@ -91,23 +135,22 @@ export default function GeometricParticlesBackdrop() {
 
       for (const p of ordered) {
         if (animate) {
-          const spinScale = 1 + p.spinBoost * 2.4;
+          const spinScale = 1 + p.spinBoost * 2.4 + burstEnergy * 9.5;
           p.rotX += p.velRotX * dt * spinScale;
           p.rotY += p.velRotY * dt * spinScale;
           p.rotZ += p.velRotZ * dt * spinScale;
         }
 
-        // Depth factor: 1.0 = closest, 0.0 = farthest
         const nearness = Math.max(0, Math.min(1, 1.48 - p.depth));
         const zWorld = 520 + p.depth * 360;
 
-        // Ambient float + subtle vertical scroll parallax wrapped seamlessly inside viewport
+        // Ambient float + vertical scroll parallax wrapped seamlessly across viewport
         const driftX =
-          Math.sin(elapsed * 0.32 + p.phase) * 16 +
+          Math.sin(elapsed * 0.34 + p.phase) * 16 +
           elapsed * p.driftSpeedX * 42;
         const rawDriftY =
-          Math.cos(elapsed * 0.26 + p.phase * 1.3) * 14 -
-          dampedScrollY * (0.045 + nearness * 0.055) -
+          Math.cos(elapsed * 0.28 + p.phase * 1.3) * 14 -
+          dampedScrollY * (0.06 + nearness * 0.07) -
           elapsed * p.driftSpeedY * 32;
 
         const spanY = height * 1.24;
@@ -122,9 +165,11 @@ export default function GeometricParticlesBackdrop() {
           ((((baseScreenX + spanX * 0.5) % spanX) + spanX) % spanX) -
           spanX * 0.5;
 
-        // Global subtle cursor parallax shifted by depth
-        const parallaxX = -dampedNormX * (14 + nearness * 24);
-        const parallaxY = -dampedNormY * (12 + nearness * 18);
+        // Global subtle cursor parallax shifted by depth + Konami radial expansion
+        const burstPushX = wrappedX * burstEnergy * 0.22;
+        const burstPushY = wrappedY * burstEnergy * 0.22;
+        const parallaxX = -dampedNormX * (14 + nearness * 24) + burstPushX;
+        const parallaxY = -dampedNormY * (12 + nearness * 18) + burstPushY;
 
         const approxScreenX =
           width * 0.5 + (wrappedX + parallaxX) * (FOCAL_LENGTH / zWorld);
@@ -139,13 +184,20 @@ export default function GeometricParticlesBackdrop() {
           const dx = approxScreenX - pointerTargetX;
           const dy = approxScreenY - pointerTargetY;
           const distSq = dx * dx + dy * dy;
-          if (distSq > 0.01 && distSq < CURSOR_REPEL_RADIUS * CURSOR_REPEL_RADIUS) {
+          if (
+            distSq > 0.01 &&
+            distSq < CURSOR_REPEL_RADIUS * CURSOR_REPEL_RADIUS
+          ) {
             const dist = Math.sqrt(distSq);
             const falloff = 1 - dist / CURSOR_REPEL_RADIUS;
-            const force = falloff * falloff * CURSOR_REPEL_STRENGTH * (0.55 + nearness * 0.65);
+            const force =
+              falloff *
+              falloff *
+              CURSOR_REPEL_STRENGTH *
+              (0.55 + nearness * 0.65);
             targetOffX = (dx / dist) * force;
             targetOffY = (dy / dist) * force;
-            targetSpin = falloff * 1.1;
+            targetSpin = falloff * 1.2;
           }
         }
 
@@ -161,7 +213,10 @@ export default function GeometricParticlesBackdrop() {
         };
         const rotation = { x: p.rotX, y: p.rotY, z: p.rotZ };
         const wireframe = getShapeWireframe(p.shape);
-        const radius = p.size * (maxDim > 1440 ? 1.1 : 1);
+        const radius =
+          p.size *
+          (maxDim > 1440 ? 1.12 : 1) *
+          (1 + burstEnergy * 0.25);
 
         const projected: ProjectedPoint[] = wireframe.vertices.map((v) =>
           projectParticlePoint(
@@ -175,14 +230,18 @@ export default function GeometricParticlesBackdrop() {
           ),
         );
 
-        const baseAlpha = isDark
-          ? 0.065 + nearness * 0.105 + p.spinBoost * 0.055
-          : 0.075 + nearness * 0.115 + p.spinBoost * 0.06;
+        // Automatically flip to silver-gray strokes over the dark #09090B footer band
+        const overDarkFooter = approxScreenY >= footerTop;
+        const useLightStroke = isDark || overDarkFooter;
+        const strokeRgb = useLightStroke ? '228, 228, 231' : '24, 24, 27';
+        const baseAlpha = useLightStroke
+          ? 0.07 + nearness * 0.11 + p.spinBoost * 0.055 + burstEnergy * 0.14
+          : 0.08 + nearness * 0.12 + p.spinBoost * 0.06 + burstEnergy * 0.14;
 
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
 
-        // Back face & 3D extrusion depth struts (softer architectural weight)
+        // Back face & 3D extrusion depth struts
         ctx.strokeStyle = `rgba(${strokeRgb}, ${(baseAlpha * 0.48).toFixed(3)})`;
         ctx.lineWidth = 0.85 + nearness * 0.35;
         ctx.beginPath();
@@ -193,7 +252,7 @@ export default function GeometricParticlesBackdrop() {
         ctx.stroke();
 
         // Crisp front face PlayStation symbol silhouette
-        ctx.strokeStyle = `rgba(${strokeRgb}, ${baseAlpha.toFixed(3)})`;
+        ctx.strokeStyle = `rgba(${strokeRgb}, ${Math.min(0.45, baseAlpha).toFixed(3)})`;
         ctx.lineWidth = 1.15 + nearness * 0.55;
         ctx.beginPath();
         for (const [a, b] of wireframe.frontEdges) {
@@ -213,7 +272,7 @@ export default function GeometricParticlesBackdrop() {
 
     const tick = (now: number) => {
       rafId = null;
-      if (!isVisible || isHidden || prefersReducedMotion) return;
+      if (isHidden || prefersReducedMotion || isHeroCoveringViewport) return;
       const dt = Math.min(Math.max((now - lastTime) / 1000, 0.001), 0.05);
       lastTime = now;
       elapsed += dt;
@@ -227,13 +286,22 @@ export default function GeometricParticlesBackdrop() {
         drawFrame(0, false);
         return;
       }
-      if (isVisible && !isHidden) {
+      if (!isHidden && !isHeroCoveringViewport) {
         if (rafId === null) {
           lastTime = performance.now();
           rafId = requestAnimationFrame(tick);
         }
       } else {
         stopLoop();
+      }
+    };
+
+    const handleScroll = () => {
+      syncClipBounds();
+      if (prefersReducedMotion) {
+        drawFrame(0, false);
+      } else {
+        syncLoop();
       }
     };
 
@@ -251,8 +319,11 @@ export default function GeometricParticlesBackdrop() {
 
     const handleResize = () => {
       syncCanvasSize();
+      syncClipBounds();
       if (prefersReducedMotion) {
         drawFrame(0, false);
+      } else {
+        syncLoop();
       }
     };
 
@@ -261,16 +332,12 @@ export default function GeometricParticlesBackdrop() {
       syncLoop();
     };
 
-    const intersectionObserver = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (!entry) return;
-        isVisible = entry.isIntersecting;
+    const handleKonamiBurst = () => {
+      burstEnergy = 1;
+      if (!prefersReducedMotion) {
         syncLoop();
-      },
-      { threshold: 0.01 },
-    );
-    intersectionObserver.observe(hostEl);
+      }
+    };
 
     const themeObserver = new MutationObserver(() => {
       const nextDark = readDocumentDarkTheme();
@@ -286,36 +353,36 @@ export default function GeometricParticlesBackdrop() {
       attributeFilter: ['class'],
     });
 
+    window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerleave', handlePointerLeave, { passive: true });
     window.addEventListener('resize', handleResize, { passive: true });
+    window.addEventListener(KONAMI_BURST_EVENT, handleKonamiBurst);
     document.addEventListener('visibilitychange', handleVisibility);
 
-    // Draw first frame immediately and kick off animation if motion allowed
     drawFrame(0, false);
     syncLoop();
 
     return () => {
       stopLoop();
-      intersectionObserver.disconnect();
       themeObserver.disconnect();
+      window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerleave', handlePointerLeave);
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener(KONAMI_BURST_EVENT, handleKonamiBurst);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [prefersReducedMotion]);
 
   return (
     <div
-      ref={hostRef}
+      ref={layerRef}
       aria-hidden="true"
       data-testid="geometric-particles-backdrop"
-      className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+      className="pointer-events-none fixed inset-0 z-0 transition-opacity duration-200"
     >
-      <div className="sticky top-0 h-screen w-full">
-        <canvas ref={canvasRef} className="block h-full w-full" />
-      </div>
+      <canvas ref={canvasRef} className="block h-full w-full" />
     </div>
   );
 }

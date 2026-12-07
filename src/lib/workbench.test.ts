@@ -31,6 +31,8 @@ import { getSwarmWaveConfig } from '../components/hero-workbench/engine/disks/ar
 import { getTankStageConfig } from '../components/hero-workbench/engine/disks/arcade/TankGame';
 import { getTRexDifficulty } from '../components/hero-workbench/engine/disks/arcade/TRexGame';
 import { deductFefoBatch } from '../components/hero-workbench/engine/disks/portfolio/BloomHubPosMini';
+import { CERTIFICATES } from '../data/certificates';
+import { SKILL_ITEMS } from '../data/profile';
 import { PROJECTS } from '../data/projects';
 import {
   createParticleField,
@@ -39,6 +41,17 @@ import {
   type ParticleShape,
 } from './particles';
 import { getProjectBySlug } from './portfolio';
+import {
+  AWAY_TAB_TITLES,
+  CERTIFICATE_QUIPS,
+  KONAMI_SEQUENCE,
+  SKILL_QUIPS,
+  advanceKonamiBuffer,
+  clampVelocitySkew,
+  getAwayTabTitle,
+  getColophonStampQuip,
+  getCopyEmailQuip,
+} from './witty';
 
 test('DISK_MANIFEST exposes 11 unique upright disks split into 4 work and 7 arcade builds with Super Tonio default', () => {
   assert.equal(DISK_MANIFEST.length, 11);
@@ -353,4 +366,82 @@ test('projectParticlePoint projects 3D coordinates deterministically with accura
   assert.ok(near.x > far.x);
   assert.equal(near.y, 400);
   assert.equal(far.y, 400);
+});
+
+test('advanceKonamiBuffer matches exact sequence, overlapping prefixes, and resets on mismatch', () => {
+  let buf: string[] = [];
+  let matched = false;
+
+  for (let i = 0; i < KONAMI_SEQUENCE.length; i++) {
+    const res = advanceKonamiBuffer(buf, KONAMI_SEQUENCE[i]);
+    buf = res.nextBuffer;
+    matched = res.matched;
+    if (i < KONAMI_SEQUENCE.length - 1) {
+      assert.equal(matched, false);
+    }
+  }
+  assert.equal(matched, true);
+  assert.deepEqual(buf, []);
+
+  // Overlapping leading ArrowUp (↑ ↑ ↑ ↓ ...) must preserve valid prefix
+  let overlapBuf: string[] = [];
+  const withExtraUp = ['ArrowUp', ...KONAMI_SEQUENCE];
+  let overlapMatched = false;
+  for (const code of withExtraUp) {
+    const res = advanceKonamiBuffer(overlapBuf, code);
+    overlapBuf = res.nextBuffer;
+    overlapMatched = res.matched;
+  }
+  assert.equal(overlapMatched, true);
+
+  // Wrong key resets cleanly
+  const broken = advanceKonamiBuffer(['ArrowUp', 'ArrowUp'], 'KeyZ');
+  assert.equal(broken.matched, false);
+  assert.deepEqual(broken.nextBuffer, []);
+});
+
+test('clampVelocitySkew bounds fast scroll velocities symmetrically and guards non-finite inputs', () => {
+  assert.equal(clampVelocitySkew(0), 0);
+  assert.equal(clampVelocitySkew(Number.NaN), 0);
+  assert.equal(clampVelocitySkew(Number.POSITIVE_INFINITY), 0);
+  assert.equal(clampVelocitySkew(10000, 2.1), 2.1);
+  assert.equal(clampVelocitySkew(-10000, 2.1), -2.1);
+  assert.ok(clampVelocitySkew(500, 2.1) > 0 && clampVelocitySkew(500, 2.1) < 2.1);
+  assert.equal(clampVelocitySkew(500, 2.1), -clampVelocitySkew(-500, 2.1));
+});
+
+test('witty quips cover every skill, every DICT certificate, dynamic tab rotation, copy escalation, and colophon stamps', () => {
+  // Complete 11/11 skill quip coverage
+  for (const skill of SKILL_ITEMS) {
+    assert.ok(
+      SKILL_QUIPS[skill.id] && SKILL_QUIPS[skill.id].length > 4,
+      `Missing cheeky quip for skill "${skill.id}"`,
+    );
+  }
+
+  // Complete 3/3 certificate quip coverage
+  for (const cert of CERTIFICATES) {
+    assert.ok(
+      CERTIFICATE_QUIPS[cert.id] && CERTIFICATE_QUIPS[cert.id].length > 4,
+      `Missing cheeky quip for certificate "${cert.id}"`,
+    );
+  }
+
+  // Dynamic away tab title cycles deterministically
+  assert.equal(getAwayTabTitle(0), AWAY_TAB_TITLES[0]);
+  assert.equal(
+    getAwayTabTitle(AWAY_TAB_TITLES.length),
+    AWAY_TAB_TITLES[0],
+  );
+
+  // Copy email quips escalate and clamp gracefully
+  assert.equal(getCopyEmailQuip(0), 'Copy Email');
+  assert.notEqual(getCopyEmailQuip(1), getCopyEmailQuip(2));
+  assert.equal(getCopyEmailQuip(99), getCopyEmailQuip(50));
+
+  // Colophon stamp milestones
+  assert.equal(getColophonStampQuip(0), null);
+  assert.equal(getColophonStampQuip(1)?.milestone, false);
+  assert.equal(getColophonStampQuip(5)?.milestone, true);
+  assert.equal(getColophonStampQuip(12)?.milestone, true);
 });
