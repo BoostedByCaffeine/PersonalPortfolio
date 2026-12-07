@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
 import { PROFILE, SKILL_ITEMS } from '../data/profile';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import { SKILL_QUIPS } from '../lib/witty';
 import EditorialReveal, { KineticSectionNumber } from './EditorialReveal';
 import GitHubActivitySection from './GitHubActivitySection';
+import InteractiveAvatarPortrait from './InteractiveAvatarPortrait';
 import TechSkillIcon from './TechSkillIcon';
 
 const BIO_STEPS = [
@@ -118,19 +118,9 @@ export default function WorkflowSection() {
             className="lg:sticky lg:top-20 lg:col-span-5 lg:self-start"
           >
             <div className="max-w-[332px]">
-              <figure className="group">
+              <figure className="group/avatar">
                 <EditorialReveal variant="curtain" delay={0.04}>
-                  <div className="relative overflow-hidden border border-[#E4E4E7] bg-[#F4F4F5] dark:border-[#27272A] dark:bg-[#161618]">
-                    <Image
-                      src={PROFILE.portraitSrc}
-                      alt={PROFILE.portraitAlt}
-                      width={1024}
-                      height={1024}
-                      sizes="(max-width: 1024px) 100vw, 332px"
-                      referrerPolicy="no-referrer"
-                      className="aspect-square w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.02]"
-                    />
-                  </div>
+                  <InteractiveAvatarPortrait />
                 </EditorialReveal>
                 <figcaption className="mt-3 flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E4E4E7] pb-2.5 dark:border-[#27272A]">
                   <span className="text-sm font-medium text-[#09090B] dark:text-[#FAFAFA]">
@@ -140,6 +130,9 @@ export default function WorkflowSection() {
                     Age {PROFILE.age} · {PROFILE.universityShort}
                   </span>
                 </figcaption>
+                <p className="mt-1.5 font-mono text-[10px] text-[#A1A1AA] transition-colors duration-150 group-hover/avatar:text-[#52525B] dark:text-[#71717A] dark:group-hover/avatar:text-[#A1A1AA]">
+                  Click portrait for a quick face-flip.
+                </p>
               </figure>
 
               {/* Compact Active Step Rail (01–05) sized to stay inside calc(100vh - 6rem) */}

@@ -15,8 +15,8 @@ import {
 import CaseStudyDrawer from './CaseStudyDrawer';
 import DesignEditorialSection from './DesignEditorialSection';
 import EditorialReveal, {
+  CalmCardSettle,
   KineticSectionNumber,
-  VelocitySkewCard,
 } from './EditorialReveal';
 import FeaturedProjectCard from './FeaturedProjectCard';
 import LabProjectCard from './LabProjectCard';
@@ -112,14 +112,12 @@ export default function PortfolioShowcase() {
 
           <div className="space-y-8">
             {majorProjects.map((project) => (
-              <EditorialReveal key={project.id} delay={0.06}>
-                <VelocitySkewCard maxDeg={1.45}>
-                  <FeaturedProjectCard
-                    project={project}
-                    onSelect={handleSelectProject}
-                  />
-                </VelocitySkewCard>
-              </EditorialReveal>
+              <CalmCardSettle key={project.id} delay={0.05}>
+                <FeaturedProjectCard
+                  project={project}
+                  onSelect={handleSelectProject}
+                />
+              </CalmCardSettle>
             ))}
           </div>
         </div>
@@ -158,13 +156,17 @@ export default function PortfolioShowcase() {
 
           <div className="group/grid grid grid-cols-1 gap-6 md:grid-cols-3">
             {labProjects.map((project, idx) => (
-              <VelocitySkewCard key={project.id} className="h-full">
+              <CalmCardSettle
+                key={project.id}
+                delay={idx * 0.07}
+                className="h-full"
+              >
                 <LabProjectCard
                   project={project}
                   onSelect={handleSelectProject}
                   revealDelay={idx * 0.08}
                 />
-              </VelocitySkewCard>
+              </CalmCardSettle>
             ))}
           </div>
         </div>

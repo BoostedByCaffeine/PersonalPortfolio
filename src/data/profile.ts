@@ -38,6 +38,8 @@ export const PROFILE = {
   email: '2nioqty@gmail.com',
   githubUsername: 'boostedbycaffeine',
   portraitSrc: '/assets/aistudio/anton3d_f11190e6.jpg',
+  portraitNoEyesSrc: '/assets/aistudio/anton3dnoeyes_e29dd453.jpg',
+  portraitWackyNoEyesSrc: '/assets/aistudio/anton3dwackynoeyes_7dae0735.jpg',
   portraitAlt:
     'Low-poly 3D avatar portrait of Dominique Anton E. Valois, BSIT student at CBSUA–Sipocot and hobbyist developer',
 } as const;

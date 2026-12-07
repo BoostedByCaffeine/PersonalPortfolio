@@ -10,8 +10,8 @@ import {
   getDesignCategoryLabel,
 } from '../lib/portfolio';
 import EditorialReveal, {
+  CalmCardSettle,
   KineticSectionNumber,
-  VelocitySkewCard,
 } from './EditorialReveal';
 import ProjectPlaceholderFrame from './ProjectPlaceholderFrame';
 import ThemeAwareImage from './ThemeAwareImage';
@@ -129,12 +129,15 @@ const DesignEditorialSection = memo(function DesignEditorialSection({
             const isContainFit = project.heroMedia?.fit === 'contain';
 
             return (
-              <EditorialReveal key={project.id} delay={idx * 0.05} className="h-full">
-                <VelocitySkewCard className="h-full">
-                  <article
-                    data-testid={`design-card-${project.slug}`}
-                    className="h-full"
-                  >
+              <CalmCardSettle
+                key={project.id}
+                delay={idx * 0.05}
+                className="h-full"
+              >
+                <article
+                  data-testid={`design-card-${project.slug}`}
+                  className="h-full"
+                >
                   <button
                     type="button"
                     onClick={() => onSelect(project)}
@@ -211,9 +214,8 @@ const DesignEditorialSection = memo(function DesignEditorialSection({
                       </div>
                     </div>
                   </button>
-                  </article>
-                </VelocitySkewCard>
-              </EditorialReveal>
+                </article>
+              </CalmCardSettle>
             );
           })}
         </div>

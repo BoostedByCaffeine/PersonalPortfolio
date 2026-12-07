@@ -8,10 +8,8 @@ import {
   useScroll,
   useSpring,
   useTransform,
-  useVelocity,
 } from 'motion/react';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
-import { clampVelocitySkew } from '../lib/witty';
 
 export type EditorialRevealVariant = 'fade-up' | 'curtain' | 'line' | 'hairline';
 
@@ -153,20 +151,6 @@ function getServerDesktopViewportSnapshot() {
   return false;
 }
 
-function subscribeFinePointer(callback: () => void) {
-  const mql = window.matchMedia('(hover: hover) and (pointer: fine)');
-  mql.addEventListener('change', callback);
-  return () => mql.removeEventListener('change', callback);
-}
-
-function getFinePointerSnapshot() {
-  return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-}
-
-function getServerFinePointerSnapshot() {
-  return false;
-}
-
 interface EditorialParallaxProps {
   children: ReactNode;
   className?: string;
@@ -230,65 +214,69 @@ export function EditorialParallax({
   );
 }
 
-function ActiveVelocitySkewCard({
-  children,
-  className,
-  maxDeg,
-}: {
-  children: ReactNode;
-  className?: string;
-  maxDeg: number;
-}) {
-  const { scrollY } = useScroll();
-  const scrollVelocity = useVelocity(scrollY);
-  const rawSkew = useTransform(scrollVelocity, (v) =>
-    clampVelocitySkew(v, maxDeg),
-  );
-  const skewY = useSpring(rawSkew, {
-    stiffness: 260,
-    damping: 28,
-    mass: 0.35,
-  });
-
-  return (
-    <motion.div
-      style={{ skewY, transformOrigin: 'center center' }}
-      className={className}
-    >
-      {children}
-    </motion.div>
-  );
-}
-
 /**
- * Spring-damped scroll velocity skew wrapper for editorial project cards.
- * Responds to scroll momentum with a tight, tactile skewY lean (±2.1deg max)
- * on fine-pointer desktop devices and cleanly no-ops on touch or reduced motion.
+ * Calm architectural card entrance: sweeps a crisp 1px monochrome top hairline
+ * left-to-right while the card settles gently from 0.985 -> 1.0 scale.
+ * Zero scroll-velocity skew or tilt so reading and fast scrolling stay completely steady.
  */
-export function VelocitySkewCard({
+export function CalmCardSettle({
   children,
-  className,
-  maxDeg = 2.1,
+  className = '',
+  delay = 0,
 }: {
   children: ReactNode;
   className?: string;
-  maxDeg?: number;
+  delay?: number;
 }) {
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const isInView = useInView(sentinelRef, { once: true, amount: 'some' });
   const prefersReducedMotion = useSafeReducedMotion();
-  const isFinePointer = useSyncExternalStore(
-    subscribeFinePointer,
-    getFinePointerSnapshot,
-    getServerFinePointerSnapshot,
-  );
-
-  if (prefersReducedMotion || !isFinePointer) {
-    return <div className={className}>{children}</div>;
-  }
+  const revealed = prefersReducedMotion || isInView;
 
   return (
-    <ActiveVelocitySkewCard className={className} maxDeg={maxDeg}>
-      {children}
-    </ActiveVelocitySkewCard>
+    <div ref={sentinelRef} className={`relative ${className}`}>
+      <motion.div
+        initial={
+          prefersReducedMotion ? false : { opacity: 0.88, scale: 0.985, y: 10 }
+        }
+        animate={
+          revealed
+            ? { opacity: 1, scale: 1, y: 0 }
+            : { opacity: 0.88, scale: 0.985, y: 10 }
+        }
+        transition={{
+          duration: prefersReducedMotion ? 0 : 0.48,
+          delay: prefersReducedMotion ? 0 : delay,
+          ease: EDITORIAL_EASE,
+        }}
+        className="relative h-full w-full"
+      >
+        {/* Crisp 1px top hairline sweep accent */}
+        <motion.span
+          aria-hidden="true"
+          initial={prefersReducedMotion ? false : { scaleX: 0, opacity: 0.85 }}
+          animate={
+            revealed
+              ? { scaleX: 1, opacity: 0 }
+              : { scaleX: 0, opacity: 0.85 }
+          }
+          transition={{
+            scaleX: {
+              duration: prefersReducedMotion ? 0 : 0.56,
+              delay: prefersReducedMotion ? 0 : delay + 0.05,
+              ease: EDITORIAL_EASE,
+            },
+            opacity: {
+              duration: prefersReducedMotion ? 0 : 0.36,
+              delay: prefersReducedMotion ? 0 : delay + 0.42,
+              ease: EDITORIAL_EASE,
+            },
+          }}
+          className="pointer-events-none absolute inset-x-0 top-0 z-20 h-px origin-left bg-[#09090B] dark:bg-[#FAFAFA]"
+        />
+        {children}
+      </motion.div>
+    </div>
   );
 }
 

@@ -17,7 +17,14 @@ import {
   WALL_FRAME_MANIFEST,
 } from '../components/hero-workbench/data/diskManifest';
 import { getFaithChapterConfig } from '../components/hero-workbench/engine/disks/arcade/FaithHorrorGame';
-import { getMazeSectorConfig } from '../components/hero-workbench/engine/disks/arcade/MazeGame';
+import {
+  findMazeNextStep,
+  getGhostRoleTarget,
+  getMazeSectorConfig,
+  MAZE_COLS,
+  MAZE_MAPS,
+  MAZE_ROWS,
+} from '../components/hero-workbench/engine/disks/arcade/MazeGame';
 import {
   buildSnakeLevelConfig,
   isOppositeDirection,
@@ -32,8 +39,17 @@ import { getTankStageConfig } from '../components/hero-workbench/engine/disks/ar
 import { getTRexDifficulty } from '../components/hero-workbench/engine/disks/arcade/TRexGame';
 import { deductFefoBatch } from '../components/hero-workbench/engine/disks/portfolio/BloomHubPosMini';
 import { CERTIFICATES } from '../data/certificates';
-import { SKILL_ITEMS } from '../data/profile';
+import { PROFILE, SKILL_ITEMS } from '../data/profile';
 import { PROJECTS } from '../data/projects';
+import {
+  AVATAR_MAX_GAZE_X,
+  AVATAR_MAX_GAZE_Y,
+  AVATAR_MAX_TILT_DEG,
+  AVATAR_WACKY_DURATION_MS,
+  computeEyeGazeOffset,
+  computeHeadTilt,
+  getNextBlinkDelayMs,
+} from './avatarRig';
 import {
   createParticleField,
   getShapeWireframe,
@@ -444,4 +460,111 @@ test('witty quips cover every skill, every DICT certificate, dynamic tab rotatio
   assert.equal(getColophonStampQuip(1)?.milestone, false);
   assert.equal(getColophonStampQuip(5)?.milestone, true);
   assert.equal(getColophonStampQuip(12)?.milestone, true);
+});
+
+test('MazeGame maps keep the ghost-house exit open and BFS routes every ghost out to hunt the player', () => {
+  for (let m = 0; m < MAZE_MAPS.length; m++) {
+    const grid = MAZE_MAPS[m].map((row) => row.split(''));
+    assert.equal(grid.length, MAZE_ROWS);
+    for (const row of grid) {
+      assert.equal(row.length, MAZE_COLS);
+    }
+
+    // Ghost door (9,6) and hallway right above (9,5) must be passable in every sector
+    assert.notEqual(grid[6][9], '#', `Map ${m} ghost door (9,6) must be open`);
+    assert.notEqual(grid[5][9], '#', `Map ${m} exit hallway (9,5) must be open`);
+
+    // Simulate each pen ghost stepping out until it exits row <= 5 and approaches player (9, 11)
+    for (const startCol of [8, 9, 10]) {
+      let col = startCol;
+      let row = 7;
+      let dirX = 0;
+      let dirY = -1;
+      let exited = false;
+      let reachedPlayer = false;
+
+      for (let step = 0; step < 36; step++) {
+        const next = findMazeNextStep(grid, col, row, dirX, dirY, 9, 11, false);
+        assert.ok(
+          next.dx !== 0 || next.dy !== 0,
+          `Map ${m} ghost from (${startCol},7) stalled at (${col},${row})`,
+        );
+        dirX = next.dx;
+        dirY = next.dy;
+        col = ((col + dirX) % MAZE_COLS + MAZE_COLS) % MAZE_COLS;
+        row += dirY;
+        assert.notEqual(grid[row][col], '#', `Map ${m} ghost stepped into wall at (${col},${row})`);
+        if (row <= 5) exited = true;
+        if (col === 9 && row === 11) {
+          reachedPlayer = true;
+          break;
+        }
+      }
+
+      assert.equal(exited, true, `Map ${m} ghost from (${startCol},7) must exit ghost house`);
+      assert.equal(reachedPlayer, true, `Map ${m} ghost from (${startCol},7) must reach player at (9,11)`);
+    }
+  }
+});
+
+test('getGhostRoleTarget differentiates Chaser, Ambusher, Flanker, and Shy pursuit roles', () => {
+  const base = {
+    ghostX: 9,
+    ghostY: 5,
+    playerX: 9,
+    playerY: 11,
+    playerDirX: 1,
+    playerDirY: 0,
+    chaserX: 7,
+    chaserY: 11,
+    scatterX: 1,
+    scatterY: 13,
+    isChasePhase: true,
+  };
+
+  assert.deepEqual(getGhostRoleTarget({ ...base, role: 'chaser' }), { tx: 9, ty: 11 });
+  assert.deepEqual(getGhostRoleTarget({ ...base, role: 'ambusher' }), { tx: 12, ty: 11 });
+  assert.deepEqual(getGhostRoleTarget({ ...base, role: 'flanker' }), { tx: 15, ty: 11 });
+
+  // Shy chases when far (> 4.5 tiles) and peels back to scatter corner when close (<= 4.5 tiles)
+  assert.deepEqual(getGhostRoleTarget({ ...base, role: 'shy', ghostX: 9, ghostY: 3 }), {
+    tx: 9,
+    ty: 11,
+  });
+  assert.deepEqual(getGhostRoleTarget({ ...base, role: 'shy', ghostX: 9, ghostY: 9 }), {
+    tx: 1,
+    ty: 13,
+  });
+
+  // Scatter phase sends roles to their scatter corner
+  assert.deepEqual(
+    getGhostRoleTarget({ ...base, role: 'chaser', isChasePhase: false }),
+    { tx: 1, ty: 13 },
+  );
+});
+
+test('avatarRig clamps eye gaze & head tilt cleanly, enforces 750ms wacky duration, and references both no-eyes portraits', () => {
+  assert.equal(AVATAR_WACKY_DURATION_MS, 750);
+  assert.ok(PROFILE.portraitNoEyesSrc.includes('anton3dnoeyes'));
+  assert.ok(PROFILE.portraitWackyNoEyesSrc.includes('anton3dwackynoeyes'));
+
+  // Centered cursor produces zero gaze offset
+  assert.deepEqual(computeEyeGazeOffset(200, 200, 200, 200), { dx: 0, dy: 0 });
+  // Far cursor clamps smoothly within eye socket bounds
+  const farRight = computeEyeGazeOffset(5000, 200, 200, 200);
+  assert.ok(farRight.dx > 0 && farRight.dx <= AVATAR_MAX_GAZE_X);
+  assert.equal(farRight.dy, 0);
+  const farDown = computeEyeGazeOffset(200, 5000, 200, 200);
+  assert.ok(farDown.dy > 0 && farDown.dy <= AVATAR_MAX_GAZE_Y);
+  assert.deepEqual(computeEyeGazeOffset(Number.NaN, 0, 0, 0), { dx: 0, dy: 0 });
+
+  // Head tilt clamps cleanly within ±AVATAR_MAX_TILT_DEG
+  const tilt = computeHeadTilt(2, -2);
+  assert.equal(tilt.rotateY, AVATAR_MAX_TILT_DEG);
+  assert.equal(tilt.rotateX, AVATAR_MAX_TILT_DEG);
+  assert.deepEqual(computeHeadTilt(0, 0), { rotateX: 0, rotateY: 0 });
+
+  // Natural blink delay bounds
+  assert.ok(getNextBlinkDelayMs(0) >= 3000);
+  assert.ok(getNextBlinkDelayMs(0.99) <= 6500);
 });
