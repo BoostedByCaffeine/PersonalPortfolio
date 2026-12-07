@@ -1,18 +1,20 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { motion, useScroll } from 'motion/react';
 import { Menu, X } from 'lucide-react';
 import BrandMark from './BrandMark';
 import ThemeToggle from './ThemeToggle';
 
 const NAV_LINKS = [
-  { label: 'Intro', href: '#introduction' },
-  { label: 'Bio', href: '#bio' },
-  { label: 'Work', href: '#work' },
-  { label: 'Projects', href: '#projects' },
-  { label: 'Certificates', href: '#certificates' },
+  { id: 'work', label: 'Work', href: '#work' },
+  { id: 'projects', label: 'Projects', href: '#projects' },
+  { id: 'design', label: 'Design', href: '#design' },
+  { id: 'bio', label: 'Bio', href: '#bio' },
+  { id: 'certificates', label: 'Certificates', href: '#certificates' },
 ] as const;
+
+type NavSectionId = (typeof NAV_LINKS)[number]['id'];
 
 const HEADER_COMPRESS_THRESHOLD = 120;
 
@@ -33,12 +35,71 @@ export default function SiteHeader() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [brandHovered, setBrandHovered] = useState(false);
   const [brandFocused, setBrandFocused] = useState(false);
+  const [activeSection, setActiveSection] = useState<NavSectionId | null>(null);
+
   const isCompressed = useSyncExternalStore(
     subscribeScroll,
     getCompressedSnapshot,
     getServerCompressedSnapshot,
   );
   const { scrollYProgress } = useScroll();
+
+  // Scroll-spy syncing top navigation anchor highlight with work-first sections
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+
+    const sectionIds = NAV_LINKS.map((link) => link.id);
+    const elements = sectionIds
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => el !== null);
+
+    if (elements.length === 0) return;
+
+    const visibleSet = new Set<NavSectionId>();
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          const id = entry.target.id as NavSectionId;
+          if (entry.isIntersecting) {
+            visibleSet.add(id);
+          } else {
+            visibleSet.delete(id);
+          }
+        });
+
+        if (window.scrollY < 160) {
+          setActiveSection(null);
+          return;
+        }
+
+        const firstVisible = sectionIds.find((id) => visibleSet.has(id));
+        if (firstVisible) {
+          setActiveSection(firstVisible);
+        }
+      },
+      {
+        rootMargin: '-18% 0px -58% 0px',
+        threshold: [0, 0.15, 0.4],
+      },
+    );
+
+    elements.forEach((el) => observer.observe(el));
+
+    const handleTopCheck = () => {
+      if (window.scrollY < 160) {
+        setActiveSection(null);
+      }
+    };
+    window.addEventListener('scroll', handleTopCheck, { passive: true });
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', handleTopCheck);
+    };
+  }, []);
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-[#E4E4E7] bg-white/92 backdrop-blur-[6px] transition-colors duration-200 dark:border-[#27272A] dark:bg-[#09090B]/92">
@@ -65,20 +126,28 @@ export default function SiteHeader() {
           />
         </a>
 
-        {/* Zone 2: Single-line editorial navigation links */}
+        {/* Zone 2: Work-first single-line editorial navigation with scroll-spy */}
         <nav
           aria-label="Primary navigation"
           className="hidden items-center gap-8 md:flex"
         >
-          {NAV_LINKS.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="shrink-0 whitespace-nowrap text-sm font-medium text-[#71717A] underline-offset-4 transition-colors duration-150 hover:text-[#09090B] hover:underline dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
-            >
-              {link.label}
-            </a>
-          ))}
+          {NAV_LINKS.map((link) => {
+            const isActive = activeSection === link.id;
+            return (
+              <a
+                key={link.href}
+                href={link.href}
+                aria-current={isActive ? 'location' : undefined}
+                className={`shrink-0 whitespace-nowrap text-sm font-medium underline-offset-4 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] ${
+                  isActive
+                    ? 'text-[#09090B] underline dark:text-[#FAFAFA]'
+                    : 'text-[#71717A] hover:text-[#09090B] hover:underline dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]'
+                }`}
+              >
+                {link.label}
+              </a>
+            );
+          })}
         </nav>
 
         {/* Zone 3: Theme Toggle + Contact CTA + compact mobile menu trigger */}
@@ -119,21 +188,29 @@ export default function SiteHeader() {
           className="border-t border-[#E4E4E7] bg-white px-6 py-3 dark:border-[#27272A] dark:bg-[#09090B] md:hidden"
         >
           <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1">
-            {NAV_LINKS.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className="whitespace-nowrap py-2 text-sm font-medium text-[#18181B] hover:text-[#71717A] dark:text-[#FAFAFA] dark:hover:text-[#A1A1AA]"
-              >
-                {link.label}
-              </a>
-            ))}
+            {NAV_LINKS.map((link) => {
+              const isActive = activeSection === link.id;
+              return (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-current={isActive ? 'location' : undefined}
+                  className={`whitespace-nowrap py-2 text-sm font-medium ${
+                    isActive
+                      ? 'text-[#09090B] underline underline-offset-4 dark:text-[#FAFAFA]'
+                      : 'text-[#52525B] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]'
+                  }`}
+                >
+                  {link.label}
+                </a>
+              );
+            })}
           </div>
         </nav>
       )}
 
-      {/* 1px scaleX page-scroll reading progress hairline (CSS motion-reduce:hidden avoids SSR mismatch) */}
+      {/* 1px scaleX page-scroll reading progress hairline */}
       <motion.div
         aria-hidden="true"
         data-testid="page-scroll-progress"

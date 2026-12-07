@@ -1,10 +1,86 @@
-import type { PlaceholderTone, ProjectItem, ProjectTier } from '../data/projects';
+import type {
+  DesignCategory,
+  DesignFilterValue,
+  PlaceholderTone,
+  ProjectItem,
+  ProjectTier,
+} from '../data/projects';
+
+export interface DesignFilterOption {
+  value: DesignFilterValue;
+  label: string;
+}
+
+export const DESIGN_FILTER_OPTIONS: readonly DesignFilterOption[] = [
+  { value: 'all', label: 'All' },
+  { value: 'editorial-print', label: 'Editorial Print' },
+  { value: 'figma-uiux', label: 'UI/UX & Figma' },
+  { value: 'frontend-prototype', label: 'Frontend Prototype' },
+] as const;
 
 export function getProjectsByTier(
   projects: readonly ProjectItem[],
   tier: ProjectTier,
 ): ProjectItem[] {
   return projects.filter((project) => project.tier === tier);
+}
+
+export function getDesignCategoryLabel(category: DesignCategory): string {
+  switch (category) {
+    case 'editorial-print':
+      return 'Editorial Print';
+    case 'figma-uiux':
+      return 'UI/UX & Figma';
+    case 'frontend-prototype':
+      return 'Frontend Prototype';
+  }
+}
+
+export function filterDesignProjects(
+  projects: readonly ProjectItem[],
+  filter: DesignFilterValue,
+): ProjectItem[] {
+  const designProjects = getProjectsByTier(projects, 'design');
+  if (filter === 'all') {
+    return designProjects;
+  }
+  return designProjects.filter((project) => project.designCategory === filter);
+}
+
+export function countDesignProjectsByCategory(
+  projects: readonly ProjectItem[],
+): Record<DesignFilterValue, number> {
+  const designProjects = getProjectsByTier(projects, 'design');
+  return {
+    all: designProjects.length,
+    'editorial-print': designProjects.filter(
+      (p) => p.designCategory === 'editorial-print',
+    ).length,
+    'figma-uiux': designProjects.filter(
+      (p) => p.designCategory === 'figma-uiux',
+    ).length,
+    'frontend-prototype': designProjects.filter(
+      (p) => p.designCategory === 'frontend-prototype',
+    ).length,
+  };
+}
+
+/**
+ * Validates whether a configured prototype embed URL is a real HTTPS URL
+ * rather than an unreplaced scaffold placeholder token (e.g., "[FIGMA_EMBED_URL]").
+ */
+export function isLiveEmbedUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
 
 export function getProjectBySlug(
@@ -35,9 +111,16 @@ export function getAdjacentProjects(
 }
 
 export function getProjectTierLabel(project: ProjectItem): string {
-  const label =
-    project.tier === 'major' ? 'Main Project' : 'Hobbyist Project';
-  return `${project.index}. ${label}`;
+  if (project.tier === 'major') {
+    return `${project.index}. Main Project`;
+  }
+  if (project.tier === 'hobbyist') {
+    return `${project.index}. Hobbyist Project`;
+  }
+  const categoryLabel = project.designCategory
+    ? getDesignCategoryLabel(project.designCategory)
+    : 'Design & Editorial';
+  return `${project.designIndex ?? project.index}. ${categoryLabel}`;
 }
 
 export function formatProjectRoute(slug: string): string {

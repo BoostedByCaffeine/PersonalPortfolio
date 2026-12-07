@@ -9,17 +9,32 @@ import {
   parseProjectSlugFromSearch,
 } from './drawerNavigation';
 
-test('getDrawerSections includes Architecture when present and adapts Screens vs Wireframes label', () => {
+test('getDrawerSections adapts labels for engineering case studies, Editorial Print spreads, and Figma prototypes', () => {
   const bloomhubSections = getDrawerSections(PROJECTS[0]);
   assert.deepEqual(
     bloomhubSections.map((s) => s.label),
     ['Specs', 'Problem', 'Architecture', 'Screens', 'Decisions'],
   );
 
+  const magazine = PROJECTS.find((p) => p.slug === 'school-magazine-editorial')!;
+  assert.deepEqual(
+    getDrawerSections(magazine).map((s) => s.label),
+    ['Specs', 'Problem', 'Publication', 'Spreads', 'Decisions'],
+  );
+
+  const figmaTemplate = PROJECTS.find((p) => p.slug === 'figma-uiux-template-01')!;
+  assert.deepEqual(
+    getDrawerSections(figmaTemplate).map((s) => s.label),
+    ['Specs', 'Problem', 'Screens & Prototype', 'Decisions'],
+  );
+
   const syntheticWireframeProject = {
     ...PROJECTS[0],
     architectureLayers: undefined,
     galleryScreens: undefined,
+    spreads: undefined,
+    editorialSpecs: undefined,
+    prototype: undefined,
   };
   assert.deepEqual(
     getDrawerSections(syntheticWireframeProject).map((s) => s.label),
@@ -38,8 +53,12 @@ test('cycleScreenIndex wraps cleanly at boundaries and formatLightboxCounter zer
   assert.equal(formatLightboxCounter(9, 12), '10 / 12');
 });
 
-test('parseProjectSlugFromSearch validates slugs against PROJECTS and buildProjectRelativeUrl preserves hash/params', () => {
+test('parseProjectSlugFromSearch validates slugs across all tiers and buildProjectRelativeUrl preserves hash/params', () => {
   assert.equal(parseProjectSlugFromSearch('?project=aseet', PROJECTS), 'aseet');
+  assert.equal(
+    parseProjectSlugFromSearch('?project=school-magazine-editorial', PROJECTS),
+    'school-magazine-editorial',
+  );
   assert.equal(
     parseProjectSlugFromSearch('?utm=1&project=bloomhub', PROJECTS),
     'bloomhub',
@@ -48,14 +67,14 @@ test('parseProjectSlugFromSearch validates slugs against PROJECTS and buildProje
   assert.equal(parseProjectSlugFromSearch('', PROJECTS), null);
 
   assert.equal(
-    buildProjectRelativeUrl('https://example.com/PersonalPortfolio/#lab', 'aseet'),
-    '/PersonalPortfolio/?project=aseet#lab',
+    buildProjectRelativeUrl('https://example.com/PersonalPortfolio/#design', 'figma-uiux-template-01'),
+    '/PersonalPortfolio/?project=figma-uiux-template-01#design',
   );
   assert.equal(
     buildProjectRelativeUrl(
-      'https://example.com/PersonalPortfolio/?project=aseet#lab',
+      'https://example.com/PersonalPortfolio/?project=aseet#projects',
       null,
     ),
-    '/PersonalPortfolio/#lab',
+    '/PersonalPortfolio/#projects',
   );
 });

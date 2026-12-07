@@ -1001,7 +1001,7 @@ export default function GitHubActivitySection({
                   Hover, scrub, or use arrow keys to inspect daily commit volume
                 </span>
                 <span className="tabular-nums">
-                  {visibleWeeks.length} weeks · Monochrome telemetry
+                  {visibleWeeks.length} weeks · Monochrome commit log
                 </span>
               </div>
             </div>
@@ -1039,7 +1039,7 @@ export default function GitHubActivitySection({
             </div>
             <EditorialReveal delay={0.08} yOffset={10}>
               <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
-                Open source cadence &amp; live repository telemetry
+                Open source cadence &amp; live repository activity
               </p>
             </EditorialReveal>
           </div>

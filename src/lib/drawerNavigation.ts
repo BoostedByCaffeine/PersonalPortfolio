@@ -3,6 +3,7 @@ import type { ProjectItem } from '../data/projects';
 export type DrawerSectionId =
   | 'specs'
   | 'problem'
+  | 'editorial'
   | 'architecture'
   | 'screens'
   | 'decisions';
@@ -14,13 +15,21 @@ export interface DrawerSectionItem {
 }
 
 /**
- * Computes the ordered jump-navigation sections for a given case study.
+ * Computes the ordered jump-navigation sections for a given case study or design artifact.
  */
 export function getDrawerSections(project: ProjectItem): DrawerSectionItem[] {
   const sections: DrawerSectionItem[] = [
     { id: 'specs', domId: 'drawer-section-specs', label: 'Specs' },
     { id: 'problem', domId: 'drawer-section-problem', label: 'Problem' },
   ];
+
+  if (project.editorialSpecs) {
+    sections.push({
+      id: 'editorial',
+      domId: 'drawer-section-editorial',
+      label: 'Publication',
+    });
+  }
 
   if (project.architectureLayers && project.architectureLayers.length > 0) {
     sections.push({
@@ -30,13 +39,25 @@ export function getDrawerSections(project: ProjectItem): DrawerSectionItem[] {
     });
   }
 
+  const hasSpreads = Boolean(project.spreads && project.spreads.length > 0);
+  const hasPrototype = Boolean(project.prototype);
   const hasGalleryScreens = Boolean(
     project.galleryScreens && project.galleryScreens.length > 0,
   );
+
+  let screensLabel = 'Wireframes';
+  if (hasSpreads) {
+    screensLabel = 'Spreads';
+  } else if (hasPrototype) {
+    screensLabel = 'Screens & Prototype';
+  } else if (hasGalleryScreens) {
+    screensLabel = 'Screens';
+  }
+
   sections.push({
     id: 'screens',
     domId: 'drawer-section-screens',
-    label: hasGalleryScreens ? 'Screens' : 'Wireframes',
+    label: screensLabel,
   });
 
   sections.push({

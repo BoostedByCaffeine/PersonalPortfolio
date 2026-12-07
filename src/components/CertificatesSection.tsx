@@ -84,11 +84,11 @@ export default function CertificatesSection() {
 
       <div className="mx-auto max-w-6xl px-6 py-20 sm:py-24 lg:px-8 lg:py-28">
         {/* Section Header */}
-        <div className="mb-12">
+        <div className="mb-10">
           <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-baseline gap-3">
               <span className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                05.
+                06.
               </span>
               <EditorialReveal variant="line">
                 <h2
@@ -109,121 +109,101 @@ export default function CertificatesSection() {
           <EditorialReveal variant="hairline" />
         </div>
 
-        {/* 3-Column Architectural Certificate Gallery */}
+        {/* Compact Single-Column Hairline Editorial Index Table */}
         <div
-          data-testid="certificates-grid"
-          className="grid grid-cols-1 gap-6 md:grid-cols-3"
+          data-testid="certificates-table"
+          className="border-t border-b border-[#E4E4E7] dark:border-[#27272A]"
         >
-          {CERTIFICATES.map((cert, idx) => {
-            const pdfHref = resolveCertificatePdfHref(cert);
-            return (
-              <EditorialReveal key={cert.id} delay={idx * 0.07}>
-                <article
-                  data-testid={`certificate-card-${cert.index}`}
-                  className="group flex h-full flex-col border border-[#E4E4E7] bg-white transition-colors duration-200 hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#111113] dark:hover:border-[#FAFAFA]"
+          {/* Desktop Column Labels */}
+          <div
+            aria-hidden="true"
+            className="hidden grid-cols-12 items-center gap-4 border-b border-[#E4E4E7] bg-[#F4F4F5]/70 px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.06em] text-[#71717A] dark:border-[#27272A] dark:bg-[#111113] dark:text-[#A1A1AA] md:grid"
+          >
+            <span className="col-span-1">No.</span>
+            <span className="col-span-2">Date</span>
+            <span className="col-span-5">Certificate Title</span>
+            <span className="col-span-2">Issuer &amp; Hours</span>
+            <span className="col-span-2 text-right">View</span>
+          </div>
+
+          <ul className="divide-y divide-[#E4E4E7] dark:divide-[#27272A]">
+            {CERTIFICATES.map((cert) => {
+              const pdfHref = resolveCertificatePdfHref(cert);
+              return (
+                <li
+                  key={cert.id}
+                  data-testid={`certificate-row-${cert.index}`}
+                  className="group relative grid grid-cols-1 items-center gap-y-2.5 px-4 py-4 transition-colors duration-150 hover:bg-white dark:hover:bg-[#111113] md:grid-cols-12 md:gap-4 md:py-4"
                 >
-                  {/* Visual Certificate Preview Frame */}
-                  <button
-                    type="button"
-                    onClick={() => setActiveId(cert.id)}
-                    aria-label={`Inspect ${cert.shortTitle} certificate`}
-                    className="relative block w-full cursor-pointer overflow-hidden border-b border-[#E4E4E7] bg-[#F4F4F5] p-3 text-left dark:border-[#27272A] dark:bg-[#161618] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
-                  >
-                    <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden">
-                      <Image
-                        src={cert.previewSrc}
-                        alt={cert.alt}
-                        width={cert.previewWidth}
-                        height={cert.previewHeight}
-                        sizes="(max-width: 768px) 100vw, 360px"
-                        referrerPolicy="no-referrer"
-                        className="max-h-full w-auto border border-[#E4E4E7]/80 bg-white object-contain shadow-[0_1px_3px_rgba(9,9,11,0.08)] transition-transform duration-300 ease-out group-hover:scale-[1.025] dark:border-[#27272A]"
-                      />
-                    </div>
-
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute top-5 right-5 inline-flex h-7 w-7 items-center justify-center rounded-sm border border-[#E4E4E7] bg-white/95 text-[#09090B] opacity-0 transition-opacity duration-150 group-hover:opacity-100 dark:border-[#27272A] dark:bg-[#09090B]/90 dark:text-[#FAFAFA]"
-                    >
-                      <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  {/* Index + Mobile Date */}
+                  <div className="flex items-center justify-between gap-2 md:col-span-1">
+                    <span className="font-mono text-xs font-medium tabular-nums text-[#71717A] transition-colors group-hover:text-[#09090B] dark:text-[#A1A1AA] dark:group-hover:text-[#FAFAFA]">
+                      {cert.index}
                     </span>
-                  </button>
-
-                  {/* Certificate Metadata Ledger */}
-                  <div className="flex flex-1 flex-col justify-between p-5">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                        <span>{cert.index}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{cert.dateIssued}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{cert.durationLabel}</span>
-                      </div>
-
-                      <h3 className="mt-2.5 font-serif text-lg font-medium leading-snug tracking-[-0.015em] text-[#09090B] dark:text-[#FAFAFA]">
-                        <button
-                          type="button"
-                          onClick={() => setActiveId(cert.id)}
-                          className="cursor-pointer text-left transition-colors hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
-                        >
-                          {cert.shortTitle}
-                        </button>
-                      </h3>
-
-                      <p className="mt-2 text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
-                        {cert.issuer}
-                      </p>
-
-                      {cert.certificateNo ? (
-                        <p className="mt-1.5 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#71717A]">
-                          Cert. No. {cert.certificateNo}
-                        </p>
-                      ) : (
-                        <p className="mt-1.5 font-mono text-[11px] text-[#71717A] dark:text-[#71717A]">
-                          {cert.program}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Footer Action Strip */}
-                    <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#E4E4E7] pt-3.5 dark:border-[#27272A]">
-                      <button
-                        type="button"
-                        onClick={() => setActiveId(cert.id)}
-                        className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-xs font-medium text-[#09090B] underline-offset-4 transition-colors hover:underline dark:text-[#FAFAFA] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
-                      >
-                        <span>Inspect</span>
-                        <Maximize2 className="h-3 w-3" strokeWidth={1.5} />
-                      </button>
-
-                      <div className="flex items-center gap-3.5">
-                        <a
-                          href={pdfHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={`Open ${cert.shortTitle} PDF in new tab`}
-                          className="inline-flex items-center gap-1 font-mono text-[11px] text-[#52525B] transition-colors hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
-                        >
-                          <span>Open PDF</span>
-                          <ArrowUpRight className="h-3 w-3" strokeWidth={1.5} />
-                        </a>
-
-                        <a
-                          href={pdfHref}
-                          download={cert.downloadFilename}
-                          aria-label={`Download ${cert.shortTitle} PDF`}
-                          className="inline-flex items-center gap-1 font-mono text-[11px] text-[#52525B] transition-colors hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
-                        >
-                          <Download className="h-3 w-3" strokeWidth={1.5} />
-                          <span>Save</span>
-                        </a>
-                      </div>
-                    </div>
+                    <span className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA] md:hidden">
+                      {cert.dateIssued} · {cert.durationLabel}
+                    </span>
                   </div>
-                </article>
-              </EditorialReveal>
-            );
-          })}
+
+                  {/* Desktop Date */}
+                  <div className="hidden font-mono text-xs tabular-nums text-[#52525B] dark:text-[#A1A1AA] md:col-span-2 md:block">
+                    {cert.dateIssued}
+                  </div>
+
+                  {/* Certificate Title (stretched row button opens full-color lightbox) */}
+                  <div className="min-w-0 md:col-span-5">
+                    <button
+                      type="button"
+                      onClick={() => setActiveId(cert.id)}
+                      aria-label={`Inspect ${cert.shortTitle} certificate`}
+                      className="cursor-pointer text-left font-serif text-base font-medium leading-snug tracking-[-0.015em] text-[#09090B] transition-colors after:absolute after:inset-0 after:content-[''] group-hover:underline underline-offset-4 dark:text-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                    >
+                      {cert.shortTitle}
+                    </button>
+                    {cert.certificateNo && (
+                      <p className="mt-0.5 font-mono text-[10px] tabular-nums text-[#71717A] dark:text-[#71717A]">
+                        Cert. No. {cert.certificateNo}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Issuer & Hours */}
+                  <div className="md:col-span-2">
+                    <p className="text-xs text-[#52525B] dark:text-[#D4D4D8]">
+                      {cert.issuer}
+                    </p>
+                    <p className="mt-0.5 hidden font-mono text-[10px] tabular-nums text-[#71717A] dark:text-[#A1A1AA] md:block">
+                      {cert.durationLabel}
+                    </p>
+                  </div>
+
+                  {/* Direct Actions: Inspect & PDF */}
+                  <div className="relative z-10 flex items-center gap-4 pt-1 md:col-span-2 md:justify-end md:pt-0">
+                    <button
+                      type="button"
+                      onClick={() => setActiveId(cert.id)}
+                      aria-label={`Inspect ${cert.shortTitle} full view`}
+                      className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap font-mono text-xs font-medium text-[#09090B] underline-offset-4 transition-colors hover:underline dark:text-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                    >
+                      <span>Inspect</span>
+                      <Maximize2 className="h-3 w-3" strokeWidth={1.5} />
+                    </button>
+
+                    <a
+                      href={pdfHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Open ${cert.shortTitle} PDF in new tab`}
+                      className="inline-flex items-center gap-1 whitespace-nowrap font-mono text-xs text-[#52525B] transition-colors hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                    >
+                      <span>PDF</span>
+                      <ArrowUpRight className="h-3 w-3" strokeWidth={1.5} />
+                    </a>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       </div>
 

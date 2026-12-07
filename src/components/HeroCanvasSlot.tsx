@@ -26,10 +26,10 @@ const HeroThreeScene = dynamic(() => import('./HeroThreeScene'), {
  * Dynamically loads the interactive monochrome Three.js architectural sculpture
  * with ssr: false so Three.js does not block initial HTML/CSS paint.
  */
-export default function HeroCanvasSlot() {
+export default function HeroCanvasSlot({ modelUrl }: { modelUrl?: string } = {}) {
   return (
     <div className="absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
-      <HeroThreeScene />
+      <HeroThreeScene modelUrl={modelUrl} />
     </div>
   );
 }

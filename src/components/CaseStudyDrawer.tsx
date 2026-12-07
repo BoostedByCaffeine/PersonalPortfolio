@@ -1,26 +1,34 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   Code2,
+  ExternalLink,
   Layers,
   Maximize2,
+  Play,
   X,
 } from 'lucide-react';
-import type { ProjectItem, ProjectScreenItem } from '../data/projects';
+import type {
+  ProjectItem,
+  ProjectScreenItem,
+  ProjectSpreadItem,
+} from '../data/projects';
 import {
   cycleScreenIndex,
   formatLightboxCounter,
   getDrawerSections,
   type DrawerSectionId,
 } from '../lib/drawerNavigation';
-import { getProjectTierLabel } from '../lib/portfolio';
+import { getProjectTierLabel, isLiveEmbedUrl } from '../lib/portfolio';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import ProjectPlaceholderFrame from './ProjectPlaceholderFrame';
 import ThemeAwareImage from './ThemeAwareImage';
@@ -36,8 +44,295 @@ interface CaseStudyDrawerProps {
 }
 
 /**
- * Modular Case Study Body — cleanly decoupled from drawer chrome so it can be
- * migrated directly into a Next.js `/work/[slug]/page.tsx` route later.
+ * Interactive Editorial Spread Viewer (Cover + Interior Spreads) inside the drawer.
+ */
+function EditorialSpreadViewer({
+  spreads,
+  onInspectSpread,
+}: {
+  spreads: readonly ProjectSpreadItem[];
+  onInspectSpread?: (spread: ProjectSpreadItem) => void;
+}) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const currentSpread = spreads[activeIndex] ?? spreads[0];
+
+  const handleStep = (direction: -1 | 1) => {
+    const nextIdx = cycleScreenIndex(activeIndex, spreads.length, direction);
+    if (nextIdx >= 0) {
+      setActiveIndex(nextIdx);
+    }
+  };
+
+  if (!currentSpread) return null;
+
+  return (
+    <div
+      data-testid="editorial-spread-viewer"
+      className="mt-4 border border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#161618]"
+    >
+      {/* Spread Viewer Controls Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] bg-white px-4 py-3 dark:border-[#27272A] dark:bg-[#111113]">
+        <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+          <BookOpen className="h-3.5 w-3.5" strokeWidth={1.5} />
+          <span
+            data-testid="spread-viewer-counter"
+            className="font-medium text-[#09090B] dark:text-[#FAFAFA]"
+          >
+            {formatLightboxCounter(activeIndex, spreads.length)}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>{currentSpread.label}</span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => handleStep(-1)}
+            aria-label="Previous spread"
+            data-testid="spread-prev-btn"
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-sm border border-[#E4E4E7] bg-white px-2.5 font-mono text-[11px] text-[#18181B] transition-colors hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span>Prev</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleStep(1)}
+            aria-label="Next spread"
+            data-testid="spread-next-btn"
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-sm border border-[#E4E4E7] bg-white px-2.5 font-mono text-[11px] text-[#18181B] transition-colors hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+          >
+            <span>Next</span>
+            <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+          </button>
+        </div>
+      </div>
+
+      {/* Main Spread Display Plate */}
+      <div className="p-4 sm:p-5">
+        {currentSpread.imageSrc ? (
+          <button
+            type="button"
+            onClick={() => onInspectSpread?.(currentSpread)}
+            aria-label={`Inspect ${currentSpread.title} full screen`}
+            className="group relative block aspect-[16/10] w-full cursor-zoom-in overflow-hidden border border-[#E4E4E7] bg-white dark:border-[#27272A] dark:bg-[#09090B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+          >
+            <Image
+              src={currentSpread.imageSrc}
+              alt={currentSpread.alt}
+              fill
+              sizes="(max-width: 768px) 100vw, 600px"
+              referrerPolicy="no-referrer"
+              className="object-contain"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute right-3 bottom-3 inline-flex items-center gap-1.5 border border-[#09090B]/20 bg-white/95 px-2.5 py-1 font-mono text-[10px] text-[#09090B] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 dark:border-[#FAFAFA]/20 dark:bg-[#09090B]/95 dark:text-[#FAFAFA]"
+            >
+              <Maximize2 className="h-3 w-3" strokeWidth={1.5} />
+              <span>Zoom</span>
+            </span>
+          </button>
+        ) : (
+          <div className="architectural-wire-grid relative flex aspect-[16/10] w-full flex-col items-center justify-center overflow-hidden border border-[#E4E4E7] bg-[#EFEFF1] px-6 text-center dark:border-[#27272A] dark:bg-[#121214]">
+            {/* Editorial center spine gutter rule (two-page print spread cue) */}
+            {activeIndex > 0 && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-4 left-1/2 w-px -translate-x-1/2 bg-[#D4D4D8] dark:bg-[#2E2E32]"
+              />
+            )}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-3 left-3 h-3 w-3 border-t border-l border-[#18181B]/30 dark:border-[#E4E4E7]/25"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-3 right-3 h-3 w-3 border-t border-r border-[#18181B]/30 dark:border-[#E4E4E7]/25"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-3 left-3 h-3 w-3 border-b border-l border-[#18181B]/30 dark:border-[#E4E4E7]/25"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-3 right-3 h-3 w-3 border-b border-r border-[#18181B]/30 dark:border-[#E4E4E7]/25"
+            />
+
+            <div className="relative z-10 max-w-md border border-[#D4D4D8] bg-white/92 px-5 py-4 dark:border-[#2E2E32] dark:bg-[#0E0E10]/92">
+              <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#71717A] dark:text-[#A1A1AA]">
+                {currentSpread.label} · Print Plate Slot
+              </div>
+              <div className="mt-1.5 font-serif text-base font-medium text-[#09090B] dark:text-[#FAFAFA]">
+                {currentSpread.title}
+              </div>
+              {currentSpread.placeholderToken && (
+                <div className="mt-2 font-mono text-[11px] text-[#52525B] dark:text-[#D4D4D8]">
+                  {currentSpread.placeholderToken}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Caption */}
+        <div className="mt-3.5 flex flex-col gap-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-xs font-medium text-[#09090B] dark:text-[#FAFAFA]">
+              {currentSpread.title}
+            </span>
+            <span className="font-mono text-[10px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+              {currentSpread.index}
+            </span>
+          </div>
+          <p className="text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
+            {currentSpread.caption}
+          </p>
+        </div>
+      </div>
+
+      {/* Quick Spread Index Selector Strip */}
+      <div className="flex items-center gap-1.5 overflow-x-auto border-t border-[#E4E4E7] bg-white px-4 py-2.5 dark:border-[#27272A] dark:bg-[#111113]">
+        {spreads.map((spread, idx) => {
+          const isCurrent = idx === activeIndex;
+          return (
+            <button
+              key={spread.id}
+              type="button"
+              onClick={() => setActiveIndex(idx)}
+              aria-current={isCurrent ? 'true' : undefined}
+              className={`shrink-0 cursor-pointer rounded-sm border px-2.5 py-1 font-mono text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] ${
+                isCurrent
+                  ? 'border-[#09090B] bg-[#09090B] font-medium text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
+                  : 'border-[#E4E4E7] bg-[#FAFAFA] text-[#52525B] hover:border-[#09090B] hover:text-[#09090B] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#A1A1AA] dark:hover:border-[#FAFAFA] dark:hover:text-[#FAFAFA]'
+              }`}
+            >
+              {spread.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Lazy-Loaded Prototype Panel (Strictly Click-to-Load — Zero Initial Iframe Cost).
+ */
+function LazyPrototypePanel({
+  project,
+}: {
+  project: ProjectItem;
+}) {
+  const prototype = project.prototype;
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [iframeReady, setIframeReady] = useState(false);
+
+  if (!prototype) return null;
+
+  const hasLiveUrl = isLiveEmbedUrl(prototype.embedUrl);
+  const hasExternalUrl = isLiveEmbedUrl(prototype.externalUrl);
+
+  return (
+    <div
+      data-testid="lazy-prototype-panel"
+      className="mt-4 border border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#161618]"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] bg-white px-4 py-2.5 font-mono text-[11px] text-[#71717A] dark:border-[#27272A] dark:bg-[#111113] dark:text-[#A1A1AA]">
+        <span>{prototype.providerLabel}</span>
+        <span>{isLoaded ? 'Interactive session active' : 'Deferred until click'}</span>
+      </div>
+
+      {/* Fixed-aspect container prevents CLS before & after mounting */}
+      <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#F4F4F5] dark:bg-[#0D0D0F]">
+        {!isLoaded ? (
+          <div className="architectural-wire-grid flex h-full w-full flex-col items-center justify-center px-6 text-center">
+            <div className="max-w-md border border-[#E4E4E7] bg-white/95 p-6 dark:border-[#27272A] dark:bg-[#111113]/95">
+              <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#71717A] dark:text-[#A1A1AA]">
+                On-Demand Interactive Embed
+              </div>
+              <p className="mt-2 font-serif text-lg font-medium text-[#09090B] dark:text-[#FAFAFA]">
+                {project.title}
+              </p>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
+                Interactive embeds are held back until requested so initial page
+                rendering stays instant.
+              </p>
+              <button
+                type="button"
+                data-testid="load-prototype-btn"
+                onClick={() => setIsLoaded(true)}
+                className="mt-4 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-sm bg-[#09090B] px-4 py-2 font-mono text-xs font-medium text-white transition-colors hover:bg-[#27272A] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+              >
+                <Play className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <span>Load Interactive Prototype</span>
+              </button>
+            </div>
+          </div>
+        ) : hasLiveUrl ? (
+          <>
+            {!iframeReady && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#FAFAFA] font-mono text-xs text-[#71717A] dark:bg-[#09090B] dark:text-[#A1A1AA]">
+                Loading interactive prototype...
+              </div>
+            )}
+            <iframe
+              src={prototype.embedUrl}
+              title={`${project.title} interactive prototype`}
+              loading="lazy"
+              allowFullScreen
+              onLoad={() => setIframeReady(true)}
+              data-testid="prototype-embed-iframe"
+              className="h-full w-full border-0 bg-white dark:bg-[#09090B]"
+            />
+          </>
+        ) : (
+          <div
+            data-testid="prototype-placeholder-notice"
+            className="architectural-wire-grid flex h-full w-full flex-col items-center justify-center px-6 text-center"
+          >
+            <div className="max-w-md border border-[#E4E4E7] bg-white/95 p-6 dark:border-[#27272A] dark:bg-[#111113]/95">
+              <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#71717A] dark:text-[#A1A1AA]">
+                Ready for Embed Link
+              </div>
+              <p className="mt-2 font-mono text-xs font-medium text-[#09090B] dark:text-[#FAFAFA]">
+                {prototype.placeholderToken}
+              </p>
+              <p className="mt-2 text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
+                {prototype.statusNote}
+              </p>
+              <button
+                type="button"
+                onClick={() => setIsLoaded(false)}
+                className="mt-4 inline-flex min-h-9 cursor-pointer items-center rounded-sm border border-[#E4E4E7] bg-[#FAFAFA] px-3.5 py-1.5 font-mono text-[11px] text-[#18181B] transition-colors hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA]"
+              >
+                Reset Preview
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {hasExternalUrl && prototype.externalUrl && (
+        <div className="flex items-center justify-end border-t border-[#E4E4E7] bg-white px-4 py-2.5 dark:border-[#27272A] dark:bg-[#111113]">
+          <a
+            href={prototype.externalUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#18181B] underline-offset-4 hover:underline dark:text-[#FAFAFA]"
+          >
+            <span>Open Fullscreen</span>
+            <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+          </a>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Modular Case Study Body — cleanly decoupled from drawer chrome so it serves
+ * engineering case studies, Editorial Print Spread Viewers, and Figma/Frontend prototypes.
  */
 export function CaseStudyBody({
   project,
@@ -46,12 +341,36 @@ export function CaseStudyBody({
   project: ProjectItem;
   onInspectScreen?: (screen: ProjectScreenItem) => void;
 }) {
+  const [visualMode, setVisualMode] = useState<'screens' | 'prototype'>(
+    'screens',
+  );
+
   const hasThemeAdaptiveHero =
     project.heroMedia &&
     project.heroMedia.lightSrc !== project.heroMedia.darkSrc;
   const hasThemeAdaptiveGallery = Boolean(
     project.galleryScreens?.some((screen) => screen.lightSrc !== screen.darkSrc),
   );
+  const hasSpreads = Boolean(project.spreads && project.spreads.length > 0);
+  const hasPrototype = Boolean(project.prototype);
+
+  const handleInspectSpreadImage = (spread: ProjectSpreadItem) => {
+    if (!spread.imageSrc || !onInspectScreen) return;
+    onInspectScreen({
+      id: spread.id,
+      index: spread.index,
+      title: spread.title,
+      subtitle: spread.caption,
+      lightSrc: spread.imageSrc,
+      darkSrc: spread.imageSrc,
+      alt: spread.alt,
+      orientation: spread.orientation ?? 'portrait',
+      width: spread.width,
+      height: spread.height,
+    });
+  };
+
+  const isContainHero = project.heroMedia?.fit === 'contain';
 
   return (
     <div className="space-y-10 px-6 py-7 sm:px-8 sm:py-8">
@@ -59,12 +378,32 @@ export function CaseStudyBody({
       <div className="border border-[#E4E4E7] bg-white dark:border-[#27272A] dark:bg-[#09090B]">
         {project.heroMedia ? (
           <div>
-            <ThemeAwareImage
-              lightSrc={project.heroMedia.lightSrc}
-              darkSrc={project.heroMedia.darkSrc}
-              alt={project.heroMedia.alt}
-              sizes="(max-width: 768px) 100vw, 640px"
-            />
+            <div
+              className={
+                isContainHero
+                  ? 'architectural-dot-grid flex h-[380px] items-center justify-center bg-[#F4F4F5] p-5 dark:bg-[#141416]'
+                  : ''
+              }
+            >
+              <ThemeAwareImage
+                lightSrc={project.heroMedia.lightSrc}
+                darkSrc={project.heroMedia.darkSrc}
+                alt={project.heroMedia.alt}
+                width={project.heroMedia.width}
+                height={project.heroMedia.height}
+                sizes="(max-width: 768px) 100vw, 640px"
+                className={
+                  isContainHero
+                    ? 'flex h-full w-full items-center justify-center'
+                    : ''
+                }
+                imgClassName={
+                  isContainHero
+                    ? 'block max-h-full w-auto max-w-full border border-[#D4D4D8] object-contain dark:border-[#27272A]'
+                    : 'block h-auto w-full object-cover object-top'
+                }
+              />
+            </div>
             {project.heroMedia.caption && (
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E4E7] bg-[#FAFAFA] px-4 py-2.5 font-mono text-[11px] text-[#71717A] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#A1A1AA]">
                 <span>{project.heroMedia.caption}</span>
@@ -85,7 +424,7 @@ export function CaseStudyBody({
         )}
       </div>
 
-      {/* 3. Prominent "Project Specs & Build Transparency" Card (2x2 metadata grid + optional evaluation strip) */}
+      {/* 3. Prominent "Project Specs & Build Transparency" Card */}
       <section
         id="drawer-section-specs"
         data-drawer-section="specs"
@@ -100,7 +439,7 @@ export function CaseStudyBody({
             Project Specs &amp; Build Transparency
           </h3>
           <span className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-            {project.index} · {project.slug}
+            {project.designIndex ?? project.index} · {project.slug}
           </span>
         </div>
 
@@ -128,17 +467,17 @@ export function CaseStudyBody({
           {/* Cell 3: Build Approach */}
           <div className="border-b border-[#E4E4E7] p-4 dark:border-[#27272A] sm:border-r sm:border-b-0">
             <div className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
-              Build Approach
+              Approach
             </div>
             <p className="mt-1.5 text-sm font-medium leading-snug text-[#09090B] dark:text-[#FAFAFA]">
               {project.buildApproach}
             </p>
           </div>
 
-          {/* Cell 4: Tech Stack (clean unboxed monospace list) */}
+          {/* Cell 4: Stack / Tools */}
           <div className="p-4">
             <div className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
-              Tech Stack
+              {project.tier === 'design' ? 'Tools & System' : 'Tech Stack'}
             </div>
             <p className="mt-1.5 font-mono text-xs leading-relaxed text-[#18181B] dark:text-[#E4E4E7]">
               {project.stack.join(' · ')}
@@ -194,12 +533,69 @@ export function CaseStudyBody({
           id="drawer-problem-heading"
           className="font-serif text-xl font-medium tracking-[-0.015em] text-[#09090B] dark:text-[#FAFAFA]"
         >
-          Problem &amp; UX Goal
+          Problem &amp; Design Goal
         </h3>
         <p className="mt-3 text-sm leading-relaxed text-[#52525B] dark:text-[#D4D4D8] sm:text-[15px]">
           {project.problemStatement}
         </p>
       </section>
+
+      {/* 4a. Publication & Editorial Metadata (School Magazine / Print Entries) */}
+      {project.editorialSpecs && (
+        <section
+          id="drawer-section-editorial"
+          data-drawer-section="editorial"
+          aria-labelledby="drawer-editorial-heading"
+          className="scroll-mt-6"
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <h3
+              id="drawer-editorial-heading"
+              className="font-serif text-xl font-medium tracking-[-0.015em] text-[#09090B] dark:text-[#FAFAFA]"
+            >
+              Publication &amp; Editorial Notes
+            </h3>
+            <span className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
+              Editorial Print
+            </span>
+          </div>
+
+          <dl className="mt-4 divide-y divide-[#E4E4E7] border-t border-b border-[#E4E4E7] dark:divide-[#27272A] dark:border-[#27272A]">
+            <div className="grid grid-cols-1 gap-1.5 py-3 sm:grid-cols-12 sm:gap-4">
+              <dt className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA] sm:col-span-4">
+                Editorial Role
+              </dt>
+              <dd className="text-xs font-medium text-[#09090B] dark:text-[#FAFAFA] sm:col-span-8">
+                {project.editorialSpecs.role}
+              </dd>
+            </div>
+            <div className="grid grid-cols-1 gap-1.5 py-3 sm:grid-cols-12 sm:gap-4">
+              <dt className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA] sm:col-span-4">
+                Tooling
+              </dt>
+              <dd className="text-xs text-[#18181B] dark:text-[#E4E4E7] sm:col-span-8">
+                {project.editorialSpecs.tooling}
+              </dd>
+            </div>
+            <div className="grid grid-cols-1 gap-1.5 py-3 sm:grid-cols-12 sm:gap-4">
+              <dt className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA] sm:col-span-4">
+                Grid &amp; Typography
+              </dt>
+              <dd className="text-xs leading-relaxed text-[#52525B] dark:text-[#D4D4D8] sm:col-span-8">
+                {project.editorialSpecs.gridTypography}
+              </dd>
+            </div>
+            <div className="grid grid-cols-1 gap-1.5 py-3 sm:grid-cols-12 sm:gap-4">
+              <dt className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA] sm:col-span-4">
+                Publication Context
+              </dt>
+              <dd className="text-xs text-[#18181B] dark:text-[#E4E4E7] sm:col-span-8">
+                {project.editorialSpecs.publicationContext}
+              </dd>
+            </div>
+          </dl>
+        </section>
+      )}
 
       {/* 4b. System Architecture Blueprint (when documented) */}
       {project.architectureLayers && project.architectureLayers.length > 0 && (
@@ -244,7 +640,7 @@ export function CaseStudyBody({
         </section>
       )}
 
-      {/* 5. Production Interface Showcase (Screenshots) OR Visual Wireframe Exploration */}
+      {/* 5. Spread Viewer (Print) OR Screens / Lazy Prototype Switcher (Figma/Frontend) OR Gallery */}
       <section
         id="drawer-section-screens"
         data-drawer-section="screens"
@@ -256,22 +652,77 @@ export function CaseStudyBody({
             id="drawer-wireframes-heading"
             className="font-serif text-xl font-medium tracking-[-0.015em] text-[#09090B] dark:text-[#FAFAFA]"
           >
-            {project.galleryScreens && project.galleryScreens.length > 0
-              ? 'Production Interface Showcase'
-              : 'Visual Wireframe Exploration'}
+            {hasSpreads
+              ? 'Editorial Spread Viewer'
+              : hasPrototype
+                ? 'Screens & Interactive Prototype'
+                : project.galleryScreens && project.galleryScreens.length > 0
+                  ? 'Production Interface Showcase'
+                  : 'Visual Wireframe Exploration'}
           </h3>
           <span className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-            {project.galleryScreens && project.galleryScreens.length > 0
-              ? `${project.galleryScreens.length} screens · ${
-                  hasThemeAdaptiveGallery
-                    ? 'Light / Dark adaptive'
-                    : 'Click to inspect'
-                }`
-              : `${project.wireframeLabels.length} artifacts`}
+            {hasSpreads
+              ? `${project.spreads!.length} spreads · Cover + interior`
+              : hasPrototype
+                ? visualMode === 'screens'
+                  ? 'Static exports (fast load)'
+                  : 'Lazy-loaded interactive frame'
+                : project.galleryScreens && project.galleryScreens.length > 0
+                  ? `${project.galleryScreens.length} screens · ${
+                      hasThemeAdaptiveGallery
+                        ? 'Light / Dark adaptive'
+                        : 'Click to inspect'
+                    }`
+                  : `${project.wireframeLabels.length} artifacts`}
           </span>
         </div>
 
-        {project.galleryScreens && project.galleryScreens.length > 0 ? (
+        {/* Mode Switcher when Prototype Embed is supported */}
+        {hasPrototype && (
+          <div
+            role="tablist"
+            aria-label="Inspect static screens or interactive prototype"
+            className="mt-4 flex items-center gap-6 border-b border-[#E4E4E7] dark:border-[#27272A]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={visualMode === 'screens'}
+              data-testid="drawer-tab-screens"
+              onClick={() => setVisualMode('screens')}
+              className={`-mb-px cursor-pointer border-b-2 pb-2.5 font-mono text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] ${
+                visualMode === 'screens'
+                  ? 'border-[#09090B] font-medium text-[#09090B] dark:border-[#FAFAFA] dark:text-[#FAFAFA]'
+                  : 'border-transparent text-[#71717A] hover:text-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]'
+              }`}
+            >
+              Screens
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={visualMode === 'prototype'}
+              data-testid="drawer-tab-prototype"
+              onClick={() => setVisualMode('prototype')}
+              className={`-mb-px cursor-pointer border-b-2 pb-2.5 font-mono text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] ${
+                visualMode === 'prototype'
+                  ? 'border-[#09090B] font-medium text-[#09090B] dark:border-[#FAFAFA] dark:text-[#FAFAFA]'
+                  : 'border-transparent text-[#71717A] hover:text-[#18181B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]'
+              }`}
+            >
+              Prototype
+            </button>
+          </div>
+        )}
+
+        {hasSpreads && project.spreads ? (
+          <EditorialSpreadViewer
+            spreads={project.spreads}
+            onInspectSpread={handleInspectSpreadImage}
+          />
+        ) : hasPrototype && visualMode === 'prototype' ? (
+          <LazyPrototypePanel project={project} />
+        ) : project.galleryScreens && project.galleryScreens.length > 0 ? (
           <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2">
             {project.galleryScreens.map((screen) => {
               const isCompactRatio =
@@ -371,14 +822,14 @@ export function CaseStudyBody({
                     strokeWidth={1.5}
                   />
                   <span className="mt-2 font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
-                    Figma Wireframe 0{idx + 1}
+                    Static Screen Plate 0{idx + 1}
                   </span>
                 </div>
-                <div className="flex items-center justify-between border-t border-[#E4E4E7] bg-white px-3.5 py-2.5 dark:border-[#27272A] dark:bg-[#111113]">
-                  <span className="text-xs font-medium text-[#18181B] dark:text-[#FAFAFA]">
+                <div className="flex items-center justify-between gap-2 border-t border-[#E4E4E7] bg-white px-3.5 py-2.5 dark:border-[#27272A] dark:bg-[#111113]">
+                  <span className="truncate text-xs font-medium text-[#18181B] dark:text-[#FAFAFA]">
                     {label}
                   </span>
-                  <span className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
                     0{idx + 1}
                   </span>
                 </div>
@@ -399,7 +850,9 @@ export function CaseStudyBody({
           id="drawer-decisions-heading"
           className="font-serif text-xl font-medium tracking-[-0.015em] text-[#09090B] dark:text-[#FAFAFA]"
         >
-          Key UX &amp; Engineering Decisions
+          {project.tier === 'design'
+            ? 'Key Design & Layout Decisions'
+            : 'Key UX & Engineering Decisions'}
         </h3>
 
         <ol className="mt-4 divide-y divide-[#E4E4E7] border-t border-b border-[#E4E4E7] dark:divide-[#27272A] dark:border-[#27272A]">
@@ -439,10 +892,30 @@ export default function CaseStudyDrawer({
   const [activeSection, setActiveSection] = useState<DrawerSectionId>('specs');
 
   const isOpen = project !== null;
-  const galleryScreens = useMemo(
-    () => project?.galleryScreens ?? [],
-    [project?.galleryScreens],
-  );
+  const galleryScreens = useMemo(() => {
+    if (!project) return [];
+    if (project.galleryScreens && project.galleryScreens.length > 0) {
+      return project.galleryScreens;
+    }
+    if (project.spreads && project.spreads.length > 0) {
+      return project.spreads
+        .filter((s) => Boolean(s.imageSrc))
+        .map((s) => ({
+          id: s.id,
+          index: s.index,
+          title: s.title,
+          subtitle: s.caption,
+          lightSrc: s.imageSrc!,
+          darkSrc: s.imageSrc!,
+          alt: s.alt,
+          orientation: s.orientation ?? 'portrait',
+          width: s.width,
+          height: s.height,
+        }));
+    }
+    return [];
+  }, [project]);
+
   const activeScreenIndex =
     project && inspectedScreenId
       ? galleryScreens.findIndex((s) => s.id === inspectedScreenId)
@@ -564,7 +1037,10 @@ export default function CaseStudyDrawer({
     const containerTop = el.getBoundingClientRect().top;
     let current: DrawerSectionId = 'specs';
 
-    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 4 && sections.length > 0) {
+    if (
+      el.scrollTop + el.clientHeight >= el.scrollHeight - 4 &&
+      sections.length > 0
+    ) {
       const lastId = sections[sections.length - 1].dataset
         .drawerSection as DrawerSectionId | undefined;
       if (lastId) {
@@ -730,7 +1206,7 @@ export default function CaseStudyDrawer({
                 </div>
               </header>
 
-              {/* Scrollable Drawer Content (Blocks 2–6) with subtle crossfade when cycling projects */}
+              {/* Scrollable Drawer Content with subtle crossfade when cycling projects */}
               <div
                 ref={scrollAreaRef}
                 onScroll={handleDrawerScroll}
@@ -750,6 +1226,7 @@ export default function CaseStudyDrawer({
                     }}
                   >
                     <CaseStudyBody
+                      key={project.slug}
                       project={project}
                       onInspectScreen={(screen) =>
                         setInspectedScreenId(screen.id)
@@ -773,10 +1250,10 @@ export default function CaseStudyDrawer({
                         ? `Previous Project: ${previousProject.title}`
                         : 'Previous Project'
                     }
-                    className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-sm border border-[#E4E4E7] bg-white px-3.5 py-2 text-xs font-medium text-[#18181B] transition-colors duration-150 hover:border-[#09090B] hover:bg-[#FAFAFA] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                    className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-sm border border-[#E4E4E7] bg-white px-3.5 py-2 text-xs font-medium text-[#18181B] transition-colors duration-150 hover:border-[#09090B] hover:bg-[#FAFAFA] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    <span>Previous Project</span>
+                    <span>Previous</span>
                   </button>
 
                   <button
@@ -790,9 +1267,9 @@ export default function CaseStudyDrawer({
                         ? `Next Project: ${nextProject.title}`
                         : 'Next Project'
                     }
-                    className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-sm border border-[#E4E4E7] bg-white px-3.5 py-2 text-xs font-medium text-[#18181B] transition-colors duration-150 hover:border-[#09090B] hover:bg-[#FAFAFA] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                    className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-sm border border-[#E4E4E7] bg-white px-3.5 py-2 text-xs font-medium text-[#18181B] transition-colors duration-150 hover:border-[#09090B] hover:bg-[#FAFAFA] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
                   >
-                    <span>Next Project</span>
+                    <span>Next</span>
                     <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </button>
                 </div>
@@ -803,7 +1280,7 @@ export default function CaseStudyDrawer({
                       href={project.repoUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-sm border border-[#E4E4E7] bg-white px-3 py-2 font-mono text-[11px] font-medium text-[#18181B] transition-colors duration-150 hover:border-[#09090B] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                      className="inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-sm border border-[#E4E4E7] bg-white px-3 py-2 font-mono text-[11px] font-medium text-[#18181B] transition-colors duration-150 hover:border-[#09090B] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
                     >
                       <Code2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                       <span>GitHub</span>
@@ -815,7 +1292,7 @@ export default function CaseStudyDrawer({
                       href={project.liveUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-sm border border-[#09090B] bg-[#09090B] px-3.5 py-2 font-mono text-[11px] font-medium text-white transition-colors duration-150 hover:bg-[#27272A] dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                      className="inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-sm border border-[#09090B] bg-[#09090B] px-3.5 py-2 font-mono text-[11px] font-medium text-white transition-colors duration-150 hover:bg-[#27272A] dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
                     >
                       <span>
                         {project.liveLabel ??
@@ -824,13 +1301,16 @@ export default function CaseStudyDrawer({
                       <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                     </a>
                   ) : (
-                    <button
-                      type="button"
-                      disabled
-                      className="inline-flex min-h-9 cursor-not-allowed items-center rounded-sm border border-[#E4E4E7] bg-[#FAFAFA] px-3.5 py-1.5 font-mono text-[11px] text-[#71717A] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#A1A1AA] whitespace-nowrap"
-                    >
-                      Live Preview Coming Soon
-                    </button>
+                    <span className="inline-flex min-h-9 items-center whitespace-nowrap rounded-sm border border-[#E4E4E7] bg-[#FAFAFA] px-3.5 py-1.5 font-mono text-[11px] text-[#71717A] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#A1A1AA]">
+                      {project.designCategory === 'editorial-print'
+                        ? 'Editorial Print Archive'
+                        : project.designCategory === 'frontend-prototype' &&
+                            !project.prototype
+                          ? 'Frontend Prototype'
+                          : project.prototype
+                            ? 'Static Archive · Lazy Embed'
+                            : 'Case Study Archive'}
+                    </span>
                   )}
                 </div>
               </footer>

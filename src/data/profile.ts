@@ -37,9 +37,9 @@ export const PROFILE = {
   bio: '21-year-old Bachelor of Science in Information Technology student at Central Bicol State University of Agriculture – Sipocot (CBSUA–Sipocot) and hobbyist developer who loves to design and create—building full-stack web systems and interactive 3D web experiences.',
   email: '2nioqty@gmail.com',
   githubUsername: 'boostedbycaffeine',
-  portraitSrc: '/assets/aistudio/formal_pic_085b26e6.webp',
+  portraitSrc: '/assets/aistudio/anton3d_f11190e6.jpg',
   portraitAlt:
-    'Formal portrait of Dominique Anton E. Valois, BSIT student at CBSUA–Sipocot and hobbyist developer',
+    'Low-poly 3D avatar portrait of Dominique Anton E. Valois, BSIT student at CBSUA–Sipocot and hobbyist developer',
 } as const;
 
 export const CONTACT_LINKS: readonly ContactLinkItem[] = [

@@ -3,23 +3,22 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-interface ParticleSeed {
-  radius: number;
-  theta: number;
-  phi: number;
-  speed: number;
-  bobAmp: number;
-  bobFreq: number;
-  scale: number;
-  rotSpeedX: number;
-  rotSpeedY: number;
+export interface HeroThreeSceneProps {
+  /**
+   * Optional path to a custom `.glb` / `.gltf` 3D avatar model (e.g., `/assets/models/anton-avatar.glb`).
+   * When provided, the centerpiece automatically swaps the faceted monochrome monolith for the loaded
+   * model, normalized and centered cleanly inside the studio lighting rig.
+   */
+  modelUrl?: string;
 }
 
 function detectSoftwareWebGL(): boolean {
   try {
     const probeCanvas = document.createElement('canvas');
-    const gl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
+    const gl =
+      probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
     if (!gl) return true;
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
@@ -86,31 +85,29 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   return texture;
 }
 
-function createDeterministicSeeds(count: number, offsetSeed: number): ParticleSeed[] {
-  const seeds: ParticleSeed[] = [];
-  let s = offsetSeed;
-  const rand = () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 0xffffffff;
-  };
-
-  for (let i = 0; i < count; i++) {
-    seeds.push({
-      radius: 2.05 + rand() * 1.95,
-      theta: rand() * Math.PI * 2,
-      phi: 0.35 + rand() * (Math.PI - 0.7),
-      speed: (0.045 + rand() * 0.08) * (i % 2 === 0 ? 1 : -1),
-      bobAmp: 0.06 + rand() * 0.12,
-      bobFreq: 0.35 + rand() * 0.45,
-      scale: 0.55 + rand() * 0.9,
-      rotSpeedX: (rand() - 0.5) * 0.7,
-      rotSpeedY: (rand() - 0.5) * 0.7,
-    });
-  }
-  return seeds;
+function disposeObjectTree(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      obj.geometry?.dispose();
+      const materials = Array.isArray(obj.material)
+        ? obj.material
+        : [obj.material];
+      for (const mat of materials) {
+        if (!mat) continue;
+        for (const value of Object.values(mat)) {
+          if (value instanceof THREE.Texture) {
+            value.dispose();
+          }
+        }
+        mat.dispose();
+      }
+    }
+  });
 }
 
-export default function HeroThreeScene() {
+export default function HeroThreeScene({
+  modelUrl,
+}: HeroThreeSceneProps = {}) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
 
@@ -127,6 +124,7 @@ export default function HeroThreeScene() {
     let scene: THREE.Scene | null = null;
     let camera: THREE.PerspectiveCamera | null = null;
     let envRenderTarget: THREE.WebGLRenderTarget | null = null;
+    let loadedAvatarRoot: THREE.Object3D | null = null;
     let frameId = 0;
     let timeoutId = 0;
     let disposed = false;
@@ -190,7 +188,7 @@ export default function HeroThreeScene() {
       );
       camera.position.set(0, 0.08, 7.6);
 
-      // Strict monochrome studio lighting rig
+      // Clean studio lighting rig (supports both monochrome monolith & full-color .glb avatar)
       const hemiLight = new THREE.HemisphereLight(0xfafafa, 0xd4d4d8, 1.0);
       scene.add(hemiLight);
 
@@ -210,9 +208,16 @@ export default function HeroThreeScene() {
       const rootGroup = new THREE.Group();
       scene.add(rootGroup);
 
-      // Sculpture composite group (multi-part architectural monolith)
+      // Isolated centerpiece mount group — holds either the default monolith or a swapped `.glb` avatar
       const sculptureGroup = new THREE.Group();
       rootGroup.add(sculptureGroup);
+
+      const defaultMonolithGroup = new THREE.Group();
+      sculptureGroup.add(defaultMonolithGroup);
+
+      const avatarMountGroup = new THREE.Group();
+      avatarMountGroup.visible = false;
+      sculptureGroup.add(avatarMountGroup);
 
       // Procedural micro-grain bump/roughness texture for tactile matte obsidian
       const grainTexture = createMicroGrainTexture();
@@ -224,7 +229,7 @@ export default function HeroThreeScene() {
 
       // Part 1: Inner matte obsidian faceted icosahedron core
       const coreGroup = new THREE.Group();
-      sculptureGroup.add(coreGroup);
+      defaultMonolithGroup.add(coreGroup);
 
       const coreGeo = new THREE.IcosahedronGeometry(1.06, 1);
       const coreMat = new THREE.MeshStandardMaterial({
@@ -285,7 +290,7 @@ export default function HeroThreeScene() {
 
       // Part 4: Secondary machined satin-graphite gimbal bands
       const gimbalGroup = new THREE.Group();
-      sculptureGroup.add(gimbalGroup);
+      defaultMonolithGroup.add(gimbalGroup);
 
       const satinGraphiteMat = new THREE.MeshStandardMaterial({
         color: 0x27272a,
@@ -300,7 +305,11 @@ export default function HeroThreeScene() {
 
       const ringSecondaryGeo = new THREE.TorusGeometry(1.45, 0.013, 14, 84);
       const ringSecondary = new THREE.Mesh(ringSecondaryGeo, brushedSilverMat);
-      ringSecondary.rotation.set(-Math.PI * 0.26, Math.PI * 0.42, Math.PI * 0.12);
+      ringSecondary.rotation.set(
+        -Math.PI * 0.26,
+        Math.PI * 0.42,
+        Math.PI * 0.12,
+      );
       gimbalGroup.add(ringSecondary);
       disposables.push(ringPrimaryGeo, ringSecondaryGeo, satinGraphiteMat);
 
@@ -316,13 +325,13 @@ export default function HeroThreeScene() {
       });
       const cageLines = new THREE.LineSegments(cageEdgesGeo, cageMat);
       cageLines.rotation.set(0.32, 0.48, 0.14);
-      sculptureGroup.add(cageLines);
+      defaultMonolithGroup.add(cageLines);
       disposables.push(cageEdgesGeo, cageMat);
 
       // Part 6: Outer calibrated orbit halo + 12 instanced architectural ticks
       const haloGroup = new THREE.Group();
       haloGroup.rotation.set(Math.PI * 0.43, -0.22, 0.18);
-      sculptureGroup.add(haloGroup);
+      defaultMonolithGroup.add(haloGroup);
 
       const haloRingGeo = new THREE.TorusGeometry(2.04, 0.008, 10, 96);
       const haloRingMat = new THREE.MeshStandardMaterial({
@@ -341,7 +350,11 @@ export default function HeroThreeScene() {
         metalness: 0.55,
       });
       const tickCount = 12;
-      const tickInstanced = new THREE.InstancedMesh(tickGeo, tickMat, tickCount);
+      const tickInstanced = new THREE.InstancedMesh(
+        tickGeo,
+        tickMat,
+        tickCount,
+      );
       const scratchDummy = new THREE.Object3D();
       for (let i = 0; i < tickCount; i++) {
         const angle = (i / tickCount) * Math.PI * 2;
@@ -360,42 +373,13 @@ export default function HeroThreeScene() {
       haloGroup.add(tickInstanced);
       disposables.push(tickGeo, tickMat);
 
-      // Part 7: Floating monochrome geometric accent particles (octahedra + thin rings)
-      const dotSeeds = createDeterministicSeeds(32, 1337);
-      const dotGeo = new THREE.OctahedronGeometry(0.038, 0);
-      const dotMat = new THREE.MeshStandardMaterial({
-        color: 0xd4d4d8,
-        roughness: 0.55,
-        metalness: 0.25,
-      });
-      const dotParticles = new THREE.InstancedMesh(dotGeo, dotMat, dotSeeds.length);
-      dotParticles.frustumCulled = false;
-      rootGroup.add(dotParticles);
-      disposables.push(dotGeo, dotMat);
-
-      const ringSeeds = createDeterministicSeeds(12, 8821);
-      const microRingGeo = new THREE.TorusGeometry(0.085, 0.008, 8, 20);
-      const microRingMat = new THREE.MeshStandardMaterial({
-        color: 0xa1a1aa,
-        roughness: 0.45,
-        metalness: 0.4,
-      });
-      const ringParticles = new THREE.InstancedMesh(
-        microRingGeo,
-        microRingMat,
-        ringSeeds.length,
-      );
-      ringParticles.frustumCulled = false;
-      rootGroup.add(ringParticles);
-      disposables.push(microRingGeo, microRingMat);
-
-      // Part 8: Soft radial contact shadow plane beneath sculpture for grounded presence
+      // Soft radial contact shadow plane beneath centerpiece for grounded presence
       const shadowTex = createContactShadowTexture();
-      const shadowGeo = new THREE.PlaneGeometry(3.5, 3.5);
+      const shadowGeo = new THREE.PlaneGeometry(3.4, 3.4);
       const shadowMat = new THREE.MeshBasicMaterial({
         map: shadowTex,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.42,
         depthWrite: false,
       });
       const shadowPlane = new THREE.Mesh(shadowGeo, shadowMat);
@@ -403,6 +387,43 @@ export default function HeroThreeScene() {
       shadowPlane.position.set(0, -2.18, 0);
       rootGroup.add(shadowPlane);
       disposables.push(shadowTex, shadowGeo, shadowMat);
+
+      // Optional `.glb` / `.gltf` 3D avatar swap loader (centers & normalizes automatically)
+      if (modelUrl) {
+        const gltfLoader = new GLTFLoader();
+        gltfLoader.load(
+          modelUrl,
+          (gltf) => {
+            if (disposed) {
+              disposeObjectTree(gltf.scene);
+              return;
+            }
+            const model = gltf.scene;
+            const box = new THREE.Box3().setFromObject(model);
+            const center = box.getCenter(new THREE.Vector3());
+            const size = box.getSize(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+            const targetSize = 3.1;
+            model.position.sub(center);
+            model.scale.setScalar(targetSize / maxDim);
+            loadedAvatarRoot = model;
+            avatarMountGroup.add(model);
+            avatarMountGroup.visible = true;
+            defaultMonolithGroup.visible = false;
+            container.dataset.centerpieceMode = 'glb-avatar';
+            if (prefersReducedMotion || !isRunning) {
+              renderFrame(elapsedAccum, 0.016);
+            }
+          },
+          undefined,
+          () => {
+            // Gracefully retain clean geometric centerpiece if optional .glb path is absent
+            container.dataset.centerpieceMode = 'monolith';
+          },
+        );
+      } else {
+        container.dataset.centerpieceMode = 'monolith';
+      }
 
       // Responsive placement helper
       let baseX = 1.68;
@@ -418,17 +439,17 @@ export default function HeroThreeScene() {
         renderer.setSize(safeW, safeH, false);
 
         if (safeW >= 1280) {
-          baseX = 1.92;
+          baseX = 2.38;
           baseY = 0.04;
-          baseScale = 1.02;
+          baseScale = 0.96;
         } else if (safeW >= 1024) {
-          baseX = 1.68;
+          baseX = 2.05;
           baseY = 0.02;
-          baseScale = 0.92;
+          baseScale = 0.88;
         } else if (safeW >= 768) {
-          baseX = 1.25;
+          baseX = 1.48;
           baseY = 0.0;
-          baseScale = 0.8;
+          baseScale = 0.78;
         } else {
           // Softly framed at reduced scale on mobile without crowding text
           baseX = 0.35;
@@ -445,51 +466,6 @@ export default function HeroThreeScene() {
       if (!isSoftwareGl) {
         renderer.compile(scene, camera);
       }
-
-      // Reusable update for floating accent instances (zero per-frame allocations)
-      const updateAccentInstances = (elapsed: number) => {
-        for (let i = 0; i < dotSeeds.length; i++) {
-          const p = dotSeeds[i];
-          const angle = p.theta + elapsed * p.speed;
-          const sinPhi = Math.sin(p.phi);
-          scratchDummy.position.set(
-            Math.cos(angle) * sinPhi * p.radius,
-            Math.cos(p.phi) * p.radius +
-              Math.sin(elapsed * p.bobFreq + i) * p.bobAmp,
-            Math.sin(angle) * sinPhi * p.radius * 0.72,
-          );
-          scratchDummy.rotation.set(
-            elapsed * p.rotSpeedX + i,
-            elapsed * p.rotSpeedY + i * 0.5,
-            0,
-          );
-          scratchDummy.scale.setScalar(p.scale);
-          scratchDummy.updateMatrix();
-          dotParticles.setMatrixAt(i, scratchDummy.matrix);
-        }
-        dotParticles.instanceMatrix.needsUpdate = true;
-
-        for (let i = 0; i < ringSeeds.length; i++) {
-          const p = ringSeeds[i];
-          const angle = p.theta + elapsed * p.speed * 0.75;
-          const sinPhi = Math.sin(p.phi);
-          scratchDummy.position.set(
-            Math.cos(angle) * sinPhi * p.radius,
-            Math.cos(p.phi) * p.radius +
-              Math.cos(elapsed * p.bobFreq + i) * p.bobAmp,
-            Math.sin(angle) * sinPhi * p.radius * 0.65,
-          );
-          scratchDummy.rotation.set(
-            elapsed * p.rotSpeedX + i * 0.7,
-            elapsed * p.rotSpeedY + 0.4,
-            i * 0.3,
-          );
-          scratchDummy.scale.setScalar(p.scale);
-          scratchDummy.updateMatrix();
-          ringParticles.setMatrixAt(i, scratchDummy.matrix);
-        }
-        ringParticles.instanceMatrix.needsUpdate = true;
-      };
 
       // Pointer & scroll state (damped inside loop)
       const pointerTarget = { x: 0, y: 0 };
@@ -546,28 +522,32 @@ export default function HeroThreeScene() {
 
         const scrollClamped = Math.min(scrollCurrent, 1);
 
-        // Exploded blueprint scroll mechanics: subtle camera dolly + geometric separation
+        // Subtle camera dolly & geometric breathing
         camera.position.z = 7.6 - scrollClamped * 0.65;
         camera.position.y = 0.08 - scrollClamped * 0.24;
         camera.lookAt(0, 0, 0);
 
-        cageLines.scale.setScalar(1 + scrollClamped * 0.14);
-        haloGroup.scale.setScalar(1 + scrollClamped * 0.1);
-        topCap.position.y = 1.04 + scrollClamped * 0.18;
-        bottomCap.position.y = -1.04 - scrollClamped * 0.18;
+        if (defaultMonolithGroup.visible) {
+          cageLines.scale.setScalar(1 + scrollClamped * 0.14);
+          haloGroup.scale.setScalar(1 + scrollClamped * 0.1);
+          topCap.position.y = 1.04 + scrollClamped * 0.18;
+          bottomCap.position.y = -1.04 - scrollClamped * 0.18;
 
-        // Subtle continuous idle rotation on offset axes + damped gimbal torque
-        coreGroup.rotation.y = elapsed * 0.24 + scrollCurrent * 0.85;
-        coreGroup.rotation.x = Math.sin(elapsed * 0.18) * 0.22 + 0.22;
+          coreGroup.rotation.y = elapsed * 0.24 + scrollCurrent * 0.85;
+          coreGroup.rotation.x = Math.sin(elapsed * 0.18) * 0.22 + 0.22;
 
-        gimbalGroup.rotation.y = -elapsed * 0.16 + gimbalImpulseOffset * 0.85;
-        gimbalGroup.rotation.z = elapsed * 0.11 + gimbalImpulseOffset * 0.5;
+          gimbalGroup.rotation.y = -elapsed * 0.16 + gimbalImpulseOffset * 0.85;
+          gimbalGroup.rotation.z = elapsed * 0.11 + gimbalImpulseOffset * 0.5;
 
-        cageLines.rotation.y = -elapsed * 0.14 - scrollCurrent * 0.45;
-        cageLines.rotation.x = 0.32 + elapsed * 0.09;
-        cageLines.rotation.z = 0.14 + Math.cos(elapsed * 0.16) * 0.08;
+          cageLines.rotation.y = -elapsed * 0.14 - scrollCurrent * 0.45;
+          cageLines.rotation.x = 0.32 + elapsed * 0.09;
+          cageLines.rotation.z = 0.14 + Math.cos(elapsed * 0.16) * 0.08;
 
-        haloGroup.rotation.z = elapsed * 0.12 - gimbalImpulseOffset * 0.65;
+          haloGroup.rotation.z = elapsed * 0.12 - gimbalImpulseOffset * 0.65;
+        } else if (avatarMountGroup.visible) {
+          avatarMountGroup.rotation.y = Math.sin(elapsed * 0.35) * 0.28;
+          avatarMountGroup.position.y = Math.sin(elapsed * 0.7) * 0.06;
+        }
 
         // Pointer parallax & gentle scroll-linked vertical drift
         sculptureGroup.rotation.y = pointerCurrent.x * 0.34;
@@ -577,11 +557,10 @@ export default function HeroThreeScene() {
         rootGroup.position.y =
           baseY - pointerCurrent.y * 0.16 + scrollCurrent * 0.65;
 
-        // Keep shadow subtly grounded below the oscillating sculpture
+        // Keep shadow subtly grounded below centerpiece
         shadowPlane.position.y = -2.18 - scrollCurrent * 0.25;
         shadowMat.opacity = Math.max(0.08, 0.42 - scrollCurrent * 0.25);
 
-        updateAccentInstances(elapsed);
         renderer.render(scene, camera);
       };
 
@@ -603,8 +582,6 @@ export default function HeroThreeScene() {
           cageMat.opacity = 0.65;
           haloRingMat.color.setHex(0x52525b);
           tickMat.color.setHex(0xe4e4e7);
-          dotMat.color.setHex(0x71717a);
-          microRingMat.color.setHex(0xa1a1aa);
           hemiLight.intensity = 1.15;
           keyLight.intensity = 2.85;
           rimLight.intensity = 2.15;
@@ -624,8 +601,6 @@ export default function HeroThreeScene() {
           cageMat.opacity = 0.78;
           haloRingMat.color.setHex(0xd4d4d8);
           tickMat.color.setHex(0x52525b);
-          dotMat.color.setHex(0xd4d4d8);
-          microRingMat.color.setHex(0xa1a1aa);
           hemiLight.intensity = 1.0;
           keyLight.intensity = 2.35;
           rimLight.intensity = 1.55;
@@ -635,8 +610,10 @@ export default function HeroThreeScene() {
 
       applyThemePalette();
 
+      let lastTime = performance.now();
+      let elapsedAccum = 0.6;
+
       // Initial crisp static pose, followed by smooth opacity fade-in
-      updateAccentInstances(0.6);
       renderFrame(0.6, 0.016);
       if (!prefersReducedMotion) {
         window.requestAnimationFrame(() => {
@@ -678,9 +655,6 @@ export default function HeroThreeScene() {
           timeoutId = window.setTimeout(cb, 90);
         }
       };
-
-      let lastTime = performance.now();
-      let elapsedAccum = 0.6;
 
       const tick = () => {
         if (disposed || !isVisible || prefersReducedMotion) {
@@ -796,6 +770,10 @@ export default function HeroThreeScene() {
         window.removeEventListener('blur', handlePointerReset);
         window.removeEventListener('scroll', handleScroll);
 
+        if (loadedAvatarRoot) {
+          disposeObjectTree(loadedAvatarRoot);
+          loadedAvatarRoot = null;
+        }
         for (const item of disposables) {
           item.dispose();
         }
@@ -816,28 +794,25 @@ export default function HeroThreeScene() {
         disposed = true;
       };
     }
-  }, []);
+  }, [modelUrl]);
 
   return (
     <div
       ref={containerRef}
       data-testid="hero-webgl-container"
       data-webgl-status="initializing"
-      className="relative w-full h-full overflow-hidden architectural-dot-grid"
+      className="architectural-dot-grid relative h-full w-full overflow-hidden"
     >
       {/* Subtle architectural coordinate hairlines visible in background & fallback */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-      >
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
         <div className="absolute inset-x-0 top-1/2 h-px bg-[#E4E4E7]/65 dark:bg-[#27272A]/70" />
-        <div className="absolute inset-y-0 right-[26%] hidden lg:block w-px bg-[#E4E4E7]/65 dark:bg-[#27272A]/70" />
+        <div className="absolute inset-y-0 right-[26%] hidden w-px bg-[#E4E4E7]/65 dark:bg-[#27272A]/70 lg:block" />
       </div>
 
       {/* Dedicated WebGL canvas mount — isolated from React DOM updates */}
       <div
         ref={canvasMountRef}
-        className="absolute inset-0 w-full h-full pointer-events-none"
+        className="pointer-events-none absolute inset-0 h-full w-full"
       />
 
       {/* Monochrome mobile legibility veil so left-aligned hero typography stays crisp */}
@@ -846,10 +821,10 @@ export default function HeroThreeScene() {
         className="pointer-events-none absolute inset-0 bg-[#FAFAFA]/76 dark:bg-[#09090B]/74 md:bg-transparent md:dark:bg-transparent"
       />
 
-      {/* Bottom edge dissolution veil so dot grid & floating particles transition cleanly */}
+      {/* Bottom edge dissolution veil so dot grid transitions cleanly */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#FAFAFA] via-[#FAFAFA]/60 to-transparent dark:from-[#09090B] dark:via-[#09090B]/60"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#FAFAFA] via-[#FAFAFA]/60 to-transparent dark:from-[#09090B] dark:via-[#09090B]/60"
       />
     </div>
   );

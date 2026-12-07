@@ -12,6 +12,7 @@ import {
   getProjectsByTier,
 } from '../lib/portfolio';
 import CaseStudyDrawer from './CaseStudyDrawer';
+import DesignEditorialSection from './DesignEditorialSection';
 import EditorialReveal from './EditorialReveal';
 import FeaturedProjectCard from './FeaturedProjectCard';
 import LabProjectCard from './LabProjectCard';
@@ -73,7 +74,7 @@ export default function PortfolioShowcase() {
 
   return (
     <>
-      {/* 03. Main Project */}
+      {/* 02. Main Project */}
       <section
         id="work"
         aria-labelledby="main-project-heading"
@@ -85,7 +86,7 @@ export default function PortfolioShowcase() {
             <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
               <div className="flex items-baseline gap-3">
                 <span className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                  03.
+                  02.
                 </span>
                 <EditorialReveal variant="line">
                   <h2
@@ -119,7 +120,7 @@ export default function PortfolioShowcase() {
         </div>
       </section>
 
-      {/* 04. Hobbyist Projects */}
+      {/* 03. Hobbyist Projects */}
       <section
         id="projects"
         aria-labelledby="hobbyist-projects-heading"
@@ -131,7 +132,7 @@ export default function PortfolioShowcase() {
             <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
               <div className="flex items-baseline gap-3">
                 <span className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                  04.
+                  03.
                 </span>
                 <EditorialReveal variant="line">
                   <h2
@@ -165,7 +166,13 @@ export default function PortfolioShowcase() {
         </div>
       </section>
 
-      {/* Isolated Client-Side Slide-Over Case Study Drawer */}
+      {/* 04. Design & Editorial (School Magazine, 3 Figma Templates & Frontend Prototype) */}
+      <DesignEditorialSection
+        projects={PROJECTS}
+        onSelect={handleSelectProject}
+      />
+
+      {/* Unified Client-Side Slide-Over Case Study, Spread Viewer & Prototype Drawer */}
       <CaseStudyDrawer
         project={activeProject}
         previousProject={previous}

@@ -1,4 +1,12 @@
-import { Box, Flower2, Grid3X3, LayoutDashboard } from 'lucide-react';
+import {
+  BookOpen,
+  Box,
+  Figma,
+  Flower2,
+  Grid3X3,
+  LayoutDashboard,
+  LayoutTemplate,
+} from 'lucide-react';
 import type {
   PlaceholderTone,
   ProjectAspectRatio,
@@ -25,6 +33,12 @@ function renderIcon(iconType: ProjectIconType, className: string) {
       return <Flower2 className={className} strokeWidth={1.5} />;
     case 'grid-3x3':
       return <Grid3X3 className={className} strokeWidth={1.5} />;
+    case 'book-open':
+      return <BookOpen className={className} strokeWidth={1.5} />;
+    case 'figma':
+      return <Figma className={className} strokeWidth={1.5} />;
+    case 'layout-template':
+      return <LayoutTemplate className={className} strokeWidth={1.5} />;
   }
 }
 

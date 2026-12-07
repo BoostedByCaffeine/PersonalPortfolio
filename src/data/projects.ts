@@ -1,13 +1,32 @@
-export type ProjectTier = 'major' | 'hobbyist';
+export type ProjectTier = 'major' | 'hobbyist' | 'design';
+export type DesignCategory =
+  | 'editorial-print'
+  | 'figma-uiux'
+  | 'frontend-prototype';
+export type DesignFilterValue = 'all' | DesignCategory;
 export type ProjectAspectRatio = '16:9' | '4:3';
-export type ProjectIconType = 'layout-dashboard' | 'box' | 'flower-2' | 'grid-3x3';
-export type PlaceholderTone = 'light-gray' | 'mid-gray' | 'soft-gray' | 'dark-graphite';
+export type ProjectIconType =
+  | 'layout-dashboard'
+  | 'box'
+  | 'flower-2'
+  | 'grid-3x3'
+  | 'book-open'
+  | 'figma'
+  | 'layout-template';
+export type PlaceholderTone =
+  | 'light-gray'
+  | 'mid-gray'
+  | 'soft-gray'
+  | 'dark-graphite';
 
 export interface ProjectThemeMedia {
   lightSrc: string;
   darkSrc: string;
   alt: string;
   caption?: string;
+  width?: number;
+  height?: number;
+  fit?: 'cover' | 'contain';
 }
 
 export interface ProjectScreenItem {
@@ -21,6 +40,36 @@ export interface ProjectScreenItem {
   orientation?: 'landscape' | 'portrait' | 'square';
   width?: number;
   height?: number;
+}
+
+export interface ProjectSpreadItem {
+  id: string;
+  index: string;
+  label: string;
+  title: string;
+  caption: string;
+  imageSrc?: string;
+  alt: string;
+  aspectRatio?: '4:3' | '16:10' | '3:4';
+  orientation?: 'landscape' | 'portrait' | 'square';
+  width?: number;
+  height?: number;
+  placeholderToken?: string;
+}
+
+export interface ProjectEditorialSpecs {
+  role: string;
+  tooling: string;
+  gridTypography: string;
+  publicationContext: string;
+}
+
+export interface ProjectPrototypeConfig {
+  embedUrl: string;
+  externalUrl?: string;
+  providerLabel: string;
+  placeholderToken: string;
+  statusNote: string;
 }
 
 export interface ProjectMetricItem {
@@ -41,6 +90,8 @@ export interface ProjectItem {
   slug: string;
   title: string;
   tier: ProjectTier;
+  designCategory?: DesignCategory;
+  designIndex?: string;
   clientOrContext: string;
   aspectRatio: ProjectAspectRatio;
   placeholderLabel: string;
@@ -56,6 +107,9 @@ export interface ProjectItem {
   wireframeLabels: string[];
   heroMedia?: ProjectThemeMedia;
   galleryScreens?: ProjectScreenItem[];
+  spreads?: ProjectSpreadItem[];
+  editorialSpecs?: ProjectEditorialSpecs;
+  prototype?: ProjectPrototypeConfig;
   metrics?: ProjectMetricItem[];
   architectureHeading?: string;
   architectureTag?: string;
@@ -84,7 +138,7 @@ export const PROJECTS: ProjectItem[] = [
       'FEFO/FIFO Inventory',
       'Analytics',
     ],
-    role: 'Co-Researcher, UI/UX Designer & Systems Architect',
+    role: 'Lead Developer, UI/UX Designer & Systems Architect',
     buildApproach:
       'Lead UX, 4-Layer Architecture & Manual QA + Agentic AI-Assisted Implementation',
     stack: [
@@ -740,6 +794,470 @@ export const PROJECTS: ProjectItem[] = [
     liveUrl: 'https://boostedbycaffeine.github.io/aSEEt-/',
     liveLabel: 'Launch Studio',
     repoUrl: 'https://github.com/BoostedByCaffeine/aSEEt-.git',
+  },
+  {
+    id: 'design-school-magazine',
+    index: '05',
+    designIndex: '01',
+    slug: 'school-magazine-editorial',
+    title: 'G6 PPC Midterms Magazine: INFLUENCE',
+    tier: 'design',
+    designCategory: 'editorial-print',
+    clientOrContext: 'Issue No. 6 · March 2025 · Transforming Culture and Advocacy',
+    aspectRatio: '4:3',
+    placeholderLabel: 'INFLUENCE Issue No. 6 · Editorial Print',
+    placeholderTone: 'light-gray',
+    iconType: 'book-open',
+    tags: ['Editorial Print', 'Magazine Layout', 'Typography', 'Art Direction'],
+    role: 'Layout Artist & Editorial Designer',
+    buildApproach:
+      'Editorial Grid Composition, Visual Contrast & Print-Ready Issue Layout',
+    stack: ['Editorial Layout', 'Typography', 'Print Grid', 'Photo Direction'],
+    summary:
+      'Editorial art direction and layout for Issue No. 6 of INFLUENCE (March 2025), examining how social media shapes Philippine culture, body positivity, SOGIE, and women empowerment.',
+    problemStatement:
+      'Midterm editorial issues require cohesive visual pacing so multi-author advocacy essays feel unified rather than stitched together. INFLUENCE establishes crisp serif mastheads, vertical strip directory navigation, and high-contrast asymmetric spreads across its cover, contents index, and feature pages.',
+    heroMedia: {
+      lightSrc: '/assets/aistudio/image_2a4b7bdb.png',
+      darkSrc: '/assets/aistudio/image_2a4b7bdb.png',
+      alt: 'INFLUENCE Issue No. 6 March 2025 magazine cover featuring a classical marble sculpture reading a laptop over crumpled paper grain',
+      caption: 'G6 PPC Midterms Magazine — INFLUENCE (Issue No. 6 · March 2025)',
+      width: 502,
+      height: 657,
+      fit: 'contain',
+    },
+    editorialSpecs: {
+      role: 'Layout Artist & Editorial Designer',
+      tooling: 'Editorial Page Layout, Typography & Photo Compositing',
+      gridTypography:
+        'Modular vertical strip contents index · High-contrast serif display mastheads paired with uppercase geometric sans feature blocks',
+      publicationContext:
+        'G6 PPC Midterms Magazine: INFLUENCE · Issue No. 6 (March 2025)',
+    },
+    spreads: [
+      {
+        id: 'mag-cover',
+        index: '01',
+        label: 'Cover',
+        title: 'INFLUENCE — Transforming Culture and Advocacy (Issue No. 6)',
+        caption:
+          'Front cover composition juxtaposing a classical marble bust at a laptop over tactile paper grain, anchored by bold serif display lettering, Issue No. 6 folio (March 2025), and print barcode.',
+        imageSrc: '/assets/aistudio/image_2a4b7bdb.png',
+        alt: 'INFLUENCE Issue No. 6 magazine cover with classical marble bust and laptop',
+        aspectRatio: '3:4',
+        orientation: 'portrait',
+        width: 502,
+        height: 657,
+      },
+      {
+        id: 'mag-toc',
+        index: '02',
+        label: 'Contents',
+        title: 'Find Inside — Table of Contents',
+        caption:
+          'Five-column vertical photographic strip directory indexing Philippine Culture (01), Body Positivity (03), SOGIE (04), Women Empowerment (06), and Gender Equality (08).',
+        imageSrc: '/assets/aistudio/image_9bb7c0d1.png',
+        alt: 'INFLUENCE Table of Contents page displaying five numbered photographic strips from 01 to 08',
+        aspectRatio: '3:4',
+        orientation: 'portrait',
+        width: 500,
+        height: 650,
+      },
+      {
+        id: 'mag-feature-06',
+        index: '03',
+        label: 'Page 06',
+        title: 'Effects of Social Media in Women Empowerment',
+        caption:
+          'Feature page (written by Ella Kim Magalona & Lea Jean Camaing) pairing an asymmetric split-color portrait band with uppercase body copy and a framed bottom pull-quote.',
+        imageSrc: '/assets/aistudio/image_0674c914.png',
+        alt: 'Page 06 feature layout titled Effects of Social Media in Women Empowerment with cut-out portrait and pull quote',
+        aspectRatio: '3:4',
+        orientation: 'portrait',
+        width: 505,
+        height: 648,
+      },
+    ],
+    uxDecisions: [
+      'Juxtaposed classical marble imagery with modern digital hardware on the cover to establish the issue theme—how digital influence reshapes cultural advocacy.',
+      'Structured the Table of Contents as five aligned vertical photo slices paired with tabular page numbers (01, 03, 04, 06, 08) for immediate visual scanning.',
+      'Balanced heavy photographic cut-outs on interior feature pages against clean margin breathing room and anchored pull-quote rules.',
+    ],
+    wireframeLabels: [
+      'Issue No. 6 Cover Plate',
+      'Find Inside — Table of Contents',
+      'Page 06 — Women Empowerment Feature',
+    ],
+    liveUrl:
+      'https://drive.google.com/drive/folders/1Ym92boVHJiyhFJeT_48Av7RLaDPvFYNw?usp=sharing',
+    liveLabel: 'Open Magazine Drive',
+  },
+  {
+    id: 'design-figma-01',
+    index: '06',
+    designIndex: '02',
+    slug: 'figma-uiux-template-01',
+    title: 'Slide Study (2024)',
+    tier: 'design',
+    designCategory: 'figma-uiux',
+    clientOrContext: 'Figma Interactive Destination Carousel Study · 2024',
+    aspectRatio: '4:3',
+    placeholderLabel: 'Slide Study (2024) — Figma Prototype',
+    placeholderTone: 'mid-gray',
+    iconType: 'figma',
+    tags: ['Figma UI/UX', 'Smart Animate', 'Carousel', 'Prototype'],
+    role: 'UI/UX Designer',
+    buildApproach:
+      'Full-Bleed Scenic Transitions, Tonal Sync & Smart Animate Deck',
+    stack: ['Figma', 'Smart Animate', 'Auto Layout', 'Interactive Prototype'],
+    summary:
+      'Interactive Figma carousel study highlighting Philippine natural landmarks (Chocolate Hills & Mayon Volcano) with full-bleed backdrop swaps and synchronized card deck motion.',
+    problemStatement:
+      'Static travel hero banners rarely communicate spatial depth or destination atmosphere. Slide Study explores fluid Smart Animate transitions between full-viewport scenic photography, tonal button accents derived from each landscape, and an overlapping horizontal card rail.',
+    heroMedia: {
+      lightSrc: '/assets/aistudio/image_c1b7b34f.png',
+      darkSrc: '/assets/aistudio/image_c1b7b34f.png',
+      alt: 'Slide Study 2024 Figma prototype displaying Chocolate Hills full-bleed hero, bold display typography, and destination card rail',
+      caption: 'Slide Study (2024) — Chocolate Hills Destination Frame',
+      width: 1798,
+      height: 910,
+    },
+    galleryScreens: [
+      {
+        id: 'slide-study-chocolate-hills',
+        index: '01',
+        title: 'Chocolate Hills — Active Slide Frame',
+        subtitle:
+          'Full-bleed opening view with bold uppercase display typography, dark gradient scrim for body copy contrast, Explore Now CTA + bookmark button, 4-dot progress indicator, and preview cards.',
+        lightSrc: '/assets/aistudio/image_c1b7b34f.png',
+        darkSrc: '/assets/aistudio/image_c1b7b34f.png',
+        alt: 'Chocolate Hills slide frame in Figma Slide Study 2024 prototype',
+        orientation: 'landscape',
+        width: 1798,
+        height: 910,
+      },
+      {
+        id: 'slide-study-mayon',
+        index: '02',
+        title: 'Mayon Volcano — Tonal Backdrop Transition',
+        subtitle:
+          'Animated next state shifting both the backdrop photograph and warm dusk button palette dynamically as Mayon Volcano moves into the active framed card.',
+        lightSrc: '/assets/aistudio/image_21a9c383.png',
+        darkSrc: '/assets/aistudio/image_21a9c383.png',
+        alt: 'Mayon Volcano slide frame showing synchronized dusk color accent and rotated card queue',
+        orientation: 'landscape',
+        width: 1795,
+        height: 900,
+      },
+    ],
+    prototype: {
+      embedUrl:
+        'https://www.figma.com/embed?embed_host=share&url=https%3A%2F%2Fwww.figma.com%2Fproto%2FZAic5BLAW3x0x69l4SORgo%2FSlide-study%3Fnode-id%3D6-451%26p%3Df%26t%3D1kee5hXqkrBTTfM3-1%26scaling%3Dmin-zoom%26content-scaling%3Dfixed%26page-id%3D0%253A1',
+      externalUrl:
+        'https://www.figma.com/proto/ZAic5BLAW3x0x69l4SORgo/Slide-study?node-id=6-451&p=f&t=1kee5hXqkrBTTfM3-1&scaling=min-zoom&content-scaling=fixed&page-id=0%3A1',
+      providerLabel: 'Figma Interactive Prototype',
+      placeholderToken: 'Figma · Slide Study (2024)',
+      statusNote:
+        'Interactive Smart Animate prototype hosted on Figma (click Load Interactive Prototype above or Open in Figma).',
+    },
+    uxDecisions: [
+      'Grounded bold white headline legibility over busy scenic photography using a calibrated lower vertical dark vignette.',
+      'Synchronized foreground CTA surface colors to echo the dominant atmospheric tone of each selected landmark.',
+      'Used an active white-bordered foreground card scale cue alongside bottom dot indicators to orient users inside the deck.',
+    ],
+    wireframeLabels: [
+      'Chocolate Hills — Active Frame',
+      'Mayon Volcano — Animated State',
+    ],
+    liveUrl:
+      'https://www.figma.com/proto/ZAic5BLAW3x0x69l4SORgo/Slide-study?node-id=6-451&p=f&t=1kee5hXqkrBTTfM3-1&scaling=min-zoom&content-scaling=fixed&page-id=0%3A1',
+    liveLabel: 'Open in Figma',
+  },
+  {
+    id: 'design-figma-02',
+    index: '07',
+    designIndex: '03',
+    slug: 'figma-uiux-template-02',
+    title: 'Jujutsu Kaisen Themed Slide Study (2024)',
+    tier: 'design',
+    designCategory: 'figma-uiux',
+    clientOrContext: 'Figma Character Spotlight Carousel Experiment · 2024',
+    aspectRatio: '4:3',
+    placeholderLabel: 'JJK Slide Study (2024) — Figma Prototype',
+    placeholderTone: 'soft-gray',
+    iconType: 'figma',
+    tags: ['Figma UI/UX', 'Character UI', 'Smart Animate', 'Prototype'],
+    role: 'UI/UX Designer',
+    buildApproach:
+      'Themed Character Cards, Serif Display Contrast & Figma Smart Animate',
+    stack: ['Figma', 'Smart Animate', 'Editorial Serif', 'Prototyping'],
+    summary:
+      'Anime-themed Figma slide prototype spotlighting Jujutsu Kaisen special grade sorcerers through layered artwork backdrops, high-contrast serif titles, and interactive card swapping.',
+    problemStatement:
+      'Extending the slide-deck motion study into stylized character UI, this prototype experiments with contrasting anime illustrations, dark atmospheric overlays, and crisp editorial typography across Satoru Gojo, Yuji Itadori, Sukuna, and Yuta Okkotsu states.',
+    heroMedia: {
+      lightSrc: '/assets/aistudio/image_2f80e61a.png',
+      darkSrc: '/assets/aistudio/image_2f80e61a.png',
+      alt: 'Jujutsu Kaisen Themed Slide Study 2024 Figma prototype featuring Satoru Gojo artwork and interactive card carousel',
+      caption: 'Jujutsu Kaisen Slide Study (2024) — Satoru Gojo Spotlight',
+      width: 1802,
+      height: 1025,
+    },
+    galleryScreens: [
+      {
+        id: 'jjk-gojo-slide',
+        index: '01',
+        title: 'Satoru Gojo — Primary Spotlight State',
+        subtitle:
+          'Pairs high-impact serif display lettering and concise lore summary with a teal Explore button, glowing portrait card, and queued red Sukuna preview frame.',
+        lightSrc: '/assets/aistudio/image_2f80e61a.png',
+        darkSrc: '/assets/aistudio/image_2f80e61a.png',
+        alt: 'Satoru Gojo active slide inside Jujutsu Kaisen Themed Slide Study prototype',
+        orientation: 'landscape',
+        width: 1802,
+        height: 1025,
+      },
+      {
+        id: 'jjk-yuta-slide',
+        index: '02',
+        title: 'Yuta — Synchronized Backdrop & Nav Header',
+        subtitle:
+          'Advancing the deck updates the full-bleed background illustration, swaps header links (Discover, Contents, About) with the AV emblem, and elevates Yuta into the active frame.',
+        lightSrc: '/assets/aistudio/image_7df0eb5e.png',
+        darkSrc: '/assets/aistudio/image_7df0eb5e.png',
+        alt: 'Yuta character frame in Jujutsu Kaisen Slide Study with AV header monogram',
+        orientation: 'landscape',
+        width: 1807,
+        height: 1010,
+      },
+    ],
+    prototype: {
+      embedUrl:
+        'https://www.figma.com/embed?embed_host=share&url=https%3A%2F%2Fwww.figma.com%2Fproto%2FH07hfZouDFlkUxCNfh2AU9%2FSide-project%3Ft%3D82v5wqsQtkgRejwa-1%26scaling%3Dmin-zoom%26content-scaling%3Dfixed%26page-id%3D0%253A1%26node-id%3D4-2%26starting-point-node-id%3D4%253A2',
+      externalUrl:
+        'https://www.figma.com/proto/H07hfZouDFlkUxCNfh2AU9/Side-project?t=82v5wqsQtkgRejwa-1&scaling=min-zoom&content-scaling=fixed&page-id=0%3A1&node-id=4-2&starting-point-node-id=4%3A2',
+      providerLabel: 'Figma Interactive Prototype',
+      placeholderToken: 'Figma · JJK Slide Study (2024)',
+      statusNote:
+        'Interactive character slide prototype hosted on Figma (click Load Interactive Prototype above or Open in Figma).',
+    },
+    uxDecisions: [
+      'Balanced dense illustrated backgrounds with soft left-side charcoal gradients so body paragraphs remain clear and legible.',
+      'Reused modular card geometry while adapting accent hues cleanly to each character’s palette.',
+      'Prototyped bidirectional slide transitions with Figma Smart Animate and anchored dot pagination.',
+    ],
+    wireframeLabels: [
+      'Satoru Gojo — Spotlight Frame',
+      'Yuta — Nav & Card Transition',
+    ],
+    liveUrl:
+      'https://www.figma.com/proto/H07hfZouDFlkUxCNfh2AU9/Side-project?t=82v5wqsQtkgRejwa-1&scaling=min-zoom&content-scaling=fixed&page-id=0%3A1&node-id=4-2&starting-point-node-id=4%3A2',
+    liveLabel: 'Open in Figma',
+  },
+  {
+    id: 'design-figma-03',
+    index: '08',
+    designIndex: '04',
+    slug: 'figma-uiux-template-03',
+    title: 'HCI Finals Project: ELYU TRAVELS (2024)',
+    tier: 'design',
+    designCategory: 'figma-uiux',
+    clientOrContext: 'Human-Computer Interaction Finals Prototype · 2024',
+    aspectRatio: '4:3',
+    placeholderLabel: 'ELYU TRAVELS (2024) — HCI Figma Prototype',
+    placeholderTone: 'light-gray',
+    iconType: 'figma',
+    tags: ['Figma UI/UX', 'HCI Finals', 'Booking Flow', 'Prototype'],
+    role: 'UI/UX Designer',
+    buildApproach:
+      'End-to-End Destination Discovery, Property Detail & Booking Flow',
+    stack: ['Figma', 'HCI Ergonomics', 'Search Filtering', 'Interactive Flow'],
+    summary:
+      'Human-Computer Interaction finals UI/UX prototype for ELYU TRAVELS—covering coastal destination discovery, search filtering, multi-photo listing detail, and reservation checkout.',
+    problemStatement:
+      'Designed as an end-to-end HCI course capstone prototype, ELYU TRAVELS streamlines domestic beach stay booking across Philippine destinations—guiding travelers seamlessly from landing overview and searchable regional filters into Casa Del Mar inspection and instant booking.',
+    heroMedia: {
+      lightSrc: '/assets/aistudio/image_94bcf5f8.png',
+      darkSrc: '/assets/aistudio/image_94bcf5f8.png',
+      alt: 'ELYU TRAVELS 2024 HCI Finals Figma prototype landing page over ocean wave framing',
+      caption: 'ELYU TRAVELS (2024) — HCI Finals Booking Prototype',
+      width: 1793,
+      height: 923,
+    },
+    galleryScreens: [
+      {
+        id: 'elyu-hero-landing',
+        index: '01',
+        title: 'Landing Page & Brand Navigation',
+        subtitle:
+          'Top bar navigation (Home, Travel Types, Destinations, About Us, Sign In) paired with bold introductory hero typography and booking credibility indicators.',
+        lightSrc: '/assets/aistudio/image_94bcf5f8.png',
+        darkSrc: '/assets/aistudio/image_94bcf5f8.png',
+        alt: 'ELYU TRAVELS landing screen showing headline, navigation bar, and travel metrics',
+        orientation: 'landscape',
+        width: 1793,
+        height: 923,
+      },
+      {
+        id: 'elyu-destinations-grid',
+        index: '02',
+        title: 'Destinations Search & Regional Grid',
+        subtitle:
+          'Centered destination search pill and region dropdown paired with a 4-column card grid (Nasugbu, General Luna, Malay, Mabini) showing distances, nightly PHP rates, and discount tags.',
+        lightSrc: '/assets/aistudio/image_673fdb73.png',
+        darkSrc: '/assets/aistudio/image_673fdb73.png',
+        alt: 'ELYU TRAVELS destinations grid with search input and Philippine coastal stay listings',
+        orientation: 'landscape',
+        width: 1807,
+        height: 923,
+      },
+      {
+        id: 'elyu-property-overview',
+        index: '03',
+        title: 'Casa Del Mar — Listing & Photo Bento',
+        subtitle:
+          'Detail page displaying a 5-photo architectural gallery mosaic, guest/bedroom capacity specs, 4.6 review badge, nightly PHP rate, and sleeping quarters preview.',
+        lightSrc: '/assets/aistudio/image_41069411.png',
+        darkSrc: '/assets/aistudio/image_41069411.png',
+        alt: 'Casa Del Mar listing detail screen with 5-photo gallery and bedroom layout cards',
+        orientation: 'landscape',
+        width: 1755,
+        height: 917,
+      },
+      {
+        id: 'elyu-booking-amenities',
+        index: '04',
+        title: 'Reservation Card, Amenities & Host Info',
+        subtitle:
+          'Sticky reservation panel with guest selector and Book Now button beside a scannable iconographic amenities matrix and verified host card.',
+        lightSrc: '/assets/aistudio/image_9f30f8ca.png',
+        darkSrc: '/assets/aistudio/image_9f30f8ca.png',
+        alt: 'Casa Del Mar booking panel, amenities list, and host details section in ELYU TRAVELS',
+        orientation: 'landscape',
+        width: 1792,
+        height: 912,
+      },
+    ],
+    prototype: {
+      embedUrl:
+        'https://www.figma.com/embed?embed_host=share&url=https%3A%2F%2Fwww.figma.com%2Fproto%2FC6031aq2LdntSxJjrJDMyp%2FELYU-TRAVELS-PROTOTYPE%3Ft%3DP802c6Z2Ay4IJhTa-1%26scaling%3Dmin-zoom%26content-scaling%3Dfixed%26page-id%3D0%253A1%26node-id%3D1-4%26starting-point-node-id%3D1%253A4',
+      externalUrl:
+        'https://www.figma.com/proto/C6031aq2LdntSxJjrJDMyp/ELYU-TRAVELS-PROTOTYPE?t=P802c6Z2Ay4IJhTa-1&scaling=min-zoom&content-scaling=fixed&page-id=0%3A1&node-id=1-4&starting-point-node-id=1%3A4',
+      providerLabel: 'Figma Interactive Prototype',
+      placeholderToken: 'Figma · ELYU TRAVELS (2024)',
+      statusNote:
+        'Interactive HCI travel booking prototype hosted on Figma (click Load Interactive Prototype above or Open in Figma).',
+    },
+    uxDecisions: [
+      'Applied progressive disclosure from broad regional browse cards down into the 5-image Casa Del Mar mosaic and pre-charge reservation calculator.',
+      'Surfaced transparent PHP nightly rates, distance indicators, and capacity counts directly on listing cards to reduce comparison friction.',
+      'Grouped amenities into two balanced columns paired with host response transparency to build booking confidence.',
+    ],
+    wireframeLabels: [
+      'Landing Hero & Nav Bar',
+      'Destinations Search & Grid',
+      'Casa Del Mar Listing & Booking',
+    ],
+    liveUrl:
+      'https://www.figma.com/proto/C6031aq2LdntSxJjrJDMyp/ELYU-TRAVELS-PROTOTYPE?t=P802c6Z2Ay4IJhTa-1&scaling=min-zoom&content-scaling=fixed&page-id=0%3A1&node-id=1-4&starting-point-node-id=1%3A4',
+    liveLabel: 'Open in Figma',
+  },
+  {
+    id: 'design-frontend-prototype-01',
+    index: '09',
+    designIndex: '05',
+    slug: 'frontend-prototype-study',
+    title: 'GNAILED (Grailed-Inspired Prototype)',
+    tier: 'design',
+    designCategory: 'frontend-prototype',
+    clientOrContext:
+      'Pre-Loved Luxury & Archive Streetwear Storefront Prototype',
+    aspectRatio: '4:3',
+    placeholderLabel: 'GNAILED — Frontend Marketplace Prototype',
+    placeholderTone: 'dark-graphite',
+    iconType: 'layout-template',
+    tags: ['Frontend Prototype', 'HTML/CSS/JS', 'E-Commerce UI', 'Dark Mode'],
+    role: 'UI/UX Designer & Frontend Developer',
+    buildApproach:
+      'Obsidian Streetwear Storefront, Brand Catalog & Quick-View Cards',
+    stack: ['HTML', 'CSS', 'JavaScript', 'Responsive UI', 'Editorial Serif'],
+    summary:
+      'Grailed-inspired frontend storefront prototype for authenticated pre-loved luxury streetwear—combining obsidian editorial typography, brand catalog shelves, zoom-inset product cards, and authenticity value tabs.',
+    problemStatement:
+      'Secondary luxury fashion marketplaces often clutter pages with competing banners and low-contrast product specs. GNAILED prototypes an obsidian editorial storefront pairing stark monochrome framing and crisp crimson actions with transparent condition grading, SKU indexing, and multi-point authentication storytelling.',
+    heroMedia: {
+      lightSrc: '/assets/aistudio/image_a4f10be0.png',
+      darkSrc: '/assets/aistudio/image_a4f10be0.png',
+      alt: 'GNAILED Grailed-inspired storefront hero featuring Chrome Hearts hoodies, bold serif display title Luxury Reimagined Pre-Loved, and crimson primary CTA',
+      caption: 'GNAILED — Grailed-Inspired Pre-Loved Luxury Storefront',
+      width: 1902,
+      height: 916,
+    },
+    galleryScreens: [
+      {
+        id: 'gnailed-hero',
+        index: '01',
+        title: 'Storefront Hero & Editorial Navigation',
+        subtitle:
+          'Full-bleed Chrome Hearts garment collage behind a minimal black navigation bar (Home, About, Services, Contact, theme toggle), high-contrast serif headline, and Shop New Arrivals CTA.',
+        lightSrc: '/assets/aistudio/image_a4f10be0.png',
+        darkSrc: '/assets/aistudio/image_a4f10be0.png',
+        alt: 'GNAILED storefront hero page with Chrome Hearts apparel backdrop and serif heading',
+        orientation: 'landscape',
+        width: 1902,
+        height: 916,
+      },
+      {
+        id: 'gnailed-brand-curation',
+        index: '02',
+        title: 'Authentication Checklist & Shop Tees by Brand',
+        subtitle:
+          'Curated, authenticated overview beside textured sleeve detail photography and a 4-column designer showcase (Chrome Hearts, AMI Paris, Polo Ralph Lauren, Louis Vuitton).',
+        lightSrc: '/assets/aistudio/image_c62dd677.png',
+        darkSrc: '/assets/aistudio/image_c62dd677.png',
+        alt: 'GNAILED brand catalog page showing Chrome Hearts, AMI Paris, Polo Ralph Lauren, and Louis Vuitton sections',
+        orientation: 'portrait',
+        width: 760,
+        height: 912,
+      },
+      {
+        id: 'gnailed-quick-view',
+        index: '03',
+        title: 'Archive Product Card & Detail Inset',
+        subtitle:
+          'Monospace product tile (CH x BAPE Collab Tee · ₱8,500 · Size L · 9.5/10 · GNL-CH01) pairing a magnified chest-print zoom inset with a crisp red Quick View bar.',
+        lightSrc: '/assets/aistudio/image_0cd7195d.png',
+        darkSrc: '/assets/aistudio/image_0cd7195d.png',
+        alt: 'GNAILED CH x BAPE Collab Tee product card with magnified crest detail and Quick View action',
+        orientation: 'portrait',
+        width: 340,
+        height: 492,
+      },
+      {
+        id: 'gnailed-about-values',
+        index: '04',
+        title: 'Our Story & Authentication Value Tabs',
+        subtitle:
+          'Two-column editorial brand narrative above interactive tab panels (Authenticity, Sustainability, Community, Quality) detailing 4-step garment inspection guarantees.',
+        lightSrc: '/assets/aistudio/image_490b57ab.png',
+        darkSrc: '/assets/aistudio/image_490b57ab.png',
+        alt: 'GNAILED Our Story and What We Stand For interactive authenticity value tabs',
+        orientation: 'portrait',
+        width: 786,
+        height: 917,
+      },
+    ],
+    uxDecisions: [
+      'Anchored the storefront on an obsidian surface with high-contrast serif display headings and restrained crimson accents strictly for primary shopping actions and active nav indicators.',
+      'Embedded magnified garment-detail insets, condition grades (9.5/10), and monospace SKU codes (GNL-CH01) directly onto catalog cards to accelerate buyer trust.',
+      'Organized brand provenance commitments into interactive tabbed pillars (Authenticity, Sustainability, Community, Quality) rather than wall-of-text paragraphs.',
+    ],
+    wireframeLabels: [
+      'Storefront Hero & Editorial Nav',
+      'Shop Tees by Brand',
+      'Quick View Card & Authentication',
+    ],
+    repoUrl: 'https://github.com/BoostedByCaffeine/GNAILED.git',
   },
 ];
 

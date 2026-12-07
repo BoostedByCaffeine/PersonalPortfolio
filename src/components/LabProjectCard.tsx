@@ -18,7 +18,7 @@ export default function LabProjectCard({
   revealDelay = 0,
 }: LabProjectCardProps) {
   return (
-    <article className="h-full transition-opacity duration-200 [@media(hover:hover)_and_(pointer:fine)]:group-hover/grid:opacity-55 [@media(hover:hover)_and_(pointer:fine)]:hover:!opacity-100">
+    <article className="h-full opacity-100 transition-opacity duration-200 [@media(hover:hover)_and_(pointer:fine)]:group-hover/grid:opacity-[0.78] [@media(hover:hover)_and_(pointer:fine)]:hover:!opacity-100">
       <button
         type="button"
         onClick={() => onSelect(project)}
