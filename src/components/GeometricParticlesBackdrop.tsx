@@ -14,17 +14,25 @@ import { KONAMI_BURST_EVENT } from '../lib/witty';
 const FOCAL_LENGTH = 680;
 const CURSOR_REPEL_RADIUS = 195;
 const CURSOR_REPEL_STRENGTH = 36;
+// Calm ambient particle drift runs cleanly at 30fps (~33ms), halving 2D canvas fill & CPU cost
+const AMBIENT_FRAME_INTERVAL_MS = 1000 / 30;
+const PARTICLE_MAX_DPR = 1.25;
 
 function readDocumentDarkTheme(): boolean {
   if (typeof document === 'undefined') return false;
   return document.documentElement.classList.contains('dark');
 }
 
+function hasOpenDialogModal(): boolean {
+  if (typeof document === 'undefined') return false;
+  return document.querySelector('[role="dialog"]') !== null;
+}
+
 /**
  * Full-page fixed 3D PlayStation-symbol particle layer (`×`, `○`, `△`, `□`).
  * Dynamically clips below `<section id="top">` (the 3D Hero) so shapes float cleanly
- * behind EVERY section below the hero (Main Project, Hobbyist Projects, Design & Editorial,
- * Bio/Stack/GitHub, E-Certificates, and Contact Footer) with zero WebGL contention.
+ * behind EVERY section below the hero with zero WebGL contention and paused execution
+ * when the hero covers the viewport, the tab is hidden, or a modal/drawer is open.
  */
 export default function GeometricParticlesBackdrop() {
   const prefersReducedMotion = useSafeReducedMotion();
@@ -41,17 +49,23 @@ export default function GeometricParticlesBackdrop() {
 
     const isCompactViewport = window.innerWidth < 768;
     const particles: GeometricParticle[] = createParticleField(
-      isCompactViewport ? 24 : 40,
+      isCompactViewport ? 22 : 36,
       202604,
     );
+    // Pre-sort back-to-front once so we never copy/sort on every animation frame
+    particles.sort((a, b) => b.depth - a.depth);
+    const wireframes = particles.map((p) => getShapeWireframe(p.shape));
 
     let width = Math.max(window.innerWidth, 320);
     let height = Math.max(window.innerHeight, 320);
-    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    let dpr = Math.min(window.devicePixelRatio || 1, PARTICLE_MAX_DPR);
     let isDark = readDocumentDarkTheme();
     let isHidden = document.hidden;
+    let isModalOpen = hasOpenDialogModal();
     let rafId: number | null = null;
+    let scrollSyncRafId: number | null = null;
     let lastTime = performance.now();
+    let lastDrawTime = 0;
     let elapsed = 0;
 
     // Region boundaries in viewport coordinates
@@ -72,10 +86,14 @@ export default function GeometricParticlesBackdrop() {
     let dampedNormY = 0;
     let dampedScrollY = window.scrollY;
 
+    // Reusable scratch vectors to eliminate per-particle GC churn
+    const scratchCenter = { x: 0, y: 0, z: 0 };
+    const scratchRotation = { x: 0, y: 0, z: 0 };
+
     const syncCanvasSize = () => {
       width = Math.max(window.innerWidth, 320);
       height = Math.max(window.innerHeight, 320);
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      dpr = Math.min(window.devicePixelRatio || 1, PARTICLE_MAX_DPR);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       canvas.style.width = `${width}px`;
@@ -129,11 +147,22 @@ export default function GeometricParticlesBackdrop() {
       const maxDim = Math.max(width, height);
       const spreadX = width * 0.56;
       const spreadY = height * 0.58;
+      const spanY = height * 1.24;
+      const spanX = width * 1.18;
+      const halfWidth = width * 0.5;
+      const halfHeight = height * 0.5;
+      const repelRadiusSq = CURSOR_REPEL_RADIUS * CURSOR_REPEL_RADIUS;
+      const repelDamp = animate ? 1 - Math.exp(-6.5 * dt) : 1;
+      const largeDimScale = maxDim > 1440 ? 1.12 : 1;
+      const burstRadiusScale = 1 + burstEnergy * 0.25;
 
-      // Sort back-to-front so closer shapes subtly overlap distant ones
-      const ordered = [...particles].sort((a, b) => b.depth - a.depth);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
 
-      for (const p of ordered) {
+      for (let idx = 0; idx < particles.length; idx++) {
+        const p = particles[idx];
+        const wireframe = wireframes[idx];
+
         if (animate) {
           const spinScale = 1 + p.spinBoost * 2.4 + burstEnergy * 9.5;
           p.rotX += p.velRotX * dt * spinScale;
@@ -153,13 +182,11 @@ export default function GeometricParticlesBackdrop() {
           dampedScrollY * (0.06 + nearness * 0.07) -
           elapsed * p.driftSpeedY * 32;
 
-        const spanY = height * 1.24;
         const baseScreenY = p.baseY * spreadY + rawDriftY;
         const wrappedY =
           ((((baseScreenY + spanY * 0.5) % spanY) + spanY) % spanY) -
           spanY * 0.5;
 
-        const spanX = width * 1.18;
         const baseScreenX = p.baseX * spreadX + driftX;
         const wrappedX =
           ((((baseScreenX + spanX * 0.5) % spanX) + spanX) % spanX) -
@@ -171,10 +198,14 @@ export default function GeometricParticlesBackdrop() {
         const parallaxX = -dampedNormX * (14 + nearness * 24) + burstPushX;
         const parallaxY = -dampedNormY * (12 + nearness * 18) + burstPushY;
 
-        const approxScreenX =
-          width * 0.5 + (wrappedX + parallaxX) * (FOCAL_LENGTH / zWorld);
-        const approxScreenY =
-          height * 0.5 + (wrappedY + parallaxY) * (FOCAL_LENGTH / zWorld);
+        const perspective = FOCAL_LENGTH / zWorld;
+        const approxScreenX = halfWidth + (wrappedX + parallaxX) * perspective;
+        const approxScreenY = halfHeight + (wrappedY + parallaxY) * perspective;
+
+        // Skip shapes strictly above the hero clip boundary for extra fill-rate savings
+        if (approxScreenY + p.size * 2.2 < clipTop) {
+          continue;
+        }
 
         // Soft local cursor repulsion + gentle spin boost
         let targetOffX = 0;
@@ -184,10 +215,7 @@ export default function GeometricParticlesBackdrop() {
           const dx = approxScreenX - pointerTargetX;
           const dy = approxScreenY - pointerTargetY;
           const distSq = dx * dx + dy * dy;
-          if (
-            distSq > 0.01 &&
-            distSq < CURSOR_REPEL_RADIUS * CURSOR_REPEL_RADIUS
-          ) {
+          if (distSq > 0.01 && distSq < repelRadiusSq) {
             const dist = Math.sqrt(distSq);
             const falloff = 1 - dist / CURSOR_REPEL_RADIUS;
             const force =
@@ -201,28 +229,24 @@ export default function GeometricParticlesBackdrop() {
           }
         }
 
-        const repelDamp = animate ? 1 - Math.exp(-6.5 * dt) : 1;
         p.offsetX += (targetOffX - p.offsetX) * repelDamp;
         p.offsetY += (targetOffY - p.offsetY) * repelDamp;
         p.spinBoost += (targetSpin - p.spinBoost) * repelDamp;
 
-        const center = {
-          x: wrappedX + parallaxX + p.offsetX,
-          y: wrappedY + parallaxY + p.offsetY,
-          z: zWorld,
-        };
-        const rotation = { x: p.rotX, y: p.rotY, z: p.rotZ };
-        const wireframe = getShapeWireframe(p.shape);
-        const radius =
-          p.size *
-          (maxDim > 1440 ? 1.12 : 1) *
-          (1 + burstEnergy * 0.25);
+        scratchCenter.x = wrappedX + parallaxX + p.offsetX;
+        scratchCenter.y = wrappedY + parallaxY + p.offsetY;
+        scratchCenter.z = zWorld;
+        scratchRotation.x = p.rotX;
+        scratchRotation.y = p.rotY;
+        scratchRotation.z = p.rotZ;
+
+        const radius = p.size * largeDimScale * burstRadiusScale;
 
         const projected: ProjectedPoint[] = wireframe.vertices.map((v) =>
           projectParticlePoint(
             v,
-            center,
-            rotation,
+            scratchCenter,
+            scratchRotation,
             radius,
             width,
             height,
@@ -237,9 +261,6 @@ export default function GeometricParticlesBackdrop() {
         const baseAlpha = useLightStroke
           ? 0.07 + nearness * 0.11 + p.spinBoost * 0.055 + burstEnergy * 0.14
           : 0.08 + nearness * 0.12 + p.spinBoost * 0.06 + burstEnergy * 0.14;
-
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
 
         // Back face & 3D extrusion depth struts
         ctx.strokeStyle = `rgba(${strokeRgb}, ${(baseAlpha * 0.48).toFixed(3)})`;
@@ -270,11 +291,22 @@ export default function GeometricParticlesBackdrop() {
       }
     };
 
+    const canAnimate = () =>
+      !isHidden && !prefersReducedMotion && !isHeroCoveringViewport && !isModalOpen;
+
     const tick = (now: number) => {
       rafId = null;
-      if (isHidden || prefersReducedMotion || isHeroCoveringViewport) return;
-      const dt = Math.min(Math.max((now - lastTime) / 1000, 0.001), 0.05);
+      if (!canAnimate()) return;
+
+      const minInterval = burstEnergy > 0.05 ? 16 : AMBIENT_FRAME_INTERVAL_MS;
+      if (lastDrawTime > 0 && now - lastDrawTime < minInterval - 2) {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+
+      const dt = Math.min(Math.max((now - lastTime) / 1000, 0.001), 0.066);
       lastTime = now;
+      lastDrawTime = now;
       elapsed += dt;
       drawFrame(dt, true);
       rafId = requestAnimationFrame(tick);
@@ -286,7 +318,7 @@ export default function GeometricParticlesBackdrop() {
         drawFrame(0, false);
         return;
       }
-      if (!isHidden && !isHeroCoveringViewport) {
+      if (canAnimate()) {
         if (rafId === null) {
           lastTime = performance.now();
           rafId = requestAnimationFrame(tick);
@@ -297,12 +329,16 @@ export default function GeometricParticlesBackdrop() {
     };
 
     const handleScroll = () => {
-      syncClipBounds();
-      if (prefersReducedMotion) {
-        drawFrame(0, false);
-      } else {
-        syncLoop();
-      }
+      if (scrollSyncRafId !== null) return;
+      scrollSyncRafId = requestAnimationFrame(() => {
+        scrollSyncRafId = null;
+        syncClipBounds();
+        if (prefersReducedMotion) {
+          drawFrame(0, false);
+        } else {
+          syncLoop();
+        }
+      });
     };
 
     const handlePointerMove = (event: PointerEvent) => {
@@ -353,6 +389,20 @@ export default function GeometricParticlesBackdrop() {
       attributeFilter: ['class'],
     });
 
+    const modalObserver = new MutationObserver(() => {
+      const nextModalOpen = hasOpenDialogModal();
+      if (nextModalOpen !== isModalOpen) {
+        isModalOpen = nextModalOpen;
+        syncLoop();
+      }
+    });
+    modalObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['role'],
+    });
+
     window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerleave', handlePointerLeave, { passive: true });
@@ -365,7 +415,12 @@ export default function GeometricParticlesBackdrop() {
 
     return () => {
       stopLoop();
+      if (scrollSyncRafId !== null) {
+        cancelAnimationFrame(scrollSyncRafId);
+        scrollSyncRafId = null;
+      }
       themeObserver.disconnect();
+      modalObserver.disconnect();
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerleave', handlePointerLeave);

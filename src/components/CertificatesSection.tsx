@@ -230,7 +230,7 @@ export default function CertificatesSection() {
                   ease: EDITORIAL_EASE,
                 }}
                 onClick={handleClose}
-                className="fixed inset-0 z-[75] flex items-center justify-center bg-[#09090B]/88 p-3 backdrop-blur-[4px] sm:p-6 lg:p-8"
+                className="fixed inset-0 z-[75] flex items-center justify-center bg-[#09090B]/92 p-3 sm:p-6 lg:p-8"
               >
             <motion.div
               key={activeCertificate.id}

@@ -8,21 +8,25 @@ import { AudioSynth } from './AudioSynth';
 export interface DiskApp {
   id: string;
   phosphorTint: string;
+  /** Optional update cadence in Hz (defaults to 30fps for interactive games). */
+  targetFps?: number;
   init(ctx: CanvasRenderingContext2D, audio: AudioSynth): void;
   update(dt: number): void;
   render(ctx: CanvasRenderingContext2D): void;
+  /** Optional lightweight frame key; when unchanged, ScreenBridge skips 2D redraw and GPU texture upload. */
+  getRenderSignature?(): string;
   onPointer?(type: 'down' | 'move' | 'up', x: number, y: number): void;
   onKey?(type: 'down' | 'up', code: string): void;
   setPaused?(paused: boolean): void;
   destroy?(): void;
 }
 
-const TARGET_STEP_SECONDS = 1 / 30;
+const DEFAULT_TARGET_FPS = 30;
 
 /**
  * Manages the fixed 640×480 offscreen 2D canvas streamed into the 3D CRT shader.
- * Updates active DiskApp at a stable 30fps cadence and flags dirty frames so
- * Three.js CanvasTexture uploads only occur when new pixels are drawn.
+ * Updates active DiskApp at its calibrated cadence (30fps for games, 2fps for Idle BIOS)
+ * and flags dirty frames only when pixels actually change.
  */
 export class ScreenBridge {
   public readonly canvas: HTMLCanvasElement;
@@ -32,6 +36,7 @@ export class ScreenBridge {
   private activeApp: DiskApp | null = null;
   private accumulator = 0;
   private paused = false;
+  private lastRenderSignature: string | null = null;
   private onFrameRendered?: () => void;
 
   constructor(audio: AudioSynth, onFrameRendered?: () => void) {
@@ -57,6 +62,29 @@ export class ScreenBridge {
     return this.activeApp?.phosphorTint ?? IDLE_PHOSPHOR_TINT;
   }
 
+  private getStepIntervalSeconds(): number {
+    const fps = this.activeApp?.targetFps ?? DEFAULT_TARGET_FPS;
+    return 1 / Math.max(1, Math.min(60, fps));
+  }
+
+  private commitRender(force: boolean): boolean {
+    if (!this.activeApp) return false;
+    if (!force && this.activeApp.getRenderSignature) {
+      const nextSig = this.activeApp.getRenderSignature();
+      if (nextSig === this.lastRenderSignature) {
+        return false;
+      }
+      this.lastRenderSignature = nextSig;
+    } else {
+      this.lastRenderSignature = this.activeApp.getRenderSignature
+        ? this.activeApp.getRenderSignature()
+        : null;
+    }
+    this.activeApp.render(this.ctx);
+    this.onFrameRendered?.();
+    return true;
+  }
+
   public mountApp(app: DiskApp): void {
     if (this.activeApp) {
       this.activeApp.destroy?.();
@@ -64,18 +92,17 @@ export class ScreenBridge {
     this.activeApp = app;
     this.paused = false;
     this.accumulator = 0;
+    this.lastRenderSignature = null;
     this.ctx.imageSmoothingEnabled = false;
     app.init(this.ctx, this.audio);
-    app.render(this.ctx);
-    this.onFrameRendered?.();
+    this.commitRender(true);
   }
 
   public setPaused(paused: boolean): void {
     this.paused = paused;
     this.activeApp?.setPaused?.(paused);
     if (this.activeApp) {
-      this.activeApp.render(this.ctx);
-      this.onFrameRendered?.();
+      this.commitRender(true);
     }
   }
 
@@ -84,46 +111,40 @@ export class ScreenBridge {
   }
 
   public step(dtSeconds: number): boolean {
-    if (!this.activeApp) return false;
-    const clampedDt = Math.min(Math.max(dtSeconds, 0), 0.1);
+    if (!this.activeApp || this.paused) return false;
+    const stepInterval = this.getStepIntervalSeconds();
+    const clampedDt = Math.min(Math.max(dtSeconds, 0), 1);
     this.accumulator += clampedDt;
-    if (this.accumulator < TARGET_STEP_SECONDS) {
+    if (this.accumulator < stepInterval) {
       return false;
     }
 
-    const frameDt = Math.min(this.accumulator, 0.1);
-    this.accumulator = this.accumulator % TARGET_STEP_SECONDS;
+    const frameDt = Math.min(this.accumulator, Math.max(stepInterval * 2, 0.1));
+    this.accumulator = this.accumulator % stepInterval;
 
-    if (!this.paused) {
-      this.activeApp.update(frameDt);
-    }
-    this.activeApp.render(this.ctx);
-    this.onFrameRendered?.();
-    return true;
+    this.activeApp.update(frameDt);
+    return this.commitRender(false);
   }
 
   public forceRender(): void {
-    if (!this.activeApp) return;
-    this.activeApp.render(this.ctx);
-    this.onFrameRendered?.();
+    this.commitRender(true);
   }
 
   public onPointer(type: 'down' | 'move' | 'up', x: number, y: number): void {
     if (!this.activeApp) return;
     this.activeApp.onPointer?.(type, x, y);
-    this.activeApp.render(this.ctx);
-    this.onFrameRendered?.();
+    this.commitRender(true);
   }
 
   public onKey(type: 'down' | 'up', code: string): void {
     if (!this.activeApp) return;
     this.activeApp.onKey?.(type, code);
-    this.activeApp.render(this.ctx);
-    this.onFrameRendered?.();
+    this.commitRender(true);
   }
 
   public dispose(): void {
     this.activeApp?.destroy?.();
     this.activeApp = null;
+    this.lastRenderSignature = null;
   }
 }

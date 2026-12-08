@@ -12,6 +12,7 @@ import {
   Moon,
   Pause,
   Play,
+  RotateCcw,
   Sun,
   Volume2,
   VolumeX,
@@ -53,7 +54,11 @@ export default function HeroWorkbench() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<DeskScene | null>(null);
 
+  const reducedMotionRef = useRef(prefersReducedMotion);
+
   const [webglFailed, setWebglFailed] = useState(false);
+  const [contextLost, setContextLost] = useState(false);
+  const [mountAttempt, setMountAttempt] = useState(0);
   const [sceneReady, setSceneReady] = useState(false);
   const [mode, setMode] = useState<WorkbenchMode>('IDLE');
   const [activeDiskId, setActiveDiskId] = useState<DiskId | null>(null);
@@ -73,7 +78,12 @@ export default function HeroWorkbench() {
   const arcadeDisks = useMemo(() => getDisksByGroup('arcade'), []);
   const activeDisk = useMemo(() => getDiskById(activeDiskId), [activeDiskId]);
 
-  // Mount Three.js DeskScene once, connect ResizeObserver, IntersectionObserver, Drawer Suspension & Visibility Pause
+  useEffect(() => {
+    reducedMotionRef.current = prefersReducedMotion;
+    sceneRef.current?.setReducedMotion(prefersReducedMotion);
+  }, [prefersReducedMotion]);
+
+  // Mount Three.js DeskScene once per attempt (never tears down on reduced-motion hydration)
   useEffect(() => {
     const mountEl = canvasMountRef.current;
     const stageEl = stageRef.current;
@@ -88,7 +98,7 @@ export default function HeroWorkbench() {
       scene = new DeskScene({
         container: mountEl,
         initialMood,
-        prefersReducedMotion,
+        prefersReducedMotion: reducedMotionRef.current,
         mobileMode: initialMobile,
         callbacks: {
           onModeChange: (nextMode, nextDiskId) => {
@@ -110,15 +120,21 @@ export default function HeroWorkbench() {
           onInspectChange: (item) => {
             setInspectedItem(item);
           },
+          onContextLostChange: (lost) => {
+            setContextLost(lost);
+          },
           onFirstFrameReady: () => {
-            const settleMs = prefersReducedMotion ? 0 : 420;
+            const settleMs = reducedMotionRef.current ? 0 : 280;
             bootTimerId = window.setTimeout(() => {
               setSceneReady(true);
             }, settleMs);
           },
         },
       });
-    } catch {
+    } catch (error) {
+      if (process.env.NODE_ENV !== 'production') {
+        console.warn('[AV-Workbench] WebGL initialization fallback:', error);
+      }
       queueMicrotask(() => {
         setSceneReady(true);
         setWebglFailed(true);
@@ -159,7 +175,7 @@ export default function HeroWorkbench() {
         if (!entry) return;
         scene.setVisible(entry.isIntersecting);
       },
-      { threshold: 0.05 },
+      { threshold: 0.02 },
     );
     intersectionObserver.observe(stageEl);
 
@@ -191,7 +207,7 @@ export default function HeroWorkbench() {
       scene.dispose();
       sceneRef.current = null;
     };
-  }, [prefersReducedMotion]);
+  }, [mountAttempt]);
 
   // Keyboard routing while CRT is active in PLAYING/INSERTING, or Esc to exit collectible INSPECTING
   useEffect(() => {
@@ -306,16 +322,34 @@ export default function HeroWorkbench() {
     syncProjectDrawerUrl(slug, 'push');
   }, []);
 
+  const handleRetryWorkbench = useCallback(() => {
+    setWebglFailed(false);
+    setContextLost(false);
+    setSceneReady(false);
+    setMountAttempt((prev) => prev + 1);
+  }, []);
+
   if (webglFailed) {
     return (
       <div className="mx-auto max-w-6xl px-6 py-14 lg:px-8">
         <div className="border border-[#E4E4E7] bg-white p-8 dark:border-[#27272A] dark:bg-[#111113]">
-          <p className="font-mono text-xs text-[#71717A] dark:text-[#A1A1AA]">
-            AV // WORKBENCH FALLBACK
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="font-mono text-xs text-[#71717A] dark:text-[#A1A1AA]">
+              AV // WORKBENCH FALLBACK
+            </p>
+            <button
+              type="button"
+              onClick={handleRetryWorkbench}
+              className="inline-flex items-center gap-1.5 rounded-sm border border-[#18181B] px-3 py-1.5 font-mono text-[11px] text-[#18181B] transition-colors hover:bg-[#18181B] hover:text-white dark:border-[#FAFAFA] dark:text-[#FAFAFA] dark:hover:bg-[#FAFAFA] dark:hover:text-[#09090B]"
+            >
+              <RotateCcw className="h-3 w-3" strokeWidth={1.6} />
+              <span>Retry 3D workbench</span>
+            </button>
+          </div>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
-            WebGL is unavailable in this browser context. Inspect the featured
-            work directly below or open any project from the portfolio index.
+            Hardware-accelerated 3D rendering was blocked or unavailable in this
+            browser tab. You can retry the workbench or open any featured
+            project directly below.
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
             {workDisks.map((disk) =>
@@ -356,6 +390,29 @@ export default function HeroWorkbench() {
       <div className="relative h-[46svh] min-h-[310px] max-h-[420px] w-full overflow-hidden bg-[#111114] md:h-[64vh] md:min-h-[490px] md:max-h-[680px]">
         {/* Looped AV BrandMark boot reveal parting on first rendered 3D frame */}
         <WorkbenchBootOverlay ready={sceneReady} />
+
+        {/* Subtle non-blocking notice during transient GPU context recovery */}
+        {contextLost ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-[#111114]/88 px-6 text-center"
+          >
+            <div className="border border-[#2E2E34] bg-[#121215] px-5 py-4">
+              <p className="font-mono text-xs text-[#FAFAFA]">
+                Restoring 3D graphics context...
+              </p>
+              <button
+                type="button"
+                onClick={handleRetryWorkbench}
+                className="mt-3 inline-flex items-center gap-1.5 rounded-sm border border-[#FAFAFA] px-3 py-1.5 font-mono text-[11px] text-[#FAFAFA] transition-colors hover:bg-[#FAFAFA] hover:text-[#09090B]"
+              >
+                <RotateCcw className="h-3 w-3" strokeWidth={1.6} />
+                <span>Reload workbench</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         {/* Dedicated WebGL canvas mount — never shares children with React DOM */}
         <div

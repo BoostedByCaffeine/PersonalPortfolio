@@ -120,7 +120,7 @@ export default function WittyExperienceController() {
             duration: prefersReducedMotion ? 0 : 0.24,
             ease: EDITORIAL_EASE,
           }}
-          className="fixed left-4 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-40 flex max-w-[calc(100vw-5.5rem)] items-center gap-3 border border-[#27272A] bg-[#09090B]/95 px-4 py-3 text-white backdrop-blur-[4px] dark:border-[#E4E4E7] dark:bg-[#FAFAFA]/95 dark:text-[#09090B] sm:left-6 sm:bottom-6 sm:max-w-sm"
+          className="fixed left-4 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-40 flex max-w-[calc(100vw-5.5rem)] items-center gap-3 border border-[#27272A] bg-[#09090B]/98 px-4 py-3 text-white dark:border-[#E4E4E7] dark:bg-[#FAFAFA]/98 dark:text-[#09090B] sm:left-6 sm:bottom-6 sm:max-w-sm"
         >
           <Sparkles className="h-4 w-4 shrink-0" strokeWidth={1.5} />
           <div className="min-w-0 flex-1">

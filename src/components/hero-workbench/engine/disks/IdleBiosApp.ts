@@ -13,6 +13,7 @@ import type { DiskApp } from '../ScreenBridge';
 export class IdleBiosApp implements DiskApp {
   public readonly id = 'idle-bios';
   public readonly phosphorTint = IDLE_PHOSPHOR_TINT;
+  public readonly targetFps = 2;
 
   private elapsed = 0;
   private statusMessage = 'READY · CLICK ANY FLOPPY DISK TO BOOT';
@@ -35,6 +36,14 @@ export class IdleBiosApp implements DiskApp {
         this.statusMessage = 'READY · CLICK ANY FLOPPY DISK TO BOOT';
       }
     }
+  }
+
+  public getRenderSignature(): string {
+    const clockText = new Date().toTimeString().slice(0, 8);
+    const cycle = (this.elapsed % 4.6) / 4.6;
+    const isMonogram = cycle > 0.45 && cycle < 0.92 ? 1 : 0;
+    const showCursor = Math.floor(this.elapsed * 2.4) % 2 === 0 ? 1 : 0;
+    return `${clockText}|${isMonogram}|${showCursor}|${this.statusMessage}`;
   }
 
   public render(ctx: CanvasRenderingContext2D): void {

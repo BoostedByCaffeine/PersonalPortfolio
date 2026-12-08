@@ -24,6 +24,12 @@ import { createCrtMaterial, type CrtMaterialHandle } from './CrtMaterial';
 import type { CollectibleId } from './DeskCollectibles';
 import { buildDeskRig, type DeskRig, type DiskRigEntry } from './DeskGeometry';
 import { RaycastController, type HoverInfo } from './RaycastController';
+import {
+  acquireResilientWebGLContext,
+  computeWorkbenchFrameDecision,
+  computeWorkbenchQualityProfile,
+  type WorkbenchQualityProfile,
+} from './webglContext';
 
 export interface InspectedCollectibleSummary {
   id: CollectibleId;
@@ -39,6 +45,7 @@ export interface DeskSceneCallbacks {
   onLightingMoodChange: (mood: LightingMood) => void;
   onPauseChange: (paused: boolean) => void;
   onInspectChange: (item: InspectedCollectibleSummary | null) => void;
+  onContextLostChange?: (lost: boolean) => void;
   onFirstFrameReady?: () => void;
 }
 
@@ -63,25 +70,11 @@ interface DiskFlightAnimation {
 const IDLE_CAMERA_POS = new THREE.Vector3(0.02, 1.48, 4.78);
 const IDLE_CAMERA_TARGET = new THREE.Vector3(0.0, 0.72, -0.14);
 
-const SOFTWARE_GL_REGEX = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i;
+const INTERACTION_WAKE_MS = 1600;
+const ON_DEMAND_BIOS_POLL_MS = 500;
 
 // Module-scope reusable scratch objects (zero per-frame GC allocation)
 const _keyDummy = new THREE.Object3D();
-
-function detectSoftwareWebGL(
-  gl: WebGLRenderingContext | WebGL2RenderingContext,
-): boolean {
-  try {
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    if (!ext) return false;
-    const rendererStr = String(
-      gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) ?? '',
-    );
-    return SOFTWARE_GL_REGEX.test(rendererStr);
-  } catch {
-    return false;
-  }
-}
 
 async function loadDiskAppInstance(diskId: DiskId): Promise<DiskApp> {
   switch (diskId) {
@@ -138,13 +131,13 @@ export class DeskScene {
 
   private readonly container: HTMLElement;
   private readonly callbacks: DeskSceneCallbacks;
-  private readonly prefersReducedMotion: boolean;
+  private prefersReducedMotion: boolean;
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly controls: OrbitControls;
-  private readonly envRT: THREE.WebGLRenderTarget;
+  private readonly envRT: THREE.WebGLRenderTarget | null;
   private readonly crtHandle: CrtMaterialHandle;
   private readonly rig: DeskRig;
   private readonly raycaster: RaycastController;
@@ -158,6 +151,7 @@ export class DeskScene {
 
   // Runtime state
   private readonly isSoftwareGl: boolean;
+  private readonly qualityProfile: WorkbenchQualityProfile;
   private mode: WorkbenchMode = 'IDLE';
   private activeDiskId: DiskId | null = null;
   private activeCollectibleId: CollectibleId | null = null;
@@ -187,6 +181,8 @@ export class DeskScene {
   private desiredCameraPos = IDLE_CAMERA_POS.clone();
   private desiredCameraTarget = IDLE_CAMERA_TARGET.clone();
   private cameraSettling = false;
+  private lightingSettling = false;
+  private interactionAwakeUntil = 0;
   private lastTickTime = 0;
   private elapsedSeconds = 0;
   private rafId: number | null = null;
@@ -218,37 +214,43 @@ export class DeskScene {
     this.lightingMood = options.initialMood;
     this.mobileMode = options.mobileMode;
 
-    // Probe WebGL renderer capabilities cleanly before constructing the full renderer
-    let probedSoftware = false;
-    try {
-      const probeCanvas = document.createElement('canvas');
-      const probeGl =
-        probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
-      if (probeGl) {
-        probedSoftware = detectSoftwareWebGL(probeGl);
-        probeGl.getExtension('WEBGL_lose_context')?.loseContext();
-      }
-    } catch {
-      probedSoftware = false;
+    // Acquire a resilient WebGL context on the single live canvas (no throwaway probe context)
+    const canvas = document.createElement('canvas');
+    const acquired = acquireResilientWebGLContext(canvas);
+    if (!acquired) {
+      throw new Error('Unable to acquire WebGL2 or WebGL1 rendering context');
     }
-    this.isSoftwareGl = probedSoftware;
+
+    this.isSoftwareGl = acquired.isSoftwareGl;
+    this.qualityProfile = computeWorkbenchQualityProfile({
+      isSoftwareGl: acquired.isSoftwareGl,
+      isWebGL2: acquired.isWebGL2,
+      mobileMode: this.mobileMode,
+      devicePixelRatio:
+        typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+      hardwareConcurrency:
+        typeof navigator !== 'undefined'
+          ? navigator.hardwareConcurrency
+          : undefined,
+    });
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      canvas,
+      context: acquired.gl,
+      antialias: acquired.antialias,
       alpha: false,
-      powerPreference: 'high-performance',
+      powerPreference: acquired.powerPreference,
+      failIfMajorPerformanceCaveat: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.enabled = this.qualityProfile.enableShadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // Update shadow map on demand only when shadow casters move (saves ~40% GPU cost per frame)
     this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.shadowMap.needsUpdate = true;
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5),
-    );
+    this.renderer.shadowMap.needsUpdate = this.qualityProfile.enableShadows;
+    this.renderer.setPixelRatio(this.qualityProfile.dprCap);
 
     const width = Math.max(this.container.clientWidth, 320);
     const height = Math.max(this.container.clientHeight, 320);
@@ -258,16 +260,26 @@ export class DeskScene {
     this.renderer.domElement.style.display = 'block';
     this.container.appendChild(this.renderer.domElement);
 
-    // Procedural RoomEnvironment reflections for machined metal & matte chassis
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const roomEnv = new RoomEnvironment();
-    this.envRT = pmrem.fromScene(roomEnv, 0.04);
-    roomEnv.dispose();
-    pmrem.dispose();
+    // Procedural RoomEnvironment reflections (guarded so WebGL1/restricted float FBO drivers never crash)
+    let envRenderTarget: THREE.WebGLRenderTarget | null = null;
+    if (this.qualityProfile.useEnvironmentMap) {
+      try {
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        const roomEnv = new RoomEnvironment();
+        envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
+        roomEnv.dispose();
+        pmrem.dispose();
+      } catch {
+        envRenderTarget = null;
+      }
+    }
+    this.envRT = envRenderTarget;
 
     this.scene = new THREE.Scene();
-    this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.82;
+    if (this.envRT) {
+      this.scene.environment = this.envRT.texture;
+      this.scene.environmentIntensity = 0.82;
+    }
 
     this.camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 40);
     this.camera.position.copy(IDLE_CAMERA_POS);
@@ -287,7 +299,10 @@ export class DeskScene {
     this.idleBios = new IdleBiosApp();
 
     // Build modular 3D workbench rig (including keyboard, mini joystick, AquaFlask, forward lamp)
-    this.rig = buildDeskRig(this.crtHandle.material, !this.isSoftwareGl);
+    this.rig = buildDeskRig(
+      this.crtHandle.material,
+      this.qualityProfile.enableShadows,
+    );
     this.scene.add(this.rig.root);
 
     this.aquaFlaskTargetRotY = this.rig.aquaFlask.restRotationY;
@@ -307,9 +322,12 @@ export class DeskScene {
     );
     this.lampSpotLight.position.copy(this.rig.lamp.lampHeadWorldPos);
     this.lampSpotLight.target.position.copy(this.rig.lamp.lampTargetWorldPos);
-    if (!this.isSoftwareGl) {
+    if (this.qualityProfile.enableShadows) {
       this.lampSpotLight.castShadow = true;
-      this.lampSpotLight.shadow.mapSize.set(1024, 1024);
+      this.lampSpotLight.shadow.mapSize.set(
+        this.qualityProfile.shadowMapSize,
+        this.qualityProfile.shadowMapSize,
+      );
       this.lampSpotLight.shadow.bias = -0.0004;
       this.lampSpotLight.shadow.normalBias = 0.015;
     }
@@ -333,12 +351,14 @@ export class DeskScene {
     this.controls.target.copy(IDLE_CAMERA_TARGET);
     this.controls.enableZoom = false;
     this.controls.enablePan = false;
-    this.controls.enableDamping = !this.isSoftwareGl;
+    this.controls.enableDamping = this.qualityProfile.enableDamping;
     this.controls.dampingFactor = 0.06;
     this.controls.minAzimuthAngle = -0.44;
     this.controls.maxAzimuthAngle = 0.44;
     this.controls.minPolarAngle = 1.08;
     this.controls.maxPolarAngle = 1.55;
+    this.controls.addEventListener('start', this.handleControlsActivity);
+    this.controls.addEventListener('change', this.handleControlsActivity);
     this.controls.update();
 
     // Boot lightweight monochrome AV // BIOS standby screen immediately (keeps heavy arcade chunks out of initial bundle)
@@ -374,6 +394,7 @@ export class DeskScene {
       onHoverChange: (hover) => {
         this.hoveredId = hover?.id ?? null;
         this.hoveredKind = hover?.kind ?? null;
+        this.wakeInteraction();
         this.callbacks.onHoverChange(hover);
       },
       onDiskClick: (diskId) => {
@@ -402,6 +423,7 @@ export class DeskScene {
         this.insertDisk(DEFAULT_AUTO_BOOT_DISK_ID);
       },
       onCrtPointer: (type, x, y) => {
+        this.wakeInteraction();
         this.screenBridge.onPointer(type, x, y);
       },
     });
@@ -416,7 +438,11 @@ export class DeskScene {
     );
 
     if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
+      try {
+        this.renderer.compile(this.scene, this.camera);
+      } catch {
+        // Ignore non-fatal shader pre-compile quirks on constrained drivers
+      }
     }
 
     this.lastTickTime = performance.now();
@@ -427,7 +453,13 @@ export class DeskScene {
         this.callbacks.onFirstFrameReady?.();
       }
     });
-    this.scheduleNextFrame();
+    this.scheduleNextFrame(false, false);
+  }
+
+  public setReducedMotion(reduced: boolean): void {
+    if (this.prefersReducedMotion === reduced) return;
+    this.prefersReducedMotion = reduced;
+    this.wakeInteraction(250);
   }
 
   public getMode(): WorkbenchMode {
@@ -445,7 +477,9 @@ export class DeskScene {
   public setLightingMood(mood: LightingMood): void {
     if (this.lightingMood === mood) return;
     this.lightingMood = mood;
-    this.applyLightingTargets(mood, false);
+    this.applyLightingTargets(mood, this.prefersReducedMotion);
+    this.lightingSettling = !this.prefersReducedMotion;
+    this.wakeInteraction();
     this.callbacks.onLightingMoodChange(mood);
   }
 
@@ -634,6 +668,7 @@ export class DeskScene {
     this.pendingDiskPromise = { diskId, promise: loadDiskAppInstance(diskId) };
     this.rig.driveLedMat.emissiveIntensity = 2.0;
     this.shadowNeedsUpdate = true;
+    this.wakeInteraction();
 
     // Smooth 3-point CubicBezierCurve3 arcing from resting transform into drive slot
     const startPos = entry.group.position.clone();
@@ -691,6 +726,7 @@ export class DeskScene {
     this.mode = 'EJECTING';
     this.rig.driveLedMat.emissiveIntensity = 1.0;
     this.shadowNeedsUpdate = true;
+    this.wakeInteraction();
 
     entry.group.visible = true;
     const startPos = this.rig.driveSlotEntryPos.clone();
@@ -749,6 +785,7 @@ export class DeskScene {
       description: item.description,
     });
     this.callbacks.onModeChange('INSPECTING', null);
+    this.wakeInteraction();
   }
 
   public exitInspect(): void {
@@ -773,6 +810,7 @@ export class DeskScene {
 
     this.callbacks.onInspectChange(null);
     this.callbacks.onModeChange('IDLE', null);
+    this.wakeInteraction();
   }
 
   public togglePause(): void {
@@ -780,6 +818,7 @@ export class DeskScene {
     const nextPaused = !this.screenBridge.isPaused();
     this.screenBridge.setPaused(nextPaused);
     this.audio.playTick();
+    this.wakeInteraction();
     this.callbacks.onPauseChange(nextPaused);
   }
 
@@ -789,6 +828,7 @@ export class DeskScene {
     } else {
       this.pressedKeys.delete(code);
     }
+    this.wakeInteraction();
     if (this.mode !== 'PLAYING') return;
     this.screenBridge.onKey(type, code);
   }
@@ -803,12 +843,34 @@ export class DeskScene {
       );
       this.screenBridge.forceRender();
     }
+    this.wakeInteraction();
   }
 
   private triggerAquaFlaskSpin(): void {
     this.audio.playBlip(860, 0.045);
     this.aquaFlaskTargetRotY += Math.PI;
     this.shadowNeedsUpdate = true;
+    this.wakeInteraction();
+  }
+
+  private handleControlsActivity = (): void => {
+    this.wakeInteraction();
+  };
+
+  private wakeInteraction(durationMs = INTERACTION_WAKE_MS): void {
+    const target = performance.now() + durationMs;
+    if (target > this.interactionAwakeUntil) {
+      this.interactionAwakeUntil = target;
+    }
+    if (!this.isLoopAllowed()) return;
+    if (this.rafId === null) {
+      if (this.fenceTimeoutId !== null) {
+        clearTimeout(this.fenceTimeoutId);
+        this.fenceTimeoutId = null;
+      }
+      this.lastTickTime = performance.now();
+      this.rafId = requestAnimationFrame(this.tick);
+    }
   }
 
   public setVisible(isVisible: boolean): void {
@@ -834,7 +896,7 @@ export class DeskScene {
     if (this.isLoopAllowed()) {
       this.lastTickTime = performance.now();
       if (this.rafId === null && this.fenceTimeoutId === null) {
-        this.scheduleNextFrame();
+        this.rafId = requestAnimationFrame(this.tick);
       }
     } else {
       this.cancelScheduledFrame();
@@ -851,18 +913,23 @@ export class DeskScene {
     } else if (this.mode === 'PLAYING' || this.mode === 'INSERTING') {
       this.desiredCameraPos.copy(this.getFittedFocusCameraPos(false));
     }
+    this.wakeInteraction(350);
   }
 
   private handleContextLost = (event: Event): void => {
     event.preventDefault();
     this.contextLost = true;
     this.cancelScheduledFrame();
+    this.callbacks.onContextLostChange?.(true);
   };
 
   private handleContextRestored = (): void => {
     this.contextLost = false;
-    this.shadowNeedsUpdate = true;
-    this.syncLoopActive();
+    this.shadowNeedsUpdate = this.qualityProfile.enableShadows;
+    this.crtHandle.markDirty();
+    this.screenBridge.forceRender();
+    this.callbacks.onContextLostChange?.(false);
+    this.wakeInteraction();
   };
 
   private cancelScheduledFrame(): void {
@@ -876,43 +943,117 @@ export class DeskScene {
     }
   }
 
-  private scheduleNextFrame(): void {
+  private scheduleAfterSoftwareDraw(nextCb: () => void, cooldownMs: number): void {
+    const gl = this.renderer.getContext();
+    if (
+      'fenceSync' in gl &&
+      typeof (gl as WebGL2RenderingContext).fenceSync === 'function'
+    ) {
+      const gl2 = gl as WebGL2RenderingContext;
+      const sync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (sync) {
+        gl2.flush();
+        const poll = () => {
+          if (!this.isLoopAllowed()) {
+            gl2.deleteSync(sync);
+            return;
+          }
+          const state = gl2.getSyncParameter(sync, gl2.SYNC_STATUS);
+          if (state === gl2.UNSIGNALED) {
+            this.fenceTimeoutId = window.setTimeout(poll, 8);
+          } else {
+            gl2.deleteSync(sync);
+            this.fenceTimeoutId = window.setTimeout(nextCb, cooldownMs);
+          }
+        };
+        this.fenceTimeoutId = window.setTimeout(poll, 8);
+        return;
+      }
+    }
+    this.fenceTimeoutId = window.setTimeout(nextCb, cooldownMs);
+  }
+
+  private scheduleNextFrame(
+    hasActiveTransition: boolean,
+    crtDirty: boolean,
+  ): void {
     if (!this.isLoopAllowed()) return;
 
-    if (this.isSoftwareGl) {
-      const gl = this.renderer.getContext();
-      if (
-        'fenceSync' in gl &&
-        typeof (gl as WebGL2RenderingContext).fenceSync === 'function'
-      ) {
-        const gl2 = gl as WebGL2RenderingContext;
-        const sync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
-        if (sync) {
-          gl2.flush();
-          const poll = () => {
-            if (!this.isLoopAllowed()) {
-              gl2.deleteSync(sync);
-              return;
-            }
-            const status = gl2.clientWaitSync(sync, 0, 0);
-            if (
-              status === gl2.ALREADY_SIGNALED ||
-              status === gl2.CONDITION_SATISFIED ||
-              status === gl2.WAIT_FAILED
-            ) {
-              gl2.deleteSync(sync);
-              this.rafId = requestAnimationFrame(this.tick);
-            } else {
-              this.fenceTimeoutId = window.setTimeout(poll, 12);
-            }
-          };
-          this.fenceTimeoutId = window.setTimeout(poll, 16);
-          return;
+    const now = performance.now();
+    const pacing = computeWorkbenchFrameDecision({
+      mode: this.mode,
+      isSoftwareGl: this.isSoftwareGl,
+      prefersReducedMotion: this.prefersReducedMotion,
+      hasActiveTransition,
+      interactionAwake: now < this.interactionAwakeUntil,
+      crtDirty,
+    });
+
+    if (pacing === 'on-demand') {
+      // Zero continuous GPU work when settled on software GL or prefers-reduced-motion:
+      // only poll lightweight BIOS text changes every 500ms and render if pixels changed.
+      const waitAndCheckBios = () => {
+        if (!this.isLoopAllowed()) return;
+        const elapsedSec = Math.min(
+          Math.max((performance.now() - this.lastTickTime) / 1000, 0.01),
+          1,
+        );
+        this.lastTickTime = performance.now();
+        this.elapsedSeconds += elapsedSec;
+        const biosChanged = this.screenBridge.step(elapsedSec);
+        if (biosChanged) {
+          this.crtHandle.setTime(this.elapsedSeconds);
+          this.renderer.render(this.scene, this.camera);
         }
+        if (this.isSoftwareGl && biosChanged) {
+          this.scheduleAfterSoftwareDraw(
+            waitAndCheckBios,
+            ON_DEMAND_BIOS_POLL_MS,
+          );
+        } else {
+          this.fenceTimeoutId = window.setTimeout(
+            waitAndCheckBios,
+            ON_DEMAND_BIOS_POLL_MS,
+          );
+        }
+      };
+
+      if (this.isSoftwareGl) {
+        this.scheduleAfterSoftwareDraw(
+          waitAndCheckBios,
+          ON_DEMAND_BIOS_POLL_MS,
+        );
+      } else {
+        this.fenceTimeoutId = window.setTimeout(
+          waitAndCheckBios,
+          ON_DEMAND_BIOS_POLL_MS,
+        );
       }
+      return;
+    }
+
+    if (pacing === 'idle-ambient') {
+      // Low-power ambient pacing (~15-18fps) preserves daisy breeze & lamp dust with ~75% less GPU load
+      const intervalMs = Math.round(
+        1000 / Math.max(10, this.qualityProfile.idleTargetFps || 15),
+      );
       this.fenceTimeoutId = window.setTimeout(() => {
-        this.rafId = requestAnimationFrame(this.tick);
-      }, 24);
+        this.fenceTimeoutId = null;
+        if (this.isLoopAllowed()) {
+          this.rafId = requestAnimationFrame(this.tick);
+        }
+      }, intervalMs);
+      return;
+    }
+
+    // Active mode (PLAYING / INSERTING / INSPECTING / Orbiting / Transitioning)
+    if (this.isSoftwareGl) {
+      this.scheduleAfterSoftwareDraw(() => {
+        this.fenceTimeoutId = null;
+        if (this.isLoopAllowed()) {
+          this.rafId = requestAnimationFrame(this.tick);
+        }
+      }, this.qualityProfile.activeSoftwareCooldownMs || 80);
       return;
     }
 
@@ -992,66 +1133,85 @@ export class DeskScene {
     this.lastTickTime = now;
     this.elapsedSeconds += dt;
 
-    // 1. Update CRT offscreen 2D engine (30fps gated inside ScreenBridge)
-    this.screenBridge.step(dt);
+    let hasActiveTransition = false;
+
+    // 1. Update CRT offscreen 2D engine (cadence-gated inside ScreenBridge)
+    const crtDirty = this.screenBridge.step(dt);
     this.crtHandle.setTime(this.elapsedSeconds);
 
-    // 2. Smoothly interpolate studio & room-brightening lighting mood
-    const lightLerp = Math.min(1, dt * 6.5);
-    this.bgColorCurrent.lerp(this.bgColorTarget, lightLerp);
-    this.scene.background = this.bgColorCurrent;
-    this.rig.wallBackdropMat.color.lerp(this.wallColorTarget, lightLerp);
-    this.lampSpotLight.color.lerp(this.lampColorTarget, lightLerp);
-    this.lampSpotLight.intensity = THREE.MathUtils.lerp(
-      this.lampSpotLight.intensity,
-      this.lampIntensityTarget,
-      lightLerp,
-    );
-    this.roomFillLight.color.lerp(this.roomFillColorTarget, lightLerp);
-    this.roomFillLight.intensity = THREE.MathUtils.lerp(
-      this.roomFillLight.intensity,
-      this.roomFillIntensityTarget,
-      lightLerp,
-    );
-    this.hemiLight.color.lerp(this.hemiSkyTarget, lightLerp);
-    this.hemiLight.groundColor.lerp(this.hemiGroundTarget, lightLerp);
-    this.hemiLight.intensity = THREE.MathUtils.lerp(
-      this.hemiLight.intensity,
-      this.hemiIntensityTarget,
-      lightLerp,
-    );
-    this.rimLight.intensity = THREE.MathUtils.lerp(
-      this.rimLight.intensity,
-      this.rimIntensityTarget,
-      lightLerp,
-    );
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(
-      this.scene.environmentIntensity,
-      this.envIntensityTarget,
-      lightLerp,
-    );
+    // 2. Smoothly interpolate studio & room-brightening lighting mood (snaps cleanly when settled)
+    if (this.lightingSettling) {
+      const lightLerp = Math.min(1, dt * 6.5);
+      this.bgColorCurrent.lerp(this.bgColorTarget, lightLerp);
+      this.scene.background = this.bgColorCurrent;
+      this.rig.wallBackdropMat.color.lerp(this.wallColorTarget, lightLerp);
+      this.lampSpotLight.color.lerp(this.lampColorTarget, lightLerp);
+      this.lampSpotLight.intensity = THREE.MathUtils.lerp(
+        this.lampSpotLight.intensity,
+        this.lampIntensityTarget,
+        lightLerp,
+      );
+      this.roomFillLight.color.lerp(this.roomFillColorTarget, lightLerp);
+      this.roomFillLight.intensity = THREE.MathUtils.lerp(
+        this.roomFillLight.intensity,
+        this.roomFillIntensityTarget,
+        lightLerp,
+      );
+      this.hemiLight.color.lerp(this.hemiSkyTarget, lightLerp);
+      this.hemiLight.groundColor.lerp(this.hemiGroundTarget, lightLerp);
+      this.hemiLight.intensity = THREE.MathUtils.lerp(
+        this.hemiLight.intensity,
+        this.hemiIntensityTarget,
+        lightLerp,
+      );
+      this.rimLight.intensity = THREE.MathUtils.lerp(
+        this.rimLight.intensity,
+        this.rimIntensityTarget,
+        lightLerp,
+      );
+      if (this.envRT) {
+        this.scene.environmentIntensity = THREE.MathUtils.lerp(
+          this.scene.environmentIntensity,
+          this.envIntensityTarget,
+          lightLerp,
+        );
+      }
 
-    // Smoothly interpolate architect lamp bulb glow, inner shade bounce, volumetric beam & dust motes
-    this.rig.lamp.bulbMat.emissiveIntensity = THREE.MathUtils.lerp(
-      this.rig.lamp.bulbMat.emissiveIntensity,
-      this.bulbEmissiveTarget,
-      lightLerp,
-    );
-    this.rig.lamp.innerShadeMat.emissiveIntensity = THREE.MathUtils.lerp(
-      this.rig.lamp.innerShadeMat.emissiveIntensity,
-      this.innerShadeEmissiveTarget,
-      lightLerp,
-    );
-    this.rig.lamp.beamMaterial.uniforms.uOpacity.value = THREE.MathUtils.lerp(
-      this.rig.lamp.beamMaterial.uniforms.uOpacity.value,
-      this.beamOpacityTarget,
-      lightLerp,
-    );
-    this.rig.lamp.dustMaterial.uniforms.uOpacity.value = THREE.MathUtils.lerp(
-      this.rig.lamp.dustMaterial.uniforms.uOpacity.value,
-      this.dustOpacityTarget,
-      lightLerp,
-    );
+      this.rig.lamp.bulbMat.emissiveIntensity = THREE.MathUtils.lerp(
+        this.rig.lamp.bulbMat.emissiveIntensity,
+        this.bulbEmissiveTarget,
+        lightLerp,
+      );
+      this.rig.lamp.innerShadeMat.emissiveIntensity = THREE.MathUtils.lerp(
+        this.rig.lamp.innerShadeMat.emissiveIntensity,
+        this.innerShadeEmissiveTarget,
+        lightLerp,
+      );
+      this.rig.lamp.beamMaterial.uniforms.uOpacity.value = THREE.MathUtils.lerp(
+        this.rig.lamp.beamMaterial.uniforms.uOpacity.value,
+        this.beamOpacityTarget,
+        lightLerp,
+      );
+      this.rig.lamp.dustMaterial.uniforms.uOpacity.value = THREE.MathUtils.lerp(
+        this.rig.lamp.dustMaterial.uniforms.uOpacity.value,
+        this.dustOpacityTarget,
+        lightLerp,
+      );
+
+      const lampDelta = Math.abs(
+        this.lampSpotLight.intensity - this.lampIntensityTarget,
+      );
+      const fillDelta = Math.abs(
+        this.roomFillLight.intensity - this.roomFillIntensityTarget,
+      );
+      if (lampDelta < 0.02 && fillDelta < 0.02) {
+        this.applyLightingTargets(this.lightingMood, true);
+        this.lightingSettling = false;
+      } else {
+        hasActiveTransition = true;
+      }
+    }
+
     if (!this.prefersReducedMotion) {
       this.rig.lamp.dustMaterial.uniforms.uTime.value = this.elapsedSeconds;
     }
@@ -1061,12 +1221,18 @@ export class DeskScene {
       for (const [id, entry] of this.rig.diskEntries.entries()) {
         const isHovered = this.hoveredKind === 'disk' && this.hoveredId === id;
         const target = isHovered ? 1 : 0;
-        if (Math.abs(entry.hoverProgress - target) > 0.004) {
+        const diff = Math.abs(entry.hoverProgress - target);
+        if (diff > 0.004) {
           entry.hoverProgress = THREE.MathUtils.lerp(
             entry.hoverProgress,
             target,
             Math.min(1, dt * 12),
           );
+          if (Math.abs(entry.hoverProgress - target) <= 0.004) {
+            entry.hoverProgress = target;
+          } else {
+            hasActiveTransition = true;
+          }
           const lift =
             entry.hoverProgress *
             (entry.meta.orientation === 'upright' ? 0.075 : 0.045);
@@ -1089,6 +1255,11 @@ export class DeskScene {
             target,
             Math.min(1, dt * 10),
           );
+          if (Math.abs(frame.hoverProgress - target) <= 0.004) {
+            frame.hoverProgress = target;
+          } else {
+            hasActiveTransition = true;
+          }
           const shade = 0.07 + frame.hoverProgress * 0.28;
           frame.borderMat.color.setRGB(shade, shade, shade + 0.01);
         }
@@ -1097,6 +1268,7 @@ export class DeskScene {
 
     // 4. Figurine hop & AquaFlask 180° sticker inspection spin
     if (this.figurineHopTimer > 0) {
+      hasActiveTransition = true;
       this.figurineHopTimer = Math.max(0, this.figurineHopTimer - dt);
       const t = 1 - this.figurineHopTimer / 0.48;
       const bounce = Math.sin(t * Math.PI) * 0.09;
@@ -1113,6 +1285,11 @@ export class DeskScene {
       const spinLerp = 1 - Math.exp(-8 * dt);
       this.aquaFlaskCurrentRotY +=
         (this.aquaFlaskTargetRotY - this.aquaFlaskCurrentRotY) * spinLerp;
+      if (Math.abs(this.aquaFlaskTargetRotY - this.aquaFlaskCurrentRotY) <= 0.003) {
+        this.aquaFlaskCurrentRotY = this.aquaFlaskTargetRotY;
+      } else {
+        hasActiveTransition = true;
+      }
       this.rig.aquaFlask.group.rotation.y = this.aquaFlaskCurrentRotY;
       this.shadowNeedsUpdate = true;
     }
@@ -1128,10 +1305,12 @@ export class DeskScene {
     // 5. Live mechanical keyboard & mini arcade joystick animation
     if (this.updateHardwareActuation(dt)) {
       this.shadowNeedsUpdate = true;
+      hasActiveTransition = true;
     }
 
     // 6. Disk Bezier flight animation (INSERTING / EJECTING)
     if (this.flight) {
+      hasActiveTransition = true;
       this.shadowNeedsUpdate = true;
       this.flight.elapsed += animDt;
       const rawT = Math.min(1, this.flight.elapsed / this.flight.duration);
@@ -1183,6 +1362,7 @@ export class DeskScene {
       this.camera.lookAt(this.rig.crtFocusTarget);
     } else if (this.mode === 'INSPECTING') {
       if (this.cameraSettling) {
+        hasActiveTransition = true;
         const camLerp = this.prefersReducedMotion ? 1 : Math.min(1, animDt * 6.8);
         this.camera.position.lerp(this.desiredCameraPos, camLerp);
         this.controls.target.lerp(this.desiredCameraTarget, camLerp);
@@ -1218,6 +1398,9 @@ export class DeskScene {
       this.mode === 'PLAYING' ||
       this.cameraSettling
     ) {
+      if (this.cameraSettling) {
+        hasActiveTransition = true;
+      }
       const camLerp = this.prefersReducedMotion ? 1 : Math.min(1, animDt * 6.5);
       this.camera.position.lerp(this.desiredCameraPos, camLerp);
       this.controls.target.lerp(this.desiredCameraTarget, camLerp);
@@ -1239,25 +1422,27 @@ export class DeskScene {
     }
 
     // Only re-render shadow map when shadow-casting geometry actually moved
-    if (!this.isSoftwareGl && this.shadowNeedsUpdate) {
+    if (this.qualityProfile.enableShadows && this.shadowNeedsUpdate) {
       this.renderer.shadowMap.needsUpdate = true;
       this.shadowNeedsUpdate = false;
     }
 
     this.renderer.render(this.scene, this.camera);
-    this.scheduleNextFrame();
+    this.scheduleNextFrame(hasActiveTransition, crtDirty);
   };
 
   public dispose(): void {
     this.disposed = true;
     this.cancelScheduledFrame();
+    this.controls.removeEventListener('start', this.handleControlsActivity);
+    this.controls.removeEventListener('change', this.handleControlsActivity);
     this.raycaster.dispose();
     this.controls.dispose();
     this.screenBridge.dispose();
     this.audio.dispose();
     this.crtHandle.dispose();
     this.rig.dispose();
-    this.envRT.dispose();
+    this.envRT?.dispose();
 
     const dom = this.renderer.domElement;
     dom.removeEventListener('webglcontextlost', this.handleContextLost);

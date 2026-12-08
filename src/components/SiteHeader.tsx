@@ -142,7 +142,7 @@ export default function SiteHeader() {
         duration: prefersReducedMotion ? 0 : 0.42,
         ease: EDITORIAL_EASE,
       }}
-      className="sticky top-0 z-40 w-full border-b border-[#E4E4E7] bg-white/92 backdrop-blur-[6px] transition-colors duration-200 dark:border-[#27272A] dark:bg-[#09090B]/92"
+      className="sticky top-0 z-40 w-full border-b border-[#E4E4E7] bg-white/96 transition-colors duration-200 dark:border-[#27272A] dark:bg-[#09090B]/96"
     >
       <div
         className={`mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 transition-[height] duration-300 sm:gap-8 sm:px-6 lg:px-8 ${

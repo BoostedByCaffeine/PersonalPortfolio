@@ -38,6 +38,14 @@ import { getSwarmWaveConfig } from '../components/hero-workbench/engine/disks/ar
 import { getTankStageConfig } from '../components/hero-workbench/engine/disks/arcade/TankGame';
 import { getTRexDifficulty } from '../components/hero-workbench/engine/disks/arcade/TRexGame';
 import { deductFefoBatch } from '../components/hero-workbench/engine/disks/portfolio/BloomHubPosMini';
+import { IdleBiosApp } from '../components/hero-workbench/engine/disks/IdleBiosApp';
+import {
+  acquireResilientWebGLContext,
+  computeWorkbenchFrameDecision,
+  computeWorkbenchQualityProfile,
+  isSoftwareRendererName,
+  type MinimalCanvasLike,
+} from '../components/hero-workbench/scene/webglContext';
 import { CERTIFICATES } from '../data/certificates';
 import { PROFILE, SKILL_ITEMS, TOOL_ITEMS } from '../data/profile';
 import { PROJECTS } from '../data/projects';
@@ -575,3 +583,193 @@ test('avatarRig clamps eye gaze & head tilt cleanly, enforces 750ms wacky durati
   assert.ok(getNextBlinkDelayMs(0) >= 3000);
   assert.ok(getNextBlinkDelayMs(0.99) <= 6500);
 });
+
+function createMockWebGLContext(rendererName: string, lost = false) {
+  return {
+    RENDERER: 0x1f01,
+    isContextLost: () => lost,
+    getExtension: (name: string) =>
+      name === 'WEBGL_debug_renderer_info'
+        ? { UNMASKED_RENDERER_WEBGL: 0x9246 }
+        : null,
+    getParameter: (param: number) =>
+      param === 0x9246 || param === 0x1f01 ? rendererName : '',
+  } as unknown as WebGLRenderingContext;
+}
+
+test('acquireResilientWebGLContext progressively falls back across WebGL2 AA, WebGL2 low-power, and WebGL1 without failing on caveats', () => {
+  // 1. Hardware WebGL2 AA succeeds on first try with failIfMajorPerformanceCaveat: false
+  const hwCalls: Array<{ id: string; opts?: WebGLContextAttributes }> = [];
+  const hwCanvas: MinimalCanvasLike = {
+    getContext(id, opts) {
+      hwCalls.push({ id, opts });
+      return createMockWebGLContext('ANGLE (Apple, Apple M2, OpenGL 4.1)');
+    },
+  };
+  const hw = acquireResilientWebGLContext(hwCanvas);
+  assert.ok(hw);
+  assert.equal(hw.tier, 'webgl2-aa');
+  assert.equal(hw.isWebGL2, true);
+  assert.equal(hw.antialias, true);
+  assert.equal(hw.isSoftwareGl, false);
+  assert.equal(hw.powerPreference, 'default');
+  assert.equal(hwCalls[0]?.opts?.failIfMajorPerformanceCaveat, false);
+
+  // 2. When WebGL2 AA throws or fails, falls back cleanly to WebGL2 low-power
+  let attempt = 0;
+  const fallbackCanvas: MinimalCanvasLike = {
+    getContext(id, opts) {
+      attempt += 1;
+      if (id === 'webgl2' && opts?.antialias === true) {
+        throw new Error('MSAA unavailable');
+      }
+      if (id === 'webgl2' && opts?.antialias === false) {
+        return createMockWebGLContext('Intel Iris Xe Graphics');
+      }
+      return null;
+    },
+  };
+  const lowPower = acquireResilientWebGLContext(fallbackCanvas);
+  assert.ok(lowPower);
+  assert.equal(attempt, 2);
+  assert.equal(lowPower.tier, 'webgl2-lite');
+  assert.equal(lowPower.antialias, false);
+  assert.equal(lowPower.powerPreference, 'low-power');
+
+  // 3. When WebGL2 is unavailable or lost, falls back to WebGL1 and flags software GL accurately
+  const webgl1Canvas: MinimalCanvasLike = {
+    getContext(id) {
+      if (id === 'webgl2') {
+        return createMockWebGLContext('Lost GPU', true);
+      }
+      if (id === 'webgl') {
+        return createMockWebGLContext('Google SwiftShader');
+      }
+      return null;
+    },
+  };
+  const sw = acquireResilientWebGLContext(webgl1Canvas);
+  assert.ok(sw);
+  assert.equal(sw.tier, 'webgl1-lite');
+  assert.equal(sw.isWebGL2, false);
+  assert.equal(sw.isSoftwareGl, true);
+  assert.equal(sw.antialias, false);
+
+  // 4. Returns null cleanly when all contexts fail
+  const deadCanvas: MinimalCanvasLike = {
+    getContext() {
+      return null;
+    },
+  };
+  assert.equal(acquireResilientWebGLContext(deadCanvas), null);
+
+  // 5. Software renderer regex catches common CPU drivers without false positives
+  assert.equal(isSoftwareRendererName('Google SwiftShader'), true);
+  assert.equal(isSoftwareRendererName('llvmpipe (LLVM 15.0.7, 256 bits)'), true);
+  assert.equal(isSoftwareRendererName('Microsoft Basic Render Driver'), true);
+  assert.equal(isSoftwareRendererName('NVIDIA GeForce RTX 4060'), false);
+});
+
+test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU load cleanly per hardware tier', () => {
+  const desktop = computeWorkbenchQualityProfile({
+    isSoftwareGl: false,
+    isWebGL2: true,
+    mobileMode: false,
+    devicePixelRatio: 2,
+    hardwareConcurrency: 8,
+  });
+  assert.equal(desktop.dprCap, 1.5);
+  assert.equal(desktop.enableShadows, true);
+  assert.equal(desktop.shadowMapSize, 1024);
+  assert.equal(desktop.idleTargetFps, 18);
+  assert.equal(desktop.activeSoftwareCooldownMs, 0);
+
+  const mobile = computeWorkbenchQualityProfile({
+    isSoftwareGl: false,
+    isWebGL2: true,
+    mobileMode: true,
+    devicePixelRatio: 3,
+    hardwareConcurrency: 6,
+  });
+  assert.equal(mobile.dprCap, 1.25);
+  assert.equal(mobile.enableShadows, false);
+  assert.equal(mobile.idleTargetFps, 15);
+
+  const software = computeWorkbenchQualityProfile({
+    isSoftwareGl: true,
+    isWebGL2: true,
+    mobileMode: false,
+    devicePixelRatio: 2,
+    hardwareConcurrency: 8,
+  });
+  assert.equal(software.dprCap, 1);
+  assert.equal(software.enableShadows, false);
+  assert.equal(software.enableDamping, false);
+  assert.equal(software.idleTargetFps, 0);
+  assert.equal(software.activeSoftwareCooldownMs, 80);
+
+  // Frame pacing decisions
+  assert.equal(
+    computeWorkbenchFrameDecision({
+      mode: 'PLAYING',
+      isSoftwareGl: false,
+      prefersReducedMotion: false,
+      hasActiveTransition: false,
+      interactionAwake: false,
+      crtDirty: false,
+    }),
+    'active',
+  );
+  assert.equal(
+    computeWorkbenchFrameDecision({
+      mode: 'IDLE',
+      isSoftwareGl: false,
+      prefersReducedMotion: false,
+      hasActiveTransition: false,
+      interactionAwake: false,
+      crtDirty: false,
+    }),
+    'idle-ambient',
+  );
+  assert.equal(
+    computeWorkbenchFrameDecision({
+      mode: 'IDLE',
+      isSoftwareGl: true,
+      prefersReducedMotion: false,
+      hasActiveTransition: false,
+      interactionAwake: false,
+      crtDirty: false,
+    }),
+    'on-demand',
+  );
+  assert.equal(
+    computeWorkbenchFrameDecision({
+      mode: 'IDLE',
+      isSoftwareGl: false,
+      prefersReducedMotion: true,
+      hasActiveTransition: false,
+      interactionAwake: false,
+      crtDirty: false,
+    }),
+    'on-demand',
+  );
+});
+
+test('IdleBiosApp caps idle CRT uploads to 2Hz and changes render signature only when visible BIOS state changes', () => {
+  const bios = new IdleBiosApp();
+  assert.equal(bios.targetFps, 2);
+
+  const initialSig = bios.getRenderSignature();
+  bios.update(0.05);
+  assert.equal(bios.getRenderSignature(), initialSig);
+
+  // Pushing a status line must immediately invalidate the signature
+  bios.pushStatusLine('DISK EJECTED.');
+  const afterPushSig = bios.getRenderSignature();
+  assert.notEqual(afterPushSig, initialSig);
+
+  // Advancing past the cursor blink threshold invalidates the signature
+  bios.update(0.5);
+  assert.notEqual(bios.getRenderSignature(), afterPushSig);
+});
+
