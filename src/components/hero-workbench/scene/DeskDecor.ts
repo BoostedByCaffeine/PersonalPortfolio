@@ -271,10 +271,9 @@ export function buildPottedDaisy(
       new THREE.Vector3(b.tipX, b.tipY, b.tipZ),
     ]);
     const stemMesh = new THREE.Mesh(
-      trackers.trackGeo(new THREE.TubeGeometry(curve, 12, 0.0055, 6, false)),
+      trackers.trackGeo(new THREE.TubeGeometry(curve, 10, 0.0055, 5, false)),
       stemMat,
     );
-    stemMesh.castShadow = enableShadows;
     stemsGroup.add(stemMesh);
 
     // Flower head group oriented toward its natural sun-seeking direction
@@ -310,7 +309,6 @@ export function buildPottedDaisy(
       const petal = new THREE.Mesh(petalGeo, petalMat);
       petal.rotation.x = Math.PI / 2 - 0.14 - (i % 2) * 0.05;
       petal.position.set(0, 0.004, 0.014);
-      petal.castShadow = enableShadows;
       petalPivot.add(petal);
       flowerHead.add(petalPivot);
     }

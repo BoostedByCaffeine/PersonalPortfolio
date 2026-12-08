@@ -678,10 +678,11 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
     devicePixelRatio: 2,
     hardwareConcurrency: 8,
   });
-  assert.equal(desktop.dprCap, 1.5);
+  assert.equal(desktop.dprCap, 1.25);
   assert.equal(desktop.enableShadows, true);
-  assert.equal(desktop.shadowMapSize, 1024);
-  assert.equal(desktop.idleTargetFps, 18);
+  assert.equal(desktop.shadowMapSize, 512);
+  assert.equal(desktop.idleTargetFps, 12);
+  assert.equal(desktop.maxAnisotropy, 2);
   assert.equal(desktop.activeSoftwareCooldownMs, 0);
 
   const mobile = computeWorkbenchQualityProfile({
@@ -691,9 +692,10 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
     devicePixelRatio: 3,
     hardwareConcurrency: 6,
   });
-  assert.equal(mobile.dprCap, 1.25);
+  assert.equal(mobile.dprCap, 1);
   assert.equal(mobile.enableShadows, false);
-  assert.equal(mobile.idleTargetFps, 15);
+  assert.equal(mobile.idleTargetFps, 10);
+  assert.equal(mobile.maxAnisotropy, 1);
 
   const software = computeWorkbenchQualityProfile({
     isSoftwareGl: true,

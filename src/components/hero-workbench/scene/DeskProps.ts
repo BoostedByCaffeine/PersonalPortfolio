@@ -277,7 +277,7 @@ export function buildMechanicalKeyboard(
   trackers.tagInteractive(group, {
     interactType: 'keyboard',
     title: '65% Mechanical Keyboard',
-    description: 'WASD / Arrows & Space · Click to play on CRT',
+    description: 'WASD / Arrows & Space · Live synced once a disk boots',
   });
   trackers.addContactShadow(-0.32, 0.72, 1.16, 0.46, 0.0068);
 
@@ -405,7 +405,7 @@ export function buildMiniArcadeJoystick(
   trackers.tagInteractive(group, {
     interactType: 'joystick',
     title: 'Mini Arcade Joystick',
-    description: 'Synced with movement & jump keys · Click to play',
+    description: 'Synced with movement & jump keys once a disk boots',
   });
   trackers.addContactShadow(0.56, 0.74, 0.54, 0.40, 0.0068);
 

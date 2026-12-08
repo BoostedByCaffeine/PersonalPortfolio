@@ -26,7 +26,6 @@ import {
 import { PROJECTS } from '../../data/projects';
 import { useSafeReducedMotion } from '../../lib/useSafeReducedMotion';
 import {
-  DEFAULT_AUTO_BOOT_DISK_ID,
   getDiskById,
   getDisksByGroup,
   isBlockedGameplayKey,
@@ -64,7 +63,7 @@ export default function HeroWorkbench() {
   const [activeDiskId, setActiveDiskId] = useState<DiskId | null>(null);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(true);
-  const [lightingMood, setLightingMood] = useState<LightingMood>('bright');
+  const [lightingMood, setLightingMood] = useState<LightingMood>('warm');
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
   const [inspectedItem, setInspectedItem] =
     useState<InspectedCollectibleSummary | null>(null);
@@ -90,7 +89,7 @@ export default function HeroWorkbench() {
     if (!mountEl || !stageEl) return;
 
     const initialMobile = window.innerWidth < MOBILE_BREAKPOINT_PX;
-    const initialMood: LightingMood = 'bright';
+    const initialMood: LightingMood = 'warm';
 
     let bootTimerId: number | null = null;
     let scene: DeskScene;
@@ -517,18 +516,8 @@ export default function HeroWorkbench() {
                 ? 'Loading disk into drive...'
                 : mode === 'EJECTING'
                   ? 'Ejecting disk...'
-                  : 'Click CRT or any disk to play · Click Usagi to inspect · Click lamp to dim'}
+                  : 'Drag to orbit · Click any floppy disk, wall frame, or lamp'}
             </p>
-            {mode === 'IDLE' ? (
-              <button
-                type="button"
-                onClick={() => handleSelectDisk(DEFAULT_AUTO_BOOT_DISK_ID)}
-                className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-[#FAFAFA] bg-[#FAFAFA] px-3 font-mono text-[11px] font-medium text-[#09090B] transition-colors duration-150 hover:bg-[#E4E4E7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA]"
-              >
-                <Play className="h-3.5 w-3.5" strokeWidth={1.7} />
-                <span>Play Super Tonio</span>
-              </button>
-            ) : null}
           </div>
         )}
 

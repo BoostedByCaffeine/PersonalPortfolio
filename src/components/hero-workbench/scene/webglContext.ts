@@ -212,26 +212,26 @@ export function computeWorkbenchQualityProfile(
 
   if (isConstrainedHardware) {
     return {
-      dprCap: Math.min(safeDpr, 1.25),
+      dprCap: 1,
       enableShadows: input.isWebGL2 && !input.mobileMode,
       shadowMapSize: 512,
       useEnvironmentMap: input.isWebGL2,
       enableDamping: true,
-      idleTargetFps: 15,
+      idleTargetFps: 10,
       activeSoftwareCooldownMs: 0,
-      maxAnisotropy: 2,
+      maxAnisotropy: 1,
     };
   }
 
   return {
-    dprCap: Math.min(safeDpr, 1.5),
+    dprCap: Math.min(safeDpr, 1.25),
     enableShadows: true,
-    shadowMapSize: 1024,
+    shadowMapSize: 512,
     useEnvironmentMap: true,
     enableDamping: true,
-    idleTargetFps: 18,
+    idleTargetFps: 12,
     activeSoftwareCooldownMs: 0,
-    maxAnisotropy: 4,
+    maxAnisotropy: 2,
   };
 }
 

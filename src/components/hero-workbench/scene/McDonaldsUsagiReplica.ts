@@ -547,108 +547,94 @@ export function buildMcDonaldsUsagiReplica(
   group.add(usagi);
 
   const vinylCreamMat = trackers.trackMat(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: '#F5E09B',
-      roughness: 0.22,
-      metalness: 0.02,
-      clearcoat: 0.62,
-      clearcoatRoughness: 0.16,
+      roughness: 0.24,
+      metalness: 0.04,
     }),
   );
   const earPinkMat = trackers.trackMat(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: '#F2A6B6',
       roughness: 0.28,
-      metalness: 0.02,
-      clearcoat: 0.4,
+      metalness: 0.03,
     }),
   );
   const vinylBlackMat = trackers.trackMat(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: '#161619',
       roughness: 0.22,
-      metalness: 0.05,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.15,
+      metalness: 0.08,
     }),
   );
   const sleeveGreyMat = trackers.trackMat(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: '#D8DAE0',
       roughness: 0.28,
-      metalness: 0.02,
-      clearcoat: 0.35,
+      metalness: 0.03,
     }),
   );
 
   // --- Seated Black Trousers & Cute Shiny Black Feet ---
   const pantsMesh = new THREE.Mesh(
-    trackers.trackGeo(new THREE.CylinderGeometry(0.056, 0.052, 0.028, 22)),
+    trackers.trackGeo(new THREE.CylinderGeometry(0.056, 0.052, 0.028, 20)),
     vinylBlackMat,
   );
   pantsMesh.position.set(0, 0.015, 0);
-  pantsMesh.castShadow = enableShadows;
   usagi.add(pantsMesh);
 
-  const footGeo = trackers.trackGeo(new THREE.CapsuleGeometry(0.0115, 0.016, 6, 12));
+  const footGeo = trackers.trackGeo(new THREE.CapsuleGeometry(0.0115, 0.016, 4, 10));
   for (const side of [-1, 1]) {
     const foot = new THREE.Mesh(footGeo, vinylBlackMat);
     foot.rotation.x = Math.PI / 2 - 0.12;
     foot.rotation.z = side * -0.14;
     foot.position.set(side * 0.027, 0.011, 0.044);
-    foot.castShadow = enableShadows;
     usagi.add(foot);
   }
 
   // --- Light-Grey Collared McDonald's Crew Uniform Shirt ---
   const uniformTex = trackers.trackTex(createCrewUniformTexture());
   const uniformMat = trackers.trackMat(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       map: uniformTex,
       roughness: 0.28,
-      metalness: 0.02,
-      clearcoat: 0.38,
+      metalness: 0.03,
     }),
   );
   const torsoMesh = new THREE.Mesh(
-    trackers.trackGeo(new THREE.CylinderGeometry(0.059, 0.057, 0.036, 24)),
+    trackers.trackGeo(new THREE.CylinderGeometry(0.059, 0.057, 0.036, 20)),
     uniformMat,
   );
   // Rotate so UV center u=0.5 (tie & collar) faces +Z cleanly
   torsoMesh.rotation.y = Math.PI;
   torsoMesh.position.set(0, 0.046, 0);
-  torsoMesh.castShadow = enableShadows;
   usagi.add(torsoMesh);
 
   // Stubby short grey sleeves & butter-cream little hands angled slightly down-outward
-  const sleeveGeo = trackers.trackGeo(new THREE.CapsuleGeometry(0.011, 0.012, 6, 10));
-  const handGeo = trackers.trackGeo(new THREE.SphereGeometry(0.0105, 10, 10));
+  const sleeveGeo = trackers.trackGeo(new THREE.CapsuleGeometry(0.011, 0.012, 4, 8));
+  const handGeo = trackers.trackGeo(new THREE.SphereGeometry(0.0105, 8, 8));
   for (const side of [-1, 1]) {
     const sleeve = new THREE.Mesh(sleeveGeo, sleeveGreyMat);
     sleeve.position.set(side * 0.062, 0.046, 0.008);
     sleeve.rotation.z = side * 0.72;
-    sleeve.castShadow = enableShadows;
     usagi.add(sleeve);
 
     const hand = new THREE.Mesh(handGeo, vinylCreamMat);
     hand.position.set(side * 0.073, 0.039, 0.012);
-    hand.castShadow = enableShadows;
     usagi.add(hand);
   }
 
   // --- Plump Butter-Cream Glossy Vinyl Head with Seamless Equirectangular Face ---
   const headTex = trackers.trackTex(createUsagiHeadTexture());
   const headMat = trackers.trackMat(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       map: headTex,
       roughness: 0.22,
-      metalness: 0.02,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.16,
+      metalness: 0.04,
     }),
   );
   const headMesh = new THREE.Mesh(
-    trackers.trackGeo(new THREE.SphereGeometry(0.079, 32, 24)),
+    trackers.trackGeo(new THREE.SphereGeometry(0.079, 24, 18)),
     headMat,
   );
   headMesh.scale.set(1.07, 0.94, 0.96);
@@ -656,7 +642,6 @@ export function buildMcDonaldsUsagiReplica(
   headMesh.rotation.y = -Math.PI / 2;
   headMesh.position.set(0, 0.125, 0);
   headMesh.castShadow = enableShadows;
-  headMesh.receiveShadow = enableShadows;
   usagi.add(headMesh);
 
   // --- Glossy Black McDonald's Crew Cap Perched Around Ear Base ---
@@ -666,17 +651,16 @@ export function buildMcDonaldsUsagiReplica(
   usagi.add(capGroup);
 
   const capCrown = new THREE.Mesh(
-    trackers.trackGeo(new THREE.CylinderGeometry(0.031, 0.035, 0.028, 20)),
+    trackers.trackGeo(new THREE.CylinderGeometry(0.031, 0.035, 0.028, 16)),
     vinylBlackMat,
   );
   capCrown.scale.set(1.16, 1.0, 0.96);
   capCrown.position.set(0, 0.014, 0);
-  capCrown.castShadow = enableShadows;
   capGroup.add(capCrown);
 
   // Rounded cap top dome edge
   const capTopRing = new THREE.Mesh(
-    trackers.trackGeo(new THREE.TorusGeometry(0.028, 0.007, 8, 18)),
+    trackers.trackGeo(new THREE.TorusGeometry(0.028, 0.007, 6, 14)),
     vinylBlackMat,
   );
   capTopRing.rotation.x = Math.PI / 2;
@@ -686,13 +670,12 @@ export function buildMcDonaldsUsagiReplica(
 
   // Sculpted curved glossy black front visor brim
   const capVisor = new THREE.Mesh(
-    trackers.trackGeo(new THREE.SphereGeometry(0.031, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5)),
+    trackers.trackGeo(new THREE.SphereGeometry(0.031, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5)),
     vinylBlackMat,
   );
   capVisor.scale.set(1.14, 0.26, 0.85);
   capVisor.position.set(0, 0.003, 0.026);
   capVisor.rotation.x = 0.14;
-  capVisor.castShadow = enableShadows;
   capGroup.add(capVisor);
 
   // Crisp golden McDonald's M emblem right on the front crown of the cap
@@ -717,14 +700,13 @@ export function buildMcDonaldsUsagiReplica(
   capGroup.add(capLogoMesh);
 
   // --- Two Tall Close-Set Upright Bunny Ears Protruding Through the Cap ---
-  const earGeo = trackers.trackGeo(new THREE.CapsuleGeometry(0.0155, 0.044, 8, 14));
-  const earInnerGeo = trackers.trackGeo(new THREE.CapsuleGeometry(0.0088, 0.032, 6, 10));
+  const earGeo = trackers.trackGeo(new THREE.CapsuleGeometry(0.0155, 0.044, 6, 10));
+  const earInnerGeo = trackers.trackGeo(new THREE.CapsuleGeometry(0.0088, 0.032, 4, 8));
 
   for (const side of [-1, 1]) {
     const ear = new THREE.Mesh(earGeo, vinylCreamMat);
     ear.position.set(side * 0.0155, 0.236, 0.0);
     ear.rotation.z = side * -0.045;
-    ear.castShadow = enableShadows;
     usagi.add(ear);
 
     const earInner = new THREE.Mesh(earInnerGeo, earPinkMat);
@@ -734,13 +716,7 @@ export function buildMcDonaldsUsagiReplica(
     usagi.add(earInner);
   }
 
-  // Register clickable inspection target
-  trackers.tagInteractive(group, {
-    interactType: 'collectible',
-    collectibleId: 'usagi-mcdonalds',
-    title: "Usagi · McDonald's Crew",
-    description: 'Click to inspect 360° close-up',
-  });
+  // Static decorative shelf figurine (360° close-up inspection disabled)
 
   const focusTarget = worldPosition.clone().add(new THREE.Vector3(0, 0.21, 0.01));
   const inspectCameraPos = worldPosition

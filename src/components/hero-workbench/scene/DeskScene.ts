@@ -6,7 +6,6 @@ import {
   canInsertDisk,
   canInspectCollectible,
   cycleLightingMood,
-  DEFAULT_AUTO_BOOT_DISK_ID,
   getDiskById,
   IDLE_PHOSPHOR_TINT,
   type DiskId,
@@ -70,7 +69,7 @@ interface DiskFlightAnimation {
 const IDLE_CAMERA_POS = new THREE.Vector3(0.02, 1.48, 4.78);
 const IDLE_CAMERA_TARGET = new THREE.Vector3(0.0, 0.72, -0.14);
 
-const INTERACTION_WAKE_MS = 1600;
+const INTERACTION_WAKE_MS = 550;
 const ON_DEMAND_BIOS_POLL_MS = 500;
 
 // Module-scope reusable scratch objects (zero per-frame GC allocation)
@@ -180,6 +179,8 @@ export class DeskScene {
 
   private desiredCameraPos = IDLE_CAMERA_POS.clone();
   private desiredCameraTarget = IDLE_CAMERA_TARGET.clone();
+  private readonly prevCameraPos = IDLE_CAMERA_POS.clone();
+  private isOrbitDragging = false;
   private cameraSettling = false;
   private lightingSettling = false;
   private interactionAwakeUntil = 0;
@@ -246,8 +247,8 @@ export class DeskScene {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = this.qualityProfile.enableShadows;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    // Update shadow map on demand only when shadow casters move (saves ~40% GPU cost per frame)
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Static studio shadow map baked once on init / context restore (never re-baked during hover/interaction)
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = this.qualityProfile.enableShadows;
     this.renderer.setPixelRatio(this.qualityProfile.dprCap);
@@ -357,30 +358,19 @@ export class DeskScene {
     this.controls.maxAzimuthAngle = 0.44;
     this.controls.minPolarAngle = 1.08;
     this.controls.maxPolarAngle = 1.55;
-    this.controls.addEventListener('start', this.handleControlsActivity);
-    this.controls.addEventListener('change', this.handleControlsActivity);
+    this.controls.addEventListener('start', this.handleControlsStart);
+    this.controls.addEventListener('end', this.handleControlsEnd);
     this.controls.update();
 
-    // Boot lightweight monochrome AV // BIOS standby screen immediately (keeps heavy arcade chunks out of initial bundle)
+    // Boot lightweight monochrome AV // BIOS standby screen immediately on both desktop & mobile
     this.screenBridge.mountApp(this.idleBios);
     this.screenBridge.forceRender();
     this.crtHandle.setTint(IDLE_PHOSPHOR_TINT);
     this.rig.driveLedMat.emissiveIntensity = 0.25;
 
     if (this.mobileMode) {
-      // On mobile (<768px), camera locks onto the CRT and lazy-loads Super Tonio asynchronously
-      const defaultMeta = getDiskById(DEFAULT_AUTO_BOOT_DISK_ID);
-      this.activeDiskId = DEFAULT_AUTO_BOOT_DISK_ID;
-      this.mode = 'PLAYING';
+      // On mobile (<768px), frame the CRT on the IDLE BIOS screen without auto-booting any game
       this.applyMobileCameraImmediate();
-      this.crtHandle.setTint(defaultMeta?.phosphorTint ?? IDLE_PHOSPHOR_TINT);
-      this.rig.driveLedMat.emissiveIntensity = 1.15;
-      this.mountDiskAppAsync(DEFAULT_AUTO_BOOT_DISK_ID);
-      queueMicrotask(() => {
-        if (!this.disposed) {
-          this.callbacks.onModeChange('PLAYING', DEFAULT_AUTO_BOOT_DISK_ID);
-        }
-      });
     }
 
     // Raycast controller for hover, disk insert, wall frames, lamp, keyboard/joystick, AquaFlask & CRT
@@ -392,9 +382,15 @@ export class DeskScene {
       getMode: () => this.mode,
       isMobileMode: () => this.mobileMode,
       onHoverChange: (hover) => {
+        const prevAnimated =
+          this.hoveredKind === 'disk' || this.hoveredKind === 'frame';
         this.hoveredId = hover?.id ?? null;
         this.hoveredKind = hover?.kind ?? null;
-        this.wakeInteraction();
+        const nextAnimated =
+          this.hoveredKind === 'disk' || this.hoveredKind === 'frame';
+        if (prevAnimated || nextAnimated) {
+          this.wakeInteraction(450);
+        }
         this.callbacks.onHoverChange(hover);
       },
       onDiskClick: (diskId) => {
@@ -411,7 +407,12 @@ export class DeskScene {
         this.triggerFigurineEasterEgg();
       },
       onHardwareClick: () => {
-        this.insertDisk(DEFAULT_AUTO_BOOT_DISK_ID);
+        this.audio.playTick();
+        if (this.mode === 'IDLE' && this.screenBridge.getActiveApp() === this.idleBios) {
+          this.idleBios.pushStatusLine('INPUT // READY · SELECT ANY FLOPPY DISK TO BOOT');
+          this.screenBridge.forceRender();
+        }
+        this.wakeInteraction(350);
       },
       onAquaFlaskClick: () => {
         this.triggerAquaFlaskSpin();
@@ -420,7 +421,12 @@ export class DeskScene {
         this.inspectCollectible(collectibleId);
       },
       onCrtClickInIdle: () => {
-        this.insertDisk(DEFAULT_AUTO_BOOT_DISK_ID);
+        this.audio.playTick();
+        if (this.mode === 'IDLE' && this.screenBridge.getActiveApp() === this.idleBios) {
+          this.idleBios.pushStatusLine('CRT // STANDBY · PICK ANY FLOPPY DISK ON THE DESK');
+          this.screenBridge.forceRender();
+        }
+        this.wakeInteraction(350);
       },
       onCrtPointer: (type, x, y) => {
         this.wakeInteraction();
@@ -667,7 +673,6 @@ export class DeskScene {
     // Kick off dynamic module fetch immediately so it resolves during the disk flight arc
     this.pendingDiskPromise = { diskId, promise: loadDiskAppInstance(diskId) };
     this.rig.driveLedMat.emissiveIntensity = 2.0;
-    this.shadowNeedsUpdate = true;
     this.wakeInteraction();
 
     // Smooth 3-point CubicBezierCurve3 arcing from resting transform into drive slot
@@ -725,7 +730,6 @@ export class DeskScene {
 
     this.mode = 'EJECTING';
     this.rig.driveLedMat.emissiveIntensity = 1.0;
-    this.shadowNeedsUpdate = true;
     this.wakeInteraction();
 
     entry.group.visible = true;
@@ -836,7 +840,6 @@ export class DeskScene {
   private triggerFigurineEasterEgg(): void {
     this.audio.playBlip(620, 0.07);
     this.figurineHopTimer = 0.48;
-    this.shadowNeedsUpdate = true;
     if (this.mode === 'IDLE' && this.screenBridge.getActiveApp() === this.idleBios) {
       this.idleBios.pushStatusLine(
         'FIGURINE // ANTON.RESIN · STUDIO COMPANION ONLINE',
@@ -849,12 +852,17 @@ export class DeskScene {
   private triggerAquaFlaskSpin(): void {
     this.audio.playBlip(860, 0.045);
     this.aquaFlaskTargetRotY += Math.PI;
-    this.shadowNeedsUpdate = true;
     this.wakeInteraction();
   }
 
-  private handleControlsActivity = (): void => {
+  private handleControlsStart = (): void => {
+    this.isOrbitDragging = true;
     this.wakeInteraction();
+  };
+
+  private handleControlsEnd = (): void => {
+    this.isOrbitDragging = false;
+    this.wakeInteraction(350);
   };
 
   private wakeInteraction(durationMs = INTERACTION_WAKE_MS): void {
@@ -908,6 +916,7 @@ export class DeskScene {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
+    this.raycaster.invalidateRect();
     if (this.mobileMode) {
       this.applyMobileCameraImmediate();
     } else if (this.mode === 'PLAYING' || this.mode === 'INSERTING') {
@@ -1241,7 +1250,6 @@ export class DeskScene {
             entry.restPosition.y + lift,
             entry.restPosition.z,
           );
-          this.shadowNeedsUpdate = true;
         }
       }
 
@@ -1275,10 +1283,8 @@ export class DeskScene {
       this.rig.figurineGroup.position.y = this.rig.figurineRestY + bounce;
       this.rig.figurineGroup.rotation.y =
         -0.36 + Math.sin(t * Math.PI * 2) * 0.28;
-      this.shadowNeedsUpdate = true;
     } else if (this.rig.figurineGroup.position.y !== this.rig.figurineRestY) {
       this.rig.figurineGroup.position.y = this.rig.figurineRestY;
-      this.shadowNeedsUpdate = true;
     }
 
     if (Math.abs(this.aquaFlaskTargetRotY - this.aquaFlaskCurrentRotY) > 0.003) {
@@ -1291,7 +1297,6 @@ export class DeskScene {
         hasActiveTransition = true;
       }
       this.rig.aquaFlask.group.rotation.y = this.aquaFlaskCurrentRotY;
-      this.shadowNeedsUpdate = true;
     }
 
     // Ultra-subtle potted daisy breeze sway (static under prefers-reduced-motion)
@@ -1304,14 +1309,12 @@ export class DeskScene {
 
     // 5. Live mechanical keyboard & mini arcade joystick animation
     if (this.updateHardwareActuation(dt)) {
-      this.shadowNeedsUpdate = true;
       hasActiveTransition = true;
     }
 
     // 6. Disk Bezier flight animation (INSERTING / EJECTING)
     if (this.flight) {
       hasActiveTransition = true;
-      this.shadowNeedsUpdate = true;
       this.flight.elapsed += animDt;
       const rawT = Math.min(1, this.flight.elapsed / this.flight.duration);
       const easedT = easeInOutCubic(rawT);
@@ -1418,10 +1421,17 @@ export class DeskScene {
         this.controls.update();
       }
     } else {
+      this.prevCameraPos.copy(this.camera.position);
       this.controls.update();
+      if (
+        this.isOrbitDragging ||
+        this.camera.position.distanceToSquared(this.prevCameraPos) > 1e-7
+      ) {
+        hasActiveTransition = true;
+      }
     }
 
-    // Only re-render shadow map when shadow-casting geometry actually moved
+    // Static studio shadow map baked once on init or context restore
     if (this.qualityProfile.enableShadows && this.shadowNeedsUpdate) {
       this.renderer.shadowMap.needsUpdate = true;
       this.shadowNeedsUpdate = false;
@@ -1434,8 +1444,8 @@ export class DeskScene {
   public dispose(): void {
     this.disposed = true;
     this.cancelScheduledFrame();
-    this.controls.removeEventListener('start', this.handleControlsActivity);
-    this.controls.removeEventListener('change', this.handleControlsActivity);
+    this.controls.removeEventListener('start', this.handleControlsStart);
+    this.controls.removeEventListener('end', this.handleControlsEnd);
     this.raycaster.dispose();
     this.controls.dispose();
     this.screenBridge.dispose();

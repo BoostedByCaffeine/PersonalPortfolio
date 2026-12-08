@@ -202,14 +202,64 @@ function tagInteractiveTree(
   object: THREE.Object3D,
   payload: Record<string, unknown>,
   targetList: THREE.Object3D[],
+  colliderMat: THREE.Material,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
 ): void {
   object.userData = { ...object.userData, ...payload };
+
+  // L-shaped spring-arm lamp keeps direct mesh raycasting (excluding non-raycastable light cone)
+  // so empty space under the arm never blocks clicks on nearby disks or CRT.
+  if (payload.interactType === 'lamp') {
+    object.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (mesh.isMesh && mesh.raycast === THREE.Mesh.prototype.raycast) {
+        mesh.userData = { ...mesh.userData, ...payload };
+        targetList.push(mesh);
+      }
+    });
+    return;
+  }
+
+  // Compact props (disks, wall frames, keyboard, joystick, AquaFlask, figurine) get ONE single
+  // invisible 12-triangle proxy box collider (zero draw calls, orders-of-magnitude faster raycasting).
+  const savedPos = object.position.clone();
+  const savedQuat = object.quaternion.clone();
+  const savedScale = object.scale.clone();
+
+  object.position.set(0, 0, 0);
+  object.quaternion.identity();
+  object.scale.set(1, 1, 1);
+  object.updateMatrixWorld(true);
+
+  const localBox = new THREE.Box3();
   object.traverse((child) => {
-    if ((child as THREE.Mesh).isMesh) {
-      child.userData = { ...child.userData, ...payload };
-      targetList.push(child);
+    const mesh = child as THREE.Mesh;
+    if (mesh.isMesh && mesh.raycast === THREE.Mesh.prototype.raycast) {
+      localBox.expandByObject(mesh);
     }
   });
+
+  object.position.copy(savedPos);
+  object.quaternion.copy(savedQuat);
+  object.scale.copy(savedScale);
+  object.updateMatrixWorld(true);
+
+  if (localBox.isEmpty()) return;
+
+  const size = localBox.getSize(new THREE.Vector3());
+  const center = localBox.getCenter(new THREE.Vector3());
+  const colliderGeo = trackGeo(
+    new THREE.BoxGeometry(
+      Math.max(size.x, 0.04),
+      Math.max(size.y, 0.04),
+      Math.max(size.z, 0.04),
+    ),
+  );
+  const collider = new THREE.Mesh(colliderGeo, colliderMat);
+  collider.position.copy(center);
+  collider.userData = { ...payload };
+  object.add(collider);
+  targetList.push(collider);
 }
 
 export function buildDeskRig(
@@ -234,6 +284,11 @@ export function buildDeskRig(
     textures.push(t);
     return t;
   };
+
+  // Shared zero-draw-call raycast proxy material (Raycaster intersects visible meshes even when material.visible is false)
+  const invisibleColliderMat = trackMat(
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
 
   // Shared calibrated studio materials + dark stained walnut desk surface
   const walnutTex = trackTex(createWalnutDeskTexture());
@@ -676,6 +731,8 @@ export function buildDeskRig(
         description: disk.description,
       },
       interactiveMeshes,
+      invisibleColliderMat,
+      trackGeo,
     );
 
     root.add(group);
@@ -772,6 +829,8 @@ export function buildDeskRig(
         description: frame.subtitle,
       },
       interactiveMeshes,
+      invisibleColliderMat,
+      trackGeo,
     );
 
     root.add(group);
@@ -798,7 +857,13 @@ export function buildDeskRig(
     trackMat,
     trackTex,
     tagInteractive: (obj: THREE.Object3D, payload: Record<string, unknown>) =>
-      tagInteractiveTree(obj, payload, interactiveMeshes),
+      tagInteractiveTree(
+        obj,
+        payload,
+        interactiveMeshes,
+        invisibleColliderMat,
+        trackGeo,
+      ),
     addContactShadow,
   };
 
@@ -890,6 +955,8 @@ export function buildDeskRig(
       description: 'Desk companion · Click for BIOS greeting',
     },
     interactiveMeshes,
+    invisibleColliderMat,
+    trackGeo,
   );
   root.add(figurineGroup);
   addContactShadow(1.30, -0.48, 0.28, 0.28);
@@ -922,7 +989,7 @@ export function buildDeskRig(
   const aquaFlask = buildAquaFlask(propMaterials, propTrackers, enableShadows);
   root.add(aquaFlask.group);
 
-  // Clickable McDonald's Crew Usagi seated on its Happy Meal box on the floating shelf
+  // Decorative McDonald's Crew Usagi seated on its Happy Meal box on the floating shelf (inspect disabled)
   const usagiCollectible = buildMcDonaldsUsagiReplica(
     propTrackers,
     enableShadows,
@@ -931,9 +998,7 @@ export function buildDeskRig(
   );
   root.add(usagiCollectible.group);
 
-  const collectibles = new Map<CollectibleId, InspectableCollectible>([
-    [usagiCollectible.id, usagiCollectible],
-  ]);
+  const collectibles = new Map<CollectibleId, InspectableCollectible>();
 
   return {
     root,
