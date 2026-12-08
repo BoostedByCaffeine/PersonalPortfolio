@@ -115,3 +115,58 @@
   animation: none;
   mix-blend-mode: normal;
 }
+
+/* Editorial Christmas Mode — sculpted snow cap accumulation & micro hover dust */
+@keyframes snow-cap-accumulate {
+  0% {
+    transform: scaleY(0.68);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes snow-mote-drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+  30% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(2px, 11px, 0);
+  }
+}
+
+.snow-cap-drift {
+  transform-origin: bottom center;
+  animation: snow-cap-accumulate 4.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .group:hover .snow-dust-mote {
+    animation: snow-mote-drift 650ms ease-out forwards;
+  }
+
+  .group:hover .snow-dust-mote-delay-1 {
+    animation-delay: 80ms;
+  }
+
+  .group:hover .snow-dust-mote-delay-2 {
+    animation-delay: 160ms;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snow-cap-drift {
+    animation: none;
+    transform: scaleY(1);
+  }
+
+  .group:hover .snow-dust-mote {
+    animation: none;
+    opacity: 0;
+  }
+}

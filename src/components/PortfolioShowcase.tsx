@@ -171,6 +171,7 @@ export default function PortfolioShowcase() {
                   project={project}
                   onSelect={handleSelectProject}
                   revealDelay={idx * 0.08}
+                  snowVariant={(idx % 3) as 0 | 1 | 2}
                 />
               </CalmCardSettle>
             ))}

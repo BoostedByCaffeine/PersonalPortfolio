@@ -23,10 +23,12 @@ import { createCrtMaterial, type CrtMaterialHandle } from './CrtMaterial';
 import type { CollectibleId } from './DeskCollectibles';
 import { buildDeskRig, type DeskRig, type DiskRigEntry } from './DeskGeometry';
 import { RaycastController, type HoverInfo } from './RaycastController';
+import { CHRISTMAS_CHANGE_EVENT } from '../../../lib/seasonal';
 import {
   acquireResilientWebGLContext,
   computeWorkbenchFrameDecision,
   computeWorkbenchQualityProfile,
+  WORKBENCH_SAFE_TIER_KEY,
   type WorkbenchQualityProfile,
 } from './webglContext';
 
@@ -136,7 +138,7 @@ export class DeskScene {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly controls: OrbitControls;
-  private readonly envRT: THREE.WebGLRenderTarget | null;
+  private envRT: THREE.WebGLRenderTarget | null = null;
   private readonly crtHandle: CrtMaterialHandle;
   private readonly rig: DeskRig;
   private readonly raycaster: RaycastController;
@@ -188,7 +190,9 @@ export class DeskScene {
   private elapsedSeconds = 0;
   private rafId: number | null = null;
   private fenceTimeoutId: number | null = null;
-  private shadowNeedsUpdate = true;
+  private deferredEnvTimeoutId: number | null = null;
+  private shadowBakeRafId: number | null = null;
+  private shadowNeedsUpdate = false;
 
   // Scratch colors & dimmer targets for realistic 3-step architect lamp transitions
   private readonly bgColorCurrent = new THREE.Color('#2D2F36');
@@ -215,9 +219,21 @@ export class DeskScene {
     this.lightingMood = options.initialMood;
     this.mobileMode = options.mobileMode;
 
+    // Read safe-tier persistence if a previous WebGL context loss happened in this session
+    let safeTier = false;
+    try {
+      safeTier =
+        typeof window !== 'undefined' &&
+        window.sessionStorage.getItem(WORKBENCH_SAFE_TIER_KEY) === '1';
+    } catch {
+      safeTier = false;
+    }
+
     // Acquire a resilient WebGL context on the single live canvas (no throwaway probe context)
     const canvas = document.createElement('canvas');
-    const acquired = acquireResilientWebGLContext(canvas);
+    const acquired = acquireResilientWebGLContext(canvas, {
+      preferLowPower: safeTier,
+    });
     if (!acquired) {
       throw new Error('Unable to acquire WebGL2 or WebGL1 rendering context');
     }
@@ -233,6 +249,7 @@ export class DeskScene {
         typeof navigator !== 'undefined'
           ? navigator.hardwareConcurrency
           : undefined,
+      safeTier,
     });
 
     this.renderer = new THREE.WebGLRenderer({
@@ -248,9 +265,9 @@ export class DeskScene {
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = this.qualityProfile.enableShadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    // Static studio shadow map baked once on init / context restore (never re-baked during hover/interaction)
+    // Static studio shadow map baked on Frame 2 (never blocking Frame 1 or re-baking on hover)
     this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.shadowMap.needsUpdate = this.qualityProfile.enableShadows;
+    this.renderer.shadowMap.needsUpdate = false;
     this.renderer.setPixelRatio(this.qualityProfile.dprCap);
 
     const width = Math.max(this.container.clientWidth, 320);
@@ -261,26 +278,7 @@ export class DeskScene {
     this.renderer.domElement.style.display = 'block';
     this.container.appendChild(this.renderer.domElement);
 
-    // Procedural RoomEnvironment reflections (guarded so WebGL1/restricted float FBO drivers never crash)
-    let envRenderTarget: THREE.WebGLRenderTarget | null = null;
-    if (this.qualityProfile.useEnvironmentMap) {
-      try {
-        const pmrem = new THREE.PMREMGenerator(this.renderer);
-        const roomEnv = new RoomEnvironment();
-        envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
-        roomEnv.dispose();
-        pmrem.dispose();
-      } catch {
-        envRenderTarget = null;
-      }
-    }
-    this.envRT = envRenderTarget;
-
     this.scene = new THREE.Scene();
-    if (this.envRT) {
-      this.scene.environment = this.envRT.texture;
-      this.scene.environmentIntensity = 0.82;
-    }
 
     this.camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 40);
     this.camera.position.copy(IDLE_CAMERA_POS);
@@ -303,6 +301,7 @@ export class DeskScene {
     this.rig = buildDeskRig(
       this.crtHandle.material,
       this.qualityProfile.enableShadows,
+      this.qualityProfile.maxAnisotropy,
     );
     this.scene.add(this.rig.root);
 
@@ -442,21 +441,47 @@ export class DeskScene {
       'webglcontextrestored',
       this.handleContextRestored,
     );
-
-    if (!this.isSoftwareGl) {
-      try {
-        this.renderer.compile(this.scene, this.camera);
-      } catch {
-        // Ignore non-fatal shader pre-compile quirks on constrained drivers
-      }
+    if (typeof window !== 'undefined') {
+      window.addEventListener(CHRISTMAS_CHANGE_EVENT, this.handleChristmasChange);
     }
 
     this.lastTickTime = performance.now();
-    // Render one immediate frame synchronously so the canvas is never blank on first paint
+    // Frame 1: render immediately without blocking on synchronous compile(), PMREM, or shadow bake
     this.renderer.render(this.scene, this.camera);
-    requestAnimationFrame(() => {
-      if (!this.disposed) {
-        this.callbacks.onFirstFrameReady?.();
+    this.shadowBakeRafId = requestAnimationFrame(() => {
+      this.shadowBakeRafId = null;
+      if (this.disposed) return;
+      this.callbacks.onFirstFrameReady?.();
+
+      // Frame 2: bake static studio shadow map once asynchronously
+      if (this.qualityProfile.enableShadows && !this.contextLost) {
+        this.shadowNeedsUpdate = true;
+        this.wakeInteraction(120);
+      }
+
+      // Deferred post-first-paint PMREM RoomEnvironment (desktop >=6 cores hardware WebGL2 only)
+      if (this.qualityProfile.useEnvironmentMap && !this.contextLost) {
+        this.deferredEnvTimeoutId = window.setTimeout(() => {
+          this.deferredEnvTimeoutId = null;
+          if (this.disposed || this.contextLost || !this.visible) return;
+          try {
+            const pmrem = new THREE.PMREMGenerator(this.renderer);
+            const roomEnv = new RoomEnvironment();
+            const envTarget = pmrem.fromScene(roomEnv, 0.04);
+            roomEnv.dispose();
+            pmrem.dispose();
+            if (this.disposed) {
+              envTarget.dispose();
+              return;
+            }
+            this.envRT = envTarget;
+            this.scene.environment = envTarget.texture;
+            this.scene.environmentIntensity = this.envIntensityTarget;
+            this.wakeInteraction(120);
+          } catch {
+            this.envRT = null;
+          }
+        }, 120);
       }
     });
     this.scheduleNextFrame(false, false);
@@ -925,9 +950,24 @@ export class DeskScene {
     this.wakeInteraction(350);
   }
 
+  private handleChristmasChange = (): void => {
+    if (this.disposed || this.contextLost) return;
+    if (this.mode === 'IDLE' && this.screenBridge.getActiveApp() === this.idleBios) {
+      this.screenBridge.forceRender();
+      this.wakeInteraction(120);
+    }
+  };
+
   private handleContextLost = (event: Event): void => {
     event.preventDefault();
     this.contextLost = true;
+    try {
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.setItem(WORKBENCH_SAFE_TIER_KEY, '1');
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
     this.cancelScheduledFrame();
     this.callbacks.onContextLostChange?.(true);
   };
@@ -1444,6 +1484,20 @@ export class DeskScene {
   public dispose(): void {
     this.disposed = true;
     this.cancelScheduledFrame();
+    if (this.shadowBakeRafId !== null) {
+      cancelAnimationFrame(this.shadowBakeRafId);
+      this.shadowBakeRafId = null;
+    }
+    if (this.deferredEnvTimeoutId !== null) {
+      clearTimeout(this.deferredEnvTimeoutId);
+      this.deferredEnvTimeoutId = null;
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener(
+        CHRISTMAS_CHANGE_EVENT,
+        this.handleChristmasChange,
+      );
+    }
     this.controls.removeEventListener('start', this.handleControlsStart);
     this.controls.removeEventListener('end', this.handleControlsEnd);
     this.raycaster.dispose();
@@ -1453,6 +1507,7 @@ export class DeskScene {
     this.crtHandle.dispose();
     this.rig.dispose();
     this.envRT?.dispose();
+    this.envRT = null;
 
     const dom = this.renderer.domElement;
     dom.removeEventListener('webglcontextlost', this.handleContextLost);

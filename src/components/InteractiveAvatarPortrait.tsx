@@ -11,6 +11,7 @@ import {
   getNextBlinkDelayMs,
 } from '../lib/avatarRig';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
+import AvatarSantaHat from './AvatarSantaHat';
 import { EDITORIAL_EASE } from './EditorialReveal';
 
 /**
@@ -373,6 +374,12 @@ export default function InteractiveAvatarPortrait() {
             </g>
           )}
         </svg>
+
+        {/* Seasonal muted-crimson Santa hat (unmounts completely outside Dec 1 – Jan 6 or when toggled off) */}
+        <AvatarSantaHat
+          isWacky={isWacky}
+          prefersReducedMotion={prefersReducedMotion}
+        />
       </motion.button>
     </div>
   );

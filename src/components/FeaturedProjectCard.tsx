@@ -3,6 +3,7 @@
 import { memo } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { ProjectItem } from '../data/projects';
+import CardSnowCap from './CardSnowCap';
 import EditorialReveal, { EditorialParallax } from './EditorialReveal';
 import ProjectPlaceholderFrame from './ProjectPlaceholderFrame';
 import ThemeAwareImage from './ThemeAwareImage';
@@ -19,12 +20,13 @@ const FeaturedProjectCard = memo(function FeaturedProjectCard({
   const secondaryScreens = project.galleryScreens?.slice(1, 3) ?? [];
 
   return (
-    <article className="w-full">
+    <article className="group relative w-full">
+      <CardSnowCap variant="wide" />
       <button
         type="button"
         onClick={() => onSelect(project)}
         aria-label={`View ${project.title} Case Study`}
-        className="group block w-full cursor-pointer overflow-hidden border border-[#E4E4E7] bg-white text-left transition-colors duration-200 hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#111113] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+        className="block w-full cursor-pointer overflow-hidden border border-[#E4E4E7] bg-white text-left transition-colors duration-200 hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#111113] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
       >
         <div className="grid grid-cols-1 lg:grid-cols-12 lg:items-stretch">
           {/* Left Side: Theme-reactive Screenshot Contact Sheet with curtain reveal & subtle desktop parallax */}

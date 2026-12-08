@@ -56,10 +56,11 @@ function drawGoldenArches(
  */
 function createBoxTopTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    ctx.scale(0.5, 0.5);
     ctx.fillStyle = '#E31922';
     ctx.fillRect(0, 0, 512, 512);
 
@@ -95,7 +96,10 @@ function createBoxTopTexture(): THREE.CanvasTexture {
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 1;
   tex.needsUpdate = true;
   return tex;
 }
@@ -107,8 +111,8 @@ function createBoxTopTexture(): THREE.CanvasTexture {
  */
 function createBoxFrontTexture(basePath: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
 
   const drawFrameOverlay = (c: CanvasRenderingContext2D) => {
@@ -129,6 +133,8 @@ function createBoxFrontTexture(basePath: string): THREE.CanvasTexture {
   };
 
   if (ctx) {
+    ctx.save();
+    ctx.scale(0.5, 0.5);
     // Immediate high-contrast illustrated fallback before photo loads
     ctx.fillStyle = '#8FA2B2';
     ctx.fillRect(166, 138, 346, 374);
@@ -149,11 +155,15 @@ function createBoxFrontTexture(basePath: string): THREE.CanvasTexture {
     ctx.arc(426, 396, 52, 0, Math.PI * 2);
     ctx.fill();
     drawFrameOverlay(ctx);
+    ctx.restore();
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 1;
   tex.needsUpdate = true;
 
   // Upgrade seamlessly with the real photo-mapped Chiikawa front illustration
@@ -164,6 +174,8 @@ function createBoxFrontTexture(basePath: string): THREE.CanvasTexture {
     img.onload = () => {
       const c = canvas.getContext('2d');
       if (!c) return;
+      c.save();
+      c.setTransform(1, 0, 0, 1, 0, 0);
       // Crop the exact square front box face from image_be3caa49.png cleanly
       c.drawImage(
         img,
@@ -173,13 +185,14 @@ function createBoxFrontTexture(basePath: string): THREE.CanvasTexture {
         img.height * 0.262,
         0,
         0,
-        512,
-        512,
+        256,
+        256,
       );
       // Reinforce crisp straight border edges so zero table background peeks in
       c.strokeStyle = '#18181B';
-      c.lineWidth = 4;
-      c.strokeRect(2, 2, 508, 508);
+      c.lineWidth = 2;
+      c.strokeRect(1, 1, 254, 254);
+      c.restore();
       tex.needsUpdate = true;
     };
   }
@@ -192,11 +205,13 @@ function createBoxFrontTexture(basePath: string): THREE.CanvasTexture {
  */
 function createBoxSideTexture(basePath: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
+    ctx.save();
+    ctx.scale(0.5, 0.5);
     // Crisp yellow border + white diagram card fallback matching image_5c380432.png
     ctx.fillStyle = '#FACC15';
     ctx.fillRect(0, 0, 512, 512);
@@ -223,11 +238,15 @@ function createBoxSideTexture(basePath: string): THREE.CanvasTexture {
     ctx.beginPath();
     ctx.arc(344, 290, 74, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.restore();
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 1;
   tex.needsUpdate = true;
 
   if (typeof window !== 'undefined') {
@@ -237,6 +256,8 @@ function createBoxSideTexture(basePath: string): THREE.CanvasTexture {
     img.onload = () => {
       const c = canvas.getContext('2d');
       if (!c) return;
+      c.save();
+      c.setTransform(1, 0, 0, 1, 0, 0);
       // Crop the yellow "Usagi McDonald's Crew" box face cleanly from image_5c380432.png
       c.drawImage(
         img,
@@ -246,9 +267,10 @@ function createBoxSideTexture(basePath: string): THREE.CanvasTexture {
         img.height * 0.405,
         0,
         0,
-        512,
-        512,
+        256,
+        256,
       );
+      c.restore();
       tex.needsUpdate = true;
     };
   }
@@ -261,10 +283,11 @@ function createBoxSideTexture(basePath: string): THREE.CanvasTexture {
  */
 function createBoxBackTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    ctx.scale(0.5, 0.5);
     ctx.fillStyle = '#E31922';
     ctx.fillRect(0, 0, 512, 512);
     drawGoldenArches(ctx, 256, 210, 178, 168, 28);
@@ -278,7 +301,10 @@ function createBoxBackTexture(): THREE.CanvasTexture {
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 1;
   tex.needsUpdate = true;
   return tex;
 }
@@ -291,11 +317,12 @@ function createBoxBackTexture(): THREE.CanvasTexture {
  */
 function createUsagiHeadTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
+  canvas.width = 512;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
+    ctx.scale(0.5, 0.5);
     // Warm butter-cream base across entire sphere (zero seam!)
     ctx.fillStyle = '#F5E09B';
     ctx.fillRect(0, 0, 1024, 512);
@@ -387,7 +414,10 @@ function createUsagiHeadTexture(): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 1;
   tex.needsUpdate = true;
   return tex;
 }
@@ -398,10 +428,11 @@ function createUsagiHeadTexture(): THREE.CanvasTexture {
  */
 function createCrewUniformTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
+  canvas.width = 256;
+  canvas.height = 64;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    ctx.scale(0.5, 0.5);
     // Light grey McDonald's crew shirt
     ctx.fillStyle = '#D8DAE0';
     ctx.fillRect(0, 0, 512, 128);
@@ -438,7 +469,10 @@ function createCrewUniformTexture(): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 1;
   tex.needsUpdate = true;
   return tex;
 }
@@ -448,15 +482,20 @@ function createCrewUniformTexture(): THREE.CanvasTexture {
  */
 function createCapLogoTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
+  canvas.width = 64;
+  canvas.height = 64;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    ctx.scale(0.5, 0.5);
     ctx.clearRect(0, 0, 128, 128);
     drawGoldenArches(ctx, 64, 66, 72, 68, 12);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 1;
   tex.needsUpdate = true;
   return tex;
 }

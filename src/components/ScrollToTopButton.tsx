@@ -10,6 +10,7 @@ import {
 } from 'motion/react';
 import { ArrowUp } from 'lucide-react';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
+import CardSnowCap from './CardSnowCap';
 import { EDITORIAL_EASE } from './EditorialReveal';
 
 const SHOW_SCROLL_THRESHOLD = 420;
@@ -119,6 +120,7 @@ export default function ScrollToTopButton() {
             data-testid="scroll-to-top-button"
             className="group relative inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white/98 text-[#09090B] transition-colors duration-150 hover:bg-[#09090B] hover:text-white dark:bg-[#111113]/98 dark:text-[#FAFAFA] dark:hover:bg-[#FAFAFA] dark:hover:text-[#09090B] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
           >
+            <CardSnowCap variant="button-cap" />
             {/* Live circular scroll progress ring */}
             <svg
               aria-hidden="true"

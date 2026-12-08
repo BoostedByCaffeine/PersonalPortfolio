@@ -86,9 +86,14 @@ export default function GeometricParticlesBackdrop() {
     let dampedNormY = 0;
     let dampedScrollY = window.scrollY;
 
-    // Reusable scratch vectors to eliminate per-particle GC churn
+    // Reusable scratch vectors & pre-allocated projection buffer to eliminate GC churn
     const scratchCenter = { x: 0, y: 0, z: 0 };
     const scratchRotation = { x: 0, y: 0, z: 0 };
+    const maxVertices = wireframes.reduce(
+      (max, wf) => Math.max(max, wf.vertices.length),
+      0,
+    );
+    const projected: ProjectedPoint[] = new Array(maxVertices);
 
     const syncCanvasSize = () => {
       width = Math.max(window.innerWidth, 320);
@@ -118,7 +123,6 @@ export default function GeometricParticlesBackdrop() {
       }
 
       const nextCovered = clipTop >= height - 2;
-      layerEl.style.clipPath = `inset(${clipTop}px 0px 0px 0px)`;
       layerEl.style.opacity = nextCovered ? '0' : '1';
       isHeroCoveringViewport = nextCovered;
     };
@@ -128,7 +132,13 @@ export default function GeometricParticlesBackdrop() {
 
     const drawFrame = (dt: number, animate: boolean) => {
       ctx.clearRect(0, 0, width, height);
-      if (isHeroCoveringViewport) return;
+      const clipHeight = Math.max(0, height - clipTop);
+      if (isHeroCoveringViewport || clipHeight <= 0) return;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, clipTop, width, clipHeight);
+      ctx.clip();
 
       const damp = animate ? 1 - Math.exp(-5.5 * dt) : 1;
       const targetNormX = pointerActive ? pointerNormX : 0;
@@ -242,17 +252,17 @@ export default function GeometricParticlesBackdrop() {
 
         const radius = p.size * largeDimScale * burstRadiusScale;
 
-        const projected: ProjectedPoint[] = wireframe.vertices.map((v) =>
-          projectParticlePoint(
-            v,
+        for (let vi = 0; vi < wireframe.vertices.length; vi++) {
+          projected[vi] = projectParticlePoint(
+            wireframe.vertices[vi],
             scratchCenter,
             scratchRotation,
             radius,
             width,
             height,
             FOCAL_LENGTH,
-          ),
-        );
+          );
+        }
 
         // Automatically flip to silver-gray strokes over the dark #09090B footer band
         const overDarkFooter = approxScreenY >= footerTop;
@@ -282,6 +292,7 @@ export default function GeometricParticlesBackdrop() {
         }
         ctx.stroke();
       }
+      ctx.restore();
     };
 
     const stopLoop = () => {
@@ -403,12 +414,26 @@ export default function GeometricParticlesBackdrop() {
       attributeFilter: ['role'],
     });
 
+    const handleCanvasContextLost = (event: Event) => {
+      event.preventDefault();
+      stopLoop();
+    };
+
+    const handleCanvasContextRestored = () => {
+      syncCanvasSize();
+      syncClipBounds();
+      drawFrame(0, false);
+      syncLoop();
+    };
+
     window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerleave', handlePointerLeave, { passive: true });
     window.addEventListener('resize', handleResize, { passive: true });
     window.addEventListener(KONAMI_BURST_EVENT, handleKonamiBurst);
     document.addEventListener('visibilitychange', handleVisibility);
+    canvas.addEventListener('contextlost', handleCanvasContextLost);
+    canvas.addEventListener('contextrestored', handleCanvasContextRestored);
 
     drawFrame(0, false);
     syncLoop();
@@ -427,6 +452,8 @@ export default function GeometricParticlesBackdrop() {
       window.removeEventListener('resize', handleResize);
       window.removeEventListener(KONAMI_BURST_EVENT, handleKonamiBurst);
       document.removeEventListener('visibilitychange', handleVisibility);
+      canvas.removeEventListener('contextlost', handleCanvasContextLost);
+      canvas.removeEventListener('contextrestored', handleCanvasContextRestored);
     };
   }, [prefersReducedMotion]);
 

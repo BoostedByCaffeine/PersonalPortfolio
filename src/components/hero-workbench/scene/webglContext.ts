@@ -134,15 +134,28 @@ export interface MinimalCanvasLike {
   ): WebGLRenderingContext | WebGL2RenderingContext | RenderingContext | null;
 }
 
+export const WORKBENCH_SAFE_TIER_KEY = 'av-workbench-safe-tier';
+
+export interface AcquireContextOptions {
+  preferLowPower?: boolean;
+}
+
 /**
  * Acquires a WebGL context on the single live canvas using a progressive fallback
  * chain (WebGL2 AA -> WebGL2 low-power -> WebGL1 -> experimental-webgl) with
  * `failIfMajorPerformanceCaveat: false` and zero throwaway probe contexts.
+ * When `preferLowPower` is true (e.g. after a previous WebGL context loss),
+ * MSAA (`webgl2-aa`) is skipped immediately to reduce GPU memory and TDR risk.
  */
 export function acquireResilientWebGLContext(
   canvas: MinimalCanvasLike,
+  options?: AcquireContextOptions,
 ): AcquiredWebGLContext | null {
-  for (const candidate of CONTEXT_CANDIDATES) {
+  const candidates = options?.preferLowPower
+    ? CONTEXT_CANDIDATES.filter((c) => c.tier !== 'webgl2-aa')
+    : CONTEXT_CANDIDATES;
+
+  for (const candidate of candidates) {
     try {
       const ctx = canvas.getContext(
         candidate.contextType,
@@ -184,25 +197,45 @@ export interface QualityProfileInput {
   mobileMode: boolean;
   devicePixelRatio: number;
   hardwareConcurrency?: number;
+  safeTier?: boolean;
 }
 
 /**
  * Computes balanced GPU cost limits per device class without removing scene objects
  * or sacrificing silhouette/lighting craft.
+ * - Safe-tier (post-context-loss) disables MSAA, PMREM, and shadows at 1× DPR.
+ * - PMREM environment map is gated to desktop hardware WebGL2 with >= 6 cores.
+ * - Idle pacing defaults to strict on-demand (`idleTargetFps: 0`) for near-zero GPU load.
  */
 export function computeWorkbenchQualityProfile(
   input: QualityProfileInput,
 ): WorkbenchQualityProfile {
-  const safeDpr = Math.max(1, Number.isFinite(input.devicePixelRatio) ? input.devicePixelRatio : 1);
+  const safeDpr = Math.max(
+    1,
+    Number.isFinite(input.devicePixelRatio) ? input.devicePixelRatio : 1,
+  );
   const cores = input.hardwareConcurrency ?? 8;
   const isConstrainedHardware = cores <= 4 || input.mobileMode || !input.isWebGL2;
+
+  if (input.safeTier) {
+    return {
+      dprCap: 1,
+      enableShadows: false,
+      shadowMapSize: 512,
+      useEnvironmentMap: false,
+      enableDamping: false,
+      idleTargetFps: 0,
+      activeSoftwareCooldownMs: input.isSoftwareGl ? 80 : 0,
+      maxAnisotropy: 1,
+    };
+  }
 
   if (input.isSoftwareGl) {
     return {
       dprCap: 1,
       enableShadows: false,
       shadowMapSize: 512,
-      useEnvironmentMap: input.isWebGL2,
+      useEnvironmentMap: false,
       enableDamping: false,
       idleTargetFps: 0,
       activeSoftwareCooldownMs: 80,
@@ -215,9 +248,9 @@ export function computeWorkbenchQualityProfile(
       dprCap: 1,
       enableShadows: input.isWebGL2 && !input.mobileMode,
       shadowMapSize: 512,
-      useEnvironmentMap: input.isWebGL2,
+      useEnvironmentMap: false,
       enableDamping: true,
-      idleTargetFps: 10,
+      idleTargetFps: 0,
       activeSoftwareCooldownMs: 0,
       maxAnisotropy: 1,
     };
@@ -227,17 +260,19 @@ export function computeWorkbenchQualityProfile(
     dprCap: Math.min(safeDpr, 1.25),
     enableShadows: true,
     shadowMapSize: 512,
-    useEnvironmentMap: true,
+    useEnvironmentMap: input.isWebGL2 && !input.mobileMode && cores >= 6,
     enableDamping: true,
-    idleTargetFps: 12,
+    idleTargetFps: 0,
     activeSoftwareCooldownMs: 0,
     maxAnisotropy: 2,
   };
 }
 
 /**
- * Determines whether the workbench render loop should run at full interactive 60fps,
- * low-power ambient pacing (~15-18fps), or zero-load on-demand standby.
+ * Determines whether the workbench render loop should run at full interactive 60fps
+ * or strict zero-load on-demand standby. When IDLE and settled with no active user
+ * interaction or transition, returns `'on-demand'` across all GPUs so the 3D hero
+ * consumes near-zero GPU power until hovered, orbited, or woken by the 2Hz BIOS tick.
  */
 export function computeWorkbenchFrameDecision(
   state: WorkbenchActivityState,
@@ -250,9 +285,5 @@ export function computeWorkbenchFrameDecision(
     return 'active';
   }
 
-  if (state.isSoftwareGl || state.prefersReducedMotion) {
-    return 'on-demand';
-  }
-
-  return 'idle-ambient';
+  return 'on-demand';
 }

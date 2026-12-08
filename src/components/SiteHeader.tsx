@@ -6,6 +6,7 @@ import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import BrandMark from './BrandMark';
 import { EDITORIAL_EASE } from './EditorialReveal';
 import ThemeToggle from './ThemeToggle';
+import WinterToggle from './WinterToggle';
 
 const NAV_LINKS = [
   { id: 'work', label: 'Work', href: '#work' },
@@ -198,8 +199,9 @@ export default function SiteHeader() {
           })}
         </nav>
 
-        {/* Zone 3: Theme Toggle + Contact CTA + animated 3-bar mobile menu trigger */}
+        {/* Zone 3: Winter Toggle (seasonal) + Theme Toggle + Contact CTA + animated 3-bar mobile menu trigger */}
         <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+          <WinterToggle />
           <ThemeToggle />
 
           <a

@@ -33,6 +33,7 @@ import {
   type LiveGitHubOverlay,
 } from '../lib/github';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
+import CardSnowCap from './CardSnowCap';
 import EditorialReveal, { EDITORIAL_EASE } from './EditorialReveal';
 
 const SNAPSHOT = rawSnapshot as GitHubSnapshot;
@@ -584,8 +585,9 @@ export default function GitHubActivitySection({
       <div
         ref={cardRef}
         data-testid="github-activity-card"
-        className="border border-[#E4E4E7] bg-white dark:border-[#27272A] dark:bg-[#111113]"
+        className="group relative border border-[#E4E4E7] bg-white dark:border-[#27272A] dark:bg-[#111113]"
       >
+        <CardSnowCap variant="ledger" />
             {/* BAND 1 — Live Profile Header + 3-Cell Metrics Strip */}
             <div className="grid grid-cols-1 border-b border-[#E4E4E7] dark:border-[#27272A] lg:grid-cols-12">
               {/* Left Column: Square Grayscale Avatar, Identity, Bio & Latest Push */}

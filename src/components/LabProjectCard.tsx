@@ -3,6 +3,7 @@
 import { memo } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import type { ProjectItem } from '../data/projects';
+import CardSnowCap from './CardSnowCap';
 import EditorialReveal from './EditorialReveal';
 import ProjectPlaceholderFrame from './ProjectPlaceholderFrame';
 import ThemeAwareImage from './ThemeAwareImage';
@@ -11,20 +12,23 @@ interface LabProjectCardProps {
   project: ProjectItem;
   onSelect: (project: ProjectItem) => void;
   revealDelay?: number;
+  snowVariant?: 0 | 1 | 2;
 }
 
 const LabProjectCard = memo(function LabProjectCard({
   project,
   onSelect,
   revealDelay = 0,
+  snowVariant = 0,
 }: LabProjectCardProps) {
   return (
-    <article className="h-full opacity-100 transition-opacity duration-200 [@media(hover:hover)_and_(pointer:fine)]:group-hover/grid:opacity-[0.78] [@media(hover:hover)_and_(pointer:fine)]:hover:!opacity-100">
+    <article className="group relative h-full opacity-100 transition-opacity duration-200 [@media(hover:hover)_and_(pointer:fine)]:group-hover/grid:opacity-[0.78] [@media(hover:hover)_and_(pointer:fine)]:hover:!opacity-100">
+      <CardSnowCap variant={`card-${snowVariant}`} />
       <button
         type="button"
         onClick={() => onSelect(project)}
         aria-label={`View ${project.title} Case Study`}
-        className="group flex h-full w-full cursor-pointer flex-col border border-[#E4E4E7] bg-white text-left transition-colors duration-200 hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#111113] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+        className="flex h-full w-full cursor-pointer flex-col border border-[#E4E4E7] bg-white text-left transition-colors duration-200 hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#111113] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
       >
         {/* Top: 4:3 Real Preview Media wrapped in architectural curtain reveal */}
         <div className="w-full overflow-hidden border-b border-[#E4E4E7] dark:border-[#27272A]">

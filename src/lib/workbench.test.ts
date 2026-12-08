@@ -681,9 +681,55 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
   assert.equal(desktop.dprCap, 1.25);
   assert.equal(desktop.enableShadows, true);
   assert.equal(desktop.shadowMapSize, 512);
-  assert.equal(desktop.idleTargetFps, 12);
+  assert.equal(desktop.useEnvironmentMap, true);
+  assert.equal(desktop.idleTargetFps, 0);
   assert.equal(desktop.maxAnisotropy, 2);
   assert.equal(desktop.activeSoftwareCooldownMs, 0);
+
+  // Quad-core laptop disables PMREM and caps DPR at 1 to prevent GPU TDR freezes
+  const quadCore = computeWorkbenchQualityProfile({
+    isSoftwareGl: false,
+    isWebGL2: true,
+    mobileMode: false,
+    devicePixelRatio: 2,
+    hardwareConcurrency: 4,
+  });
+  assert.equal(quadCore.dprCap, 1);
+  assert.equal(quadCore.useEnvironmentMap, false);
+  assert.equal(quadCore.idleTargetFps, 0);
+  assert.equal(quadCore.maxAnisotropy, 1);
+
+  // Safe-tier (post WebGL context loss) disables shadows, PMREM, and damping at 1x DPR
+  const safeTier = computeWorkbenchQualityProfile({
+    isSoftwareGl: false,
+    isWebGL2: true,
+    mobileMode: false,
+    devicePixelRatio: 2,
+    hardwareConcurrency: 12,
+    safeTier: true,
+  });
+  assert.equal(safeTier.dprCap, 1);
+  assert.equal(safeTier.enableShadows, false);
+  assert.equal(safeTier.useEnvironmentMap, false);
+  assert.equal(safeTier.enableDamping, false);
+  assert.equal(safeTier.idleTargetFps, 0);
+  assert.equal(safeTier.maxAnisotropy, 1);
+
+  // preferLowPower skips MSAA (webgl2-aa) cleanly on context acquisition
+  const lowPowerCalls: Array<{ id: string; opts?: WebGLContextAttributes }> = [];
+  const lowPowerCanvas: MinimalCanvasLike = {
+    getContext(id, opts) {
+      lowPowerCalls.push({ id, opts });
+      return createMockWebGLContext('Intel UHD Graphics');
+    },
+  };
+  const safeAcquired = acquireResilientWebGLContext(lowPowerCanvas, {
+    preferLowPower: true,
+  });
+  assert.ok(safeAcquired);
+  assert.equal(safeAcquired.tier, 'webgl2-lite');
+  assert.equal(safeAcquired.antialias, false);
+  assert.equal(lowPowerCalls[0]?.opts?.antialias, false);
 
   const mobile = computeWorkbenchQualityProfile({
     isSoftwareGl: false,
@@ -694,7 +740,8 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
   });
   assert.equal(mobile.dprCap, 1);
   assert.equal(mobile.enableShadows, false);
-  assert.equal(mobile.idleTargetFps, 10);
+  assert.equal(mobile.useEnvironmentMap, false);
+  assert.equal(mobile.idleTargetFps, 0);
   assert.equal(mobile.maxAnisotropy, 1);
 
   const software = computeWorkbenchQualityProfile({
@@ -706,11 +753,12 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
   });
   assert.equal(software.dprCap, 1);
   assert.equal(software.enableShadows, false);
+  assert.equal(software.useEnvironmentMap, false);
   assert.equal(software.enableDamping, false);
   assert.equal(software.idleTargetFps, 0);
   assert.equal(software.activeSoftwareCooldownMs, 80);
 
-  // Frame pacing decisions
+  // Frame pacing decisions: active during interaction/gameplay, strict on-demand when settled IDLE
   assert.equal(
     computeWorkbenchFrameDecision({
       mode: 'PLAYING',
@@ -728,10 +776,21 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
       isSoftwareGl: false,
       prefersReducedMotion: false,
       hasActiveTransition: false,
+      interactionAwake: true,
+      crtDirty: false,
+    }),
+    'active',
+  );
+  assert.equal(
+    computeWorkbenchFrameDecision({
+      mode: 'IDLE',
+      isSoftwareGl: false,
+      prefersReducedMotion: false,
+      hasActiveTransition: false,
       interactionAwake: false,
       crtDirty: false,
     }),
-    'idle-ambient',
+    'on-demand',
   );
   assert.equal(
     computeWorkbenchFrameDecision({
@@ -757,8 +816,9 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
   );
 });
 
-test('IdleBiosApp caps idle CRT uploads to 2Hz and changes render signature only when visible BIOS state changes', () => {
+test('IdleBiosApp caps idle CRT uploads to 2Hz and toggles winter render signature cleanly', () => {
   const bios = new IdleBiosApp();
+  bios.setChristmasOverride(false);
   assert.equal(bios.targetFps, 2);
 
   const initialSig = bios.getRenderSignature();
@@ -772,6 +832,13 @@ test('IdleBiosApp caps idle CRT uploads to 2Hz and changes render signature only
 
   // Advancing past the cursor blink threshold invalidates the signature
   bios.update(0.5);
-  assert.notEqual(bios.getRenderSignature(), afterPushSig);
+  const afterBlinkSig = bios.getRenderSignature();
+  assert.notEqual(afterBlinkSig, afterPushSig);
+
+  // Enabling winter mode invalidates signature with winter token at 2Hz cadence
+  bios.setChristmasOverride(true);
+  const winterSig = bios.getRenderSignature();
+  assert.ok(winterSig.includes('|winter:'));
+  assert.notEqual(winterSig, afterBlinkSig);
 });
 

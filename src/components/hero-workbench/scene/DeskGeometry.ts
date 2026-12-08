@@ -110,11 +110,17 @@ function createContactShadowTexture(): THREE.CanvasTexture {
     ctx.fillRect(0, 0, size, size);
   }
   const tex = new THREE.CanvasTexture(canvas);
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
 }
 
-function createFloppyLabelTexture(disk: DiskManifestItem): THREE.CanvasTexture {
+function createFloppyLabelTexture(
+  disk: DiskManifestItem,
+  maxAnisotropy: number,
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
@@ -170,7 +176,10 @@ function createFloppyLabelTexture(disk: DiskManifestItem): THREE.CanvasTexture {
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.anisotropy = maxAnisotropy;
   texture.needsUpdate = true;
   return texture;
 }
@@ -194,6 +203,9 @@ function createFrameFallbackTexture(frame: WallFrameManifestItem): THREE.CanvasT
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
 }
@@ -265,6 +277,7 @@ function tagInteractiveTree(
 export function buildDeskRig(
   crtMaterial: THREE.ShaderMaterial,
   enableShadows: boolean,
+  maxAnisotropy = 2,
 ): DeskRig {
   const root = new THREE.Group();
   const geometries: THREE.BufferGeometry[] = [];
@@ -292,6 +305,7 @@ export function buildDeskRig(
 
   // Shared calibrated studio materials + dark stained walnut desk surface
   const walnutTex = trackTex(createWalnutDeskTexture());
+  walnutTex.anisotropy = maxAnisotropy;
   const deskSurfaceMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: walnutTex,
@@ -698,7 +712,7 @@ export function buildDeskRig(
     group.add(shutterMesh);
 
     // Crisp procedural typographic label on front face (+Z)
-    const labelTex = trackTex(createFloppyLabelTexture(disk));
+    const labelTex = trackTex(createFloppyLabelTexture(disk, maxAnisotropy));
     const labelMat = trackMat(
       new THREE.MeshStandardMaterial({
         map: labelTex,
@@ -808,7 +822,7 @@ export function buildDeskRig(
       resolvedSrc,
       (loadedTex) => {
         loadedTex.colorSpace = THREE.SRGBColorSpace;
-        loadedTex.anisotropy = 4;
+        loadedTex.anisotropy = maxAnisotropy;
         textures.push(loadedTex);
         artMat.map = loadedTex;
         artMat.needsUpdate = true;

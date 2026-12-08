@@ -6,9 +6,28 @@ import {
 import type { AudioSynth } from '../AudioSynth';
 import type { DiskApp } from '../ScreenBridge';
 
+const BIOS_WINTER_FLAKES: readonly {
+  x: number;
+  startY: number;
+  speed: number;
+  glyph: '·' | '*';
+}[] = [
+  { x: 52, startY: 82, speed: 12, glyph: '·' },
+  { x: 98, startY: 164, speed: 15, glyph: '*' },
+  { x: 142, startY: 298, speed: 10, glyph: '·' },
+  { x: 64, startY: 326, speed: 13, glyph: '·' },
+  { x: 168, startY: 96, speed: 11, glyph: '·' },
+  { x: 474, startY: 88, speed: 14, glyph: '*' },
+  { x: 526, startY: 146, speed: 11, glyph: '·' },
+  { x: 572, startY: 222, speed: 16, glyph: '·' },
+  { x: 498, startY: 312, speed: 12, glyph: '·' },
+  { x: 586, startY: 114, speed: 13, glyph: '*' },
+];
+
 /**
  * Default CRT standby screen: AV // BIOS v2.6 with morphing </> -> AV mark,
- * live local clock, boot instructions, and figurine easter-egg status log.
+ * live local clock, boot instructions, figurine easter-egg status log, and
+ * zero-cost winter edition ASCII snow specks during active Christmas Mode.
  */
 export class IdleBiosApp implements DiskApp {
   public readonly id = 'idle-bios';
@@ -18,9 +37,24 @@ export class IdleBiosApp implements DiskApp {
   private elapsed = 0;
   private statusMessage = 'READY · CLICK ANY FLOPPY DISK TO BOOT';
   private statusTimer = 0;
+  private christmasOverride: boolean | null = null;
 
   public init(_ctx: CanvasRenderingContext2D, _audio: AudioSynth): void {
     this.elapsed = 0;
+  }
+
+  public setChristmasOverride(enabled: boolean | null): void {
+    this.christmasOverride = enabled;
+  }
+
+  public isWinterActive(): boolean {
+    if (this.christmasOverride !== null) {
+      return this.christmasOverride;
+    }
+    return (
+      typeof document !== 'undefined' &&
+      document.documentElement.dataset.christmas === 'on'
+    );
   }
 
   public pushStatusLine(message: string): void {
@@ -43,7 +77,10 @@ export class IdleBiosApp implements DiskApp {
     const cycle = (this.elapsed % 4.6) / 4.6;
     const isMonogram = cycle > 0.45 && cycle < 0.92 ? 1 : 0;
     const showCursor = Math.floor(this.elapsed * 2.4) % 2 === 0 ? 1 : 0;
-    return `${clockText}|${isMonogram}|${showCursor}|${this.statusMessage}`;
+    const winterToken = this.isWinterActive()
+      ? `|winter:${Math.floor(this.elapsed * 2)}`
+      : '|std';
+    return `${clockText}|${isMonogram}|${showCursor}|${this.statusMessage}${winterToken}`;
   }
 
   public render(ctx: CanvasRenderingContext2D): void {
@@ -51,10 +88,32 @@ export class IdleBiosApp implements DiskApp {
     ctx.fillStyle = '#0A0B0D';
     ctx.fillRect(0, 0, CRT_CANVAS_WIDTH, CRT_CANVAS_HEIGHT);
 
+    const winterActive = this.isWinterActive();
+
     // Subtle calibration perimeter frame
     ctx.strokeStyle = 'rgba(228, 228, 231, 0.16)';
     ctx.lineWidth = 1;
     ctx.strokeRect(18, 18, CRT_CANVAS_WIDTH - 36, CRT_CANVAS_HEIGHT - 36);
+
+    // Zero-cost monochrome ASCII winter snowfall in the side margins (2 FPS cadence)
+    if (winterActive) {
+      ctx.fillStyle = 'rgba(228, 228, 231, 0.28)';
+      ctx.font = '14px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const spanY = 286;
+      const topY = 74;
+      for (let i = 0; i < BIOS_WINTER_FLAKES.length; i++) {
+        const flake = BIOS_WINTER_FLAKES[i];
+        const y =
+          topY +
+          ((((flake.startY - topY + this.elapsed * flake.speed) % spanY) +
+            spanY) %
+            spanY);
+        const swayX = flake.x + Math.sin(this.elapsed * 0.9 + i * 1.3) * 6;
+        ctx.fillText(flake.glyph, Math.round(swayX), Math.round(y));
+      }
+    }
 
     // Top BIOS header bar
     ctx.fillStyle = '#E4E4E7';
@@ -63,10 +122,17 @@ export class IdleBiosApp implements DiskApp {
     ctx.textAlign = 'left';
     ctx.fillText('AV // BIOS v2.6', 34, 34);
 
+    if (winterActive) {
+      ctx.fillStyle = '#A1A1AA';
+      ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText('· DEC // WINTER', 176, 35);
+    }
+
     // Live clock top-right
     const now = new Date();
     const clockText = now.toTimeString().slice(0, 8);
     ctx.textAlign = 'right';
+    ctx.font = 'bold 14px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.fillStyle = '#A1A1AA';
     ctx.fillText(clockText, CRT_CANVAS_WIDTH - 34, 34);
 
