@@ -1,19 +1,20 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { PROFILE, SKILL_ITEMS } from '../data/profile';
+import { PROFILE, SKILL_ITEMS, TOOL_ITEMS } from '../data/profile';
+import type { HeatmapRange } from '../lib/github';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import { SKILL_QUIPS } from '../lib/witty';
 import EditorialReveal, { KineticSectionNumber } from './EditorialReveal';
 import GitHubActivitySection from './GitHubActivitySection';
 import InteractiveAvatarPortrait from './InteractiveAvatarPortrait';
-import TechSkillIcon from './TechSkillIcon';
+import TechSkillIcon, { ToolBrandIcon } from './TechSkillIcon';
 
 const BIO_STEPS = [
   { id: '01', domId: 'bio-step-01', label: 'Bio & Positioning' },
-  { id: '02', domId: 'bio-step-02', label: 'Systems & Craft' },
+  { id: '02', domId: 'bio-step-02', label: 'Systems & Agentic Workflow' },
   { id: '03', domId: 'bio-step-03', label: 'Build Philosophy' },
-  { id: '04', domId: 'bio-step-04', label: 'Stack & Tech' },
+  { id: '04', domId: 'bio-step-04', label: 'Stack & Tools' },
   { id: '05', domId: 'bio-step-05', label: 'GitHub Activity' },
 ] as const;
 
@@ -23,7 +24,10 @@ export default function WorkflowSection() {
   const prefersReducedMotion = useSafeReducedMotion();
   const [activeStep, setActiveStep] = useState<BioStepId>('01');
   const [activeSkillId, setActiveSkillId] = useState<string | null>(null);
+  const [githubRange, setGithubRange] = useState<HeatmapRange>('12M');
   const sectionRef = useRef<HTMLElement | null>(null);
+
+  const githubWeeksLabel = githubRange === '6M' ? '26-week' : '52-week';
 
   useEffect(() => {
     const rootEl = sectionRef.current;
@@ -102,15 +106,19 @@ export default function WorkflowSection() {
               </EditorialReveal>
             </div>
             <EditorialReveal delay={0.08} yOffset={10}>
-              <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
-                Background, how I build, tech stack &amp; 52-week commit log
+              <p
+                data-testid="bio-section-subtitle"
+                className="text-xs text-[#71717A] dark:text-[#A1A1AA]"
+              >
+                Background, agentic workflow, stack &amp; {githubWeeksLabel}{' '}
+                commit log
               </p>
             </EditorialReveal>
           </div>
           <EditorialReveal variant="hairline" />
         </div>
 
-        {/* Upper Split-Rail: Sticky Portrait + Reading Index | Bio, Workflow & 11-Skill Tech Ledger */}
+        {/* Upper Split-Rail: Sticky Portrait + Reading Index | Bio, Workflow, Stack & Tools */}
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:items-start lg:gap-14">
           {/* Left Column: Compact Sticky 1:1 Full-Color 3D Avatar + Reading Index (fits calc(100vh - 6rem)) */}
           <div
@@ -191,7 +199,7 @@ export default function WorkflowSection() {
             </div>
           </div>
 
-          {/* Right Column: Bio, Systems Craft, Philosophy & 11-Skill Tech Ledger */}
+          {/* Right Column: Bio, Agentic Workflow, Philosophy, Skills & Tools */}
           <div className="space-y-12 lg:col-span-7">
             {/* Phase 01: Bio & Positioning */}
             <div
@@ -204,25 +212,17 @@ export default function WorkflowSection() {
                   01 · Bio &amp; Positioning
                 </div>
                 <h3 className="mt-3 font-serif text-balance text-2xl font-medium tracking-[-0.02em] text-[#09090B] dark:text-[#FAFAFA] sm:text-3xl lg:leading-[1.22]">
-                  Interface clarity first, backed by deliberate relational
-                  architecture and tactile WebGL prototyping.
+                  Interface clarity first, backed by deliberate system design
+                  and agentic 3D web prototyping.
                 </h3>
 
                 <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#52525B] dark:text-[#D4D4D8]">
                   {PROFILE.bio}
                 </p>
-
-                <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#52525B] dark:text-[#A1A1AA] sm:text-[15px]">
-                  Every build starts with structural information hierarchy,
-                  predictable data schemas, and quiet interaction rhythm—so
-                  whether it is multi-branch operational commerce software or a
-                  real-time Three.js scene, it stays legible, fast, and
-                  trustworthy under daily use.
-                </p>
               </EditorialReveal>
             </div>
 
-            {/* Phase 02: Systems & Interaction Craft */}
+            {/* Phase 02: Systems & Agentic Workflow */}
             <div
               id="bio-step-02"
               data-workflow-step="02"
@@ -231,17 +231,19 @@ export default function WorkflowSection() {
               <EditorialReveal variant="hairline" className="mb-8" />
               <EditorialReveal delay={0.06}>
                 <div className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                  02 · Systems &amp; Craft
+                  02 · Systems &amp; Agentic Workflow
                 </div>
                 <h4 className="mt-2.5 font-serif text-xl font-medium tracking-[-0.015em] text-[#09090B] dark:text-[#FAFAFA]">
                   How I Build
                 </h4>
                 <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#52525B] dark:text-[#D4D4D8] sm:text-[15px]">
-                  Complex workflows break when visual polish papers over weak
-                  state models. Core domain rules—from transactional FEFO/FIFO
-                  stock engines to WebGL camera rigs and touch coordinate
-                  mapping—are isolated into pure, unit-tested TypeScript or PHP
-                  modules before UI choreography is layered on top.
+                  Great software starts with clear system design and strong
+                  communication, not just typing syntax. My workflow pairs
+                  visual prototyping in Figma with agentic orchestration across
+                  Google AI Studio, Antigravity, and VS Code. I own the product
+                  direction, data modeling, UI/UX layout, and hands-on QA
+                  testing—collaborating smoothly with teammates and iterating
+                  rapidly until every screen feels intentional and usable.
                 </p>
               </EditorialReveal>
             </div>
@@ -265,13 +267,13 @@ export default function WorkflowSection() {
                   hierarchy, and quality assurance are led manually with direct
                   product accountability. Agentic AI workflows are used openly
                   to accelerate implementation, rapid prototyping, and
-                  regression checks without trading away code readability or
-                  interaction craft.
+                  regression checks without trading away clarity or interaction
+                  craft.
                 </p>
               </EditorialReveal>
             </div>
 
-            {/* Phase 04: 11-Skill Technical Stack with Uniform Monochrome Icons */}
+            {/* Phase 04: Technical Stack & Core Tools */}
             <div
               id="bio-step-04"
               data-workflow-step="04"
@@ -303,7 +305,7 @@ export default function WorkflowSection() {
                     </>
                   ) : (
                     <span className="text-[#A1A1AA] dark:text-[#71717A]">
-                      Hover or tap any tool for an honest field note.
+                      Hover or tap any skill or tool for an honest field note.
                     </span>
                   )}
                 </p>
@@ -316,7 +318,12 @@ export default function WorkflowSection() {
                     const quip = SKILL_QUIPS[skill.id];
                     const isSelected = activeSkillId === skill.id;
                     return (
-                      <li key={skill.id} className="relative">
+                      <li
+                        key={skill.id}
+                        className={`relative ${
+                          skill.label.length > 18 ? 'col-span-2 sm:col-span-2' : ''
+                        }`}
+                      >
                         <button
                           type="button"
                           title={quip}
@@ -353,7 +360,7 @@ export default function WorkflowSection() {
                                   : 'text-[#52525B] group-hover/skill:text-[#09090B] dark:text-[#A1A1AA] dark:group-hover/skill:text-[#FAFAFA]'
                               }`}
                             />
-                            <span className="truncate font-mono text-xs font-medium text-[#18181B] dark:text-[#FAFAFA]">
+                            <span className="font-mono text-xs font-medium leading-snug text-[#18181B] dark:text-[#FAFAFA]">
                               {skill.label}
                             </span>
                           </span>
@@ -365,12 +372,87 @@ export default function WorkflowSection() {
                     );
                   })}
                 </ul>
+
+                {/* Dedicated Tools Ledger beneath Skills (Official Monochrome Brand Marks) */}
+                <div className="mt-9 border-t border-[#E4E4E7] pt-6 dark:border-[#27272A]">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                      Tools &amp; Agentic Environment
+                    </div>
+                    <span className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#71717A]">
+                      {String(TOOL_ITEMS.length).padStart(2, '0')} core tools
+                    </span>
+                  </div>
+
+                  <ul
+                    data-testid="tools-icon-grid"
+                    className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2"
+                  >
+                    {TOOL_ITEMS.map((tool, idx) => {
+                      const quip = SKILL_QUIPS[tool.id];
+                      const isSelected = activeSkillId === tool.id;
+                      return (
+                        <li key={tool.id}>
+                          <button
+                            type="button"
+                            title={quip}
+                            onMouseEnter={() => setActiveSkillId(tool.id)}
+                            onMouseLeave={() =>
+                              setActiveSkillId((prev) =>
+                                prev === tool.id ? null : prev,
+                              )
+                            }
+                            onFocus={() => setActiveSkillId(tool.id)}
+                            onBlur={() =>
+                              setActiveSkillId((prev) =>
+                                prev === tool.id ? null : prev,
+                              )
+                            }
+                            onClick={() =>
+                              setActiveSkillId((prev) =>
+                                prev === tool.id ? null : tool.id,
+                              )
+                            }
+                            aria-pressed={isSelected}
+                            className={`group/tool flex w-full cursor-pointer items-start justify-between gap-3 border-b pb-3 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] ${
+                              isSelected
+                                ? 'border-[#09090B] dark:border-[#FAFAFA]'
+                                : 'border-[#E4E4E7]/85 hover:border-[#09090B] dark:border-[#27272A]/85 dark:hover:border-[#FAFAFA]'
+                            }`}
+                          >
+                            <span className="flex min-w-0 items-start gap-2.5">
+                              <ToolBrandIcon
+                                iconKey={tool.iconKey}
+                                className={`mt-0.5 h-4 w-4 shrink-0 transition-colors duration-150 ${
+                                  isSelected
+                                    ? 'text-[#09090B] dark:text-[#FAFAFA]'
+                                    : 'text-[#52525B] group-hover/tool:text-[#09090B] dark:text-[#A1A1AA] dark:group-hover/tool:text-[#FAFAFA]'
+                                }`}
+                              />
+                              <span className="min-w-0">
+                                <span className="block truncate font-mono text-xs font-medium text-[#18181B] dark:text-[#FAFAFA]">
+                                  {tool.label}
+                                </span>
+                                <span className="mt-0.5 block truncate text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
+                                  {tool.role}
+                                </span>
+                              </span>
+                            </span>
+                            <span className="mt-0.5 shrink-0 font-mono text-[10px] tabular-nums text-[#A1A1AA] dark:text-[#52525B]">
+                              {String(idx + 1).padStart(2, '0')}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
               </EditorialReveal>
             </div>
           </div>
         </div>
 
-        {/* Lower Full-Width Embedded Band: Live GitHub Profile & 52-Week Contribution Activity */}
+        {/* Lower Full-Width Embedded Band: Live GitHub Profile & Dynamic Contribution Matrix */}
         <div
           id="bio-step-05"
           data-workflow-step="05"
@@ -381,15 +463,22 @@ export default function WorkflowSection() {
             <div className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
               05 · GitHub Profile &amp; Contributions
             </div>
-            <p className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
-              @{PROFILE.githubUsername} · Live profile &amp; 52-week monochrome
-              matrix
+            <p
+              data-testid="github-timeframe-subtitle"
+              className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]"
+            >
+              @{PROFILE.githubUsername} · Live profile &amp; {githubWeeksLabel}{' '}
+              monochrome matrix
             </p>
           </div>
 
-          <GitHubActivitySection embedded />
+          <GitHubActivitySection
+            embedded
+            onRangeChange={setGithubRange}
+          />
         </div>
       </div>
     </section>
   );
 }
+

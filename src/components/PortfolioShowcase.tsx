@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
+import dynamic from 'next/dynamic';
 import { PROJECTS, type ProjectItem } from '../data/projects';
 import {
   PORTFOLIO_URL_CHANGE_EVENT,
@@ -12,7 +13,6 @@ import {
   getProjectBySlug,
   getProjectsByTier,
 } from '../lib/portfolio';
-import CaseStudyDrawer from './CaseStudyDrawer';
 import DesignEditorialSection from './DesignEditorialSection';
 import EditorialReveal, {
   CalmCardSettle,
@@ -20,6 +20,10 @@ import EditorialReveal, {
 } from './EditorialReveal';
 import FeaturedProjectCard from './FeaturedProjectCard';
 import LabProjectCard from './LabProjectCard';
+
+const CaseStudyDrawer = dynamic(() => import('./CaseStudyDrawer'), {
+  ssr: false,
+});
 
 const MAJOR_PROJECTS = getProjectsByTier(PROJECTS, 'major');
 const LAB_PROJECTS = getProjectsByTier(PROJECTS, 'hobbyist');
@@ -42,6 +46,7 @@ function getServerUrlProjectSnapshot(): string | null {
 }
 
 export default function PortfolioShowcase() {
+  const [hasOpenedDrawer, setHasOpenedDrawer] = useState(false);
   const activeSlug = useSyncExternalStore(
     subscribeUrlProject,
     getUrlProjectSnapshot,
@@ -61,6 +66,7 @@ export default function PortfolioShowcase() {
   );
 
   const handleSelectProject = useCallback((project: ProjectItem) => {
+    setHasOpenedDrawer(true);
     // Push when opening from closed so Back closes the drawer; replace when cycling inside
     const currentSlug = parseProjectSlugFromSearch(
       window.location.search,
@@ -178,14 +184,16 @@ export default function PortfolioShowcase() {
         onSelect={handleSelectProject}
       />
 
-      {/* Unified Client-Side Slide-Over Case Study, Spread Viewer & Prototype Drawer */}
-      <CaseStudyDrawer
-        project={activeProject}
-        previousProject={previous}
-        nextProject={next}
-        onClose={handleCloseDrawer}
-        onNavigate={handleSelectProject}
-      />
+      {/* Unified Client-Side Slide-Over Case Study, Spread Viewer & Prototype Drawer (Lazy-Loaded on Demand) */}
+      {(hasOpenedDrawer || activeProject !== null) && (
+        <CaseStudyDrawer
+          project={activeProject}
+          previousProject={previous}
+          nextProject={next}
+          onClose={handleCloseDrawer}
+          onNavigate={handleSelectProject}
+        />
+      )}
     </>
   );
 }

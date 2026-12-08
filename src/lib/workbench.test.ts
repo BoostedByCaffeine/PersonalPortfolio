@@ -39,7 +39,7 @@ import { getTankStageConfig } from '../components/hero-workbench/engine/disks/ar
 import { getTRexDifficulty } from '../components/hero-workbench/engine/disks/arcade/TRexGame';
 import { deductFefoBatch } from '../components/hero-workbench/engine/disks/portfolio/BloomHubPosMini';
 import { CERTIFICATES } from '../data/certificates';
-import { PROFILE, SKILL_ITEMS } from '../data/profile';
+import { PROFILE, SKILL_ITEMS, TOOL_ITEMS } from '../data/profile';
 import { PROJECTS } from '../data/projects';
 import {
   AVATAR_MAX_GAZE_X,
@@ -427,11 +427,18 @@ test('clampVelocitySkew bounds fast scroll velocities symmetrically and guards n
 });
 
 test('witty quips cover every skill, every DICT certificate, dynamic tab rotation, copy escalation, and colophon stamps', () => {
-  // Complete 11/11 skill quip coverage
+  // Complete 11/11 skill + 4/4 tool quip coverage
   for (const skill of SKILL_ITEMS) {
     assert.ok(
       SKILL_QUIPS[skill.id] && SKILL_QUIPS[skill.id].length > 4,
       `Missing cheeky quip for skill "${skill.id}"`,
+    );
+  }
+  assert.equal(TOOL_ITEMS.length, 4);
+  for (const tool of TOOL_ITEMS) {
+    assert.ok(
+      SKILL_QUIPS[tool.id] && SKILL_QUIPS[tool.id].length > 4,
+      `Missing cheeky quip for tool "${tool.id}"`,
     );
   }
 

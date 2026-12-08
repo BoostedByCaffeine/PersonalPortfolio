@@ -32,26 +32,41 @@ const FeaturedProjectCard = memo(function FeaturedProjectCard({
             <EditorialParallax offset={18} desktopOnly className="h-full w-full">
               {project.heroMedia ? (
                 <div className="architectural-dot-grid flex h-full w-full flex-col justify-center p-5 sm:p-7">
-                  {/* Primary Hero Plate */}
-                  <EditorialReveal variant="curtain">
-                    <div className="overflow-hidden border border-[#D4D4D8] bg-white transition-colors duration-200 group-hover:border-[#09090B]/60 dark:border-[#27272A] dark:bg-[#09090B] dark:group-hover:border-[#FAFAFA]/50">
-                      <ThemeAwareImage
-                        lightSrc={project.heroMedia.lightSrc}
-                        darkSrc={project.heroMedia.darkSrc}
-                        alt={project.heroMedia.alt}
-                        width={1900}
-                        height={917}
-                        sizes="(max-width: 1024px) 100vw, 540px"
-                        priority
-                      />
-                    </div>
-                  </EditorialReveal>
+                  {/* Primary Hero Plate (01) */}
+                  <div className="space-y-1.5">
+                    <EditorialReveal variant="curtain">
+                      <div className="overflow-hidden border border-[#D4D4D8] bg-white transition-colors duration-200 group-hover:border-[#09090B]/60 dark:border-[#27272A] dark:bg-[#09090B] dark:group-hover:border-[#FAFAFA]/50">
+                        <ThemeAwareImage
+                          lightSrc={project.heroMedia.lightSrc}
+                          darkSrc={project.heroMedia.darkSrc}
+                          alt={project.heroMedia.alt}
+                          width={1900}
+                          height={917}
+                          sizes="(max-width: 1024px) 100vw, 540px"
+                          priority
+                        />
+                      </div>
+                    </EditorialReveal>
+                    {project.galleryScreens?.[0] && (
+                      <div className="flex min-w-0 items-center gap-1.5 font-mono text-[10px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                        <span className="shrink-0 font-medium text-[#09090B] dark:text-[#FAFAFA]">
+                          {project.galleryScreens[0].index}
+                        </span>
+                        <span aria-hidden="true" className="shrink-0 opacity-50">
+                          ·
+                        </span>
+                        <span className="min-w-0 truncate">
+                          {project.galleryScreens[0].title}
+                        </span>
+                      </div>
+                    )}
+                  </div>
 
-                  {/* Secondary 2-Up Interface Strip (POS + Analytics) */}
+                  {/* Secondary 2-Up Interface Strip (02 POS + 03 Analytics) */}
                   {secondaryScreens.length > 0 && (
                     <div className="mt-3 grid grid-cols-2 gap-3">
                       {secondaryScreens.map((screen, idx) => (
-                        <div key={screen.id} className="space-y-1.5">
+                        <div key={screen.id} className="min-w-0 space-y-1.5">
                           <EditorialReveal
                             variant="curtain"
                             delay={0.08 + idx * 0.06}
@@ -67,9 +82,14 @@ const FeaturedProjectCard = memo(function FeaturedProjectCard({
                               />
                             </div>
                           </EditorialReveal>
-                          <div className="flex items-center justify-between font-mono text-[10px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                            <span className="truncate">{screen.title}</span>
-                            <span className="ml-2 shrink-0">{screen.index}</span>
+                          <div className="flex min-w-0 items-center gap-1.5 font-mono text-[10px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                            <span className="shrink-0 font-medium text-[#09090B] dark:text-[#FAFAFA]">
+                              {screen.index}
+                            </span>
+                            <span aria-hidden="true" className="shrink-0 opacity-50">
+                              ·
+                            </span>
+                            <span className="min-w-0 truncate">{screen.title}</span>
                           </div>
                         </div>
                       ))}
@@ -136,18 +156,26 @@ const FeaturedProjectCard = memo(function FeaturedProjectCard({
 
                   {/* Quiet inline UAT proof strip when available */}
                   {project.metrics && project.metrics.length > 0 && (
-                    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-[#E4E4E7] pt-3.5 font-mono text-[11px] tabular-nums text-[#52525B] dark:border-[#27272A] dark:text-[#A1A1AA]">
-                      {project.metrics.slice(0, 3).map((metric) => (
-                        <span
-                          key={metric.label}
-                          className="inline-flex items-baseline gap-1.5"
-                        >
-                          <strong className="font-medium text-[#09090B] dark:text-[#FAFAFA]">
-                            {metric.value}
-                          </strong>
-                          <span>{metric.label}</span>
-                        </span>
-                      ))}
+                    <div className="mt-4 space-y-1 border-t border-[#E4E4E7] pt-3.5 font-mono text-[11px] tabular-nums text-[#52525B] dark:border-[#27272A] dark:text-[#A1A1AA]">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                        {project.metrics.slice(0, 3).map((metric) => (
+                          <span
+                            key={metric.label}
+                            className="inline-flex items-baseline gap-1.5"
+                          >
+                            <strong className="font-medium text-[#09090B] dark:text-[#FAFAFA]">
+                              {metric.value}
+                            </strong>
+                            <span>{metric.label}</span>
+                          </span>
+                        ))}
+                      </div>
+                      {project.metrics[2]?.detail && (
+                        <p className="text-[10px] text-[#71717A] dark:text-[#A1A1AA]">
+                          Note: {project.metrics[2].detail} — documented in case
+                          study.
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>

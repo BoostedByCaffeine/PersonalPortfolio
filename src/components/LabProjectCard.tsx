@@ -82,7 +82,9 @@ const LabProjectCard = memo(function LabProjectCard({
             {project.galleryScreens && project.galleryScreens.length > 0 && (
               <p className="mt-2 font-mono text-[11px] tabular-nums text-[#52525B] dark:text-[#D4D4D8]">
                 {project.galleryScreens.length} screens
-                {project.liveUrl ? ' · Playable live' : ''}
+                {project.liveUrl
+                  ? ` · ${project.liveStatusLabel ?? 'Playable live'}`
+                  : ''}
               </p>
             )}
           </div>

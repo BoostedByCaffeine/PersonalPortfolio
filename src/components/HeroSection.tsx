@@ -41,9 +41,9 @@ export default function HeroSection() {
               </div>
 
               <h1 className="font-serif text-balance text-[1.75rem] leading-[1.14] font-medium tracking-[-0.025em] text-[#09090B] dark:text-[#FAFAFA] sm:text-4xl lg:text-[2.65rem] lg:leading-[1.08]">
-                Building full-stack web systems,{' '}
+                Designing web systems,{' '}
                 <em className="italic font-normal">tactile</em> UI/UX, and
-                interactive 3D experiences.
+                agentic 3D web experiences.
               </h1>
             </div>
 
@@ -88,7 +88,7 @@ export default function HeroSection() {
                 <div className="flex items-center gap-1.5">
                   <dt className="text-[#A1A1AA] dark:text-[#71717A]">Focus</dt>
                   <dd className="text-[#18181B] dark:text-[#E4E4E7]">
-                    UI/UX · Full-Stack · 3D
+                    UI/UX · System Prototyping · Agentic 3D
                   </dd>
                 </div>
                 <div className="flex items-center gap-1.5">

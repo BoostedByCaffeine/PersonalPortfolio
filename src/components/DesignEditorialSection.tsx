@@ -61,7 +61,7 @@ const DesignEditorialSection = memo(function DesignEditorialSection({
             </div>
             <EditorialReveal delay={0.08} yOffset={10}>
               <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
-                School magazine layouts, Figma UI/UX templates &amp; frontend
+                Editorial print layout, Figma UI/UX studies &amp; frontend
                 prototype
               </p>
             </EditorialReveal>

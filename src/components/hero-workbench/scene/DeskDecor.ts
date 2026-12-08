@@ -903,7 +903,7 @@ export function buildJjkWallArt(
     // Full monochrome manga collage print pinned on the far-left wall flank beside frame-influence
     {
       id: 'jjk-manga-left',
-      imageSrc: '/assets/aistudio/image_b961cdb3.png',
+      imageSrc: '/assets/aistudio/image_b961cdb3.webp',
       x: -2.56,
       y: 1.84,
       width: 0.56,
@@ -916,7 +916,7 @@ export function buildJjkWallArt(
     // Cropped upper action-strip manga panel pinned below frame-elyu-travels (clear of lamp & speaker)
     {
       id: 'jjk-panel-lower-right',
-      imageSrc: '/assets/aistudio/image_b961cdb3.png',
+      imageSrc: '/assets/aistudio/image_b961cdb3.webp',
       x: 1.18,
       y: 1.14,
       width: 0.44,
@@ -930,7 +930,7 @@ export function buildJjkWallArt(
     // Cropped lower manga panel pinned in the gap between frame-influence and frame-slide-study
     {
       id: 'jjk-panel-mid-left',
-      imageSrc: '/assets/aistudio/image_b961cdb3.png',
+      imageSrc: '/assets/aistudio/image_b961cdb3.webp',
       x: -0.98,
       y: 1.30,
       width: 0.36,

@@ -130,10 +130,12 @@ interface GitHubUserResponse {
 
 interface GitHubActivitySectionProps {
   embedded?: boolean;
+  onRangeChange?: (range: HeatmapRange) => void;
 }
 
 export default function GitHubActivitySection({
   embedded = false,
+  onRangeChange,
 }: GitHubActivitySectionProps = {}) {
   const prefersReducedMotion = useSafeReducedMotion();
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -466,6 +468,7 @@ export default function GitHubActivitySection({
   const handleRangeChange = (nextRange: HeatmapRange) => {
     if (nextRange === range) return;
     setRange(nextRange);
+    onRangeChange?.(nextRange);
     setActiveCell(null);
     setPinnedCell(null);
   };

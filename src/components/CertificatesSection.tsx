@@ -5,18 +5,17 @@ import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  ArrowUpRight,
   ChevronLeft,
   ChevronRight,
   Download,
-  Maximize2,
+  ExternalLink,
+  Eye,
   X,
 } from 'lucide-react';
 import { CERTIFICATES, type CertificateItem } from '../data/certificates';
 import {
   getAdjacentCertificates,
   getCertificateById,
-  getTotalTrainingHours,
   resolveCertificatePdfHref,
 } from '../lib/certificates';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
@@ -37,8 +36,6 @@ export default function CertificatesSection() {
   const { previous, next } = activeCertificate
     ? getAdjacentCertificates(CERTIFICATES, activeCertificate.id)
     : { previous: null, next: null };
-
-  const totalHours = getTotalTrainingHours(CERTIFICATES);
 
   const handleClose = useCallback(() => {
     setActiveId(null);
@@ -104,8 +101,7 @@ export default function CertificatesSection() {
             </div>
             <EditorialReveal delay={0.08} yOffset={10}>
               <p className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                {CERTIFICATES.length} verified DICT credentials · {totalHours}{' '}
-                training hours
+                {CERTIFICATES.length} verified DICT credentials
               </p>
             </EditorialReveal>
           </div>
@@ -163,11 +159,11 @@ export default function CertificatesSection() {
                     >
                       {cert.shortTitle}
                     </button>
-                    {cert.certificateNo && (
-                      <p className="mt-0.5 font-mono text-[10px] tabular-nums text-[#71717A] dark:text-[#71717A]">
-                        Cert. No. {cert.certificateNo}
-                      </p>
-                    )}
+                    <p className="mt-0.5 font-mono text-[10px] tabular-nums text-[#71717A] dark:text-[#71717A]">
+                      {cert.certificateNo
+                        ? `Cert. No. ${cert.certificateNo}`
+                        : `${cert.program} · Verified PDF`}
+                    </p>
                     {CERTIFICATE_QUIPS[cert.id] && (
                       <p className="mt-1 font-mono text-[11px] text-[#71717A] opacity-75 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 dark:text-[#A1A1AA] sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
                         — {CERTIFICATE_QUIPS[cert.id]}
@@ -191,10 +187,10 @@ export default function CertificatesSection() {
                       type="button"
                       onClick={() => setActiveId(cert.id)}
                       aria-label={`Inspect ${cert.shortTitle} full view`}
-                      className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap font-mono text-xs font-medium text-[#09090B] underline-offset-4 transition-colors hover:underline dark:text-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                      className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap font-mono text-xs font-medium text-[#09090B] underline-offset-4 transition-colors hover:underline dark:text-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
                     >
+                      <Eye className="h-3.5 w-3.5" strokeWidth={1.5} />
                       <span>Inspect</span>
-                      <Maximize2 className="h-3 w-3" strokeWidth={1.5} />
                     </button>
 
                     <a
@@ -205,7 +201,7 @@ export default function CertificatesSection() {
                       className="inline-flex items-center gap-1 whitespace-nowrap font-mono text-xs text-[#52525B] transition-colors hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
                     >
                       <span>PDF</span>
-                      <ArrowUpRight className="h-3 w-3" strokeWidth={1.5} />
+                      <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                     </a>
                   </div>
                 </li>
@@ -381,7 +377,7 @@ export default function CertificatesSection() {
                         className="inline-flex min-h-9 items-center gap-1.5 rounded-sm border border-[#E4E4E7] bg-white px-4 py-2 font-mono text-xs font-medium text-[#09090B] transition-colors hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#161618] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
                       >
                         <span>Open Original PDF</span>
-                        <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
                       </a>
 
                       <a

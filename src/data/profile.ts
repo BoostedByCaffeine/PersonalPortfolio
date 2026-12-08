@@ -18,6 +18,15 @@ export interface SkillItem {
   category: 'Web Foundations' | 'Styling' | 'Design' | 'Frameworks & 3D' | 'Backend';
 }
 
+export type ToolIconKey = 'figma' | 'google-ai-studio' | 'antigravity' | 'vscode';
+
+export interface ToolItem {
+  id: string;
+  label: string;
+  iconKey: ToolIconKey;
+  role: string;
+}
+
 export interface ContactLinkItem {
   id: 'github' | 'facebook' | 'instagram';
   label: string;
@@ -30,18 +39,18 @@ export const PROFILE = {
   shortName: 'Anton Valois',
   age: 21,
   degree: 'Bachelor of Science in Information Technology',
-  degreeShort: 'BSIT Student',
+  degreeShort: '4th-Year BSIT',
   university: 'Central Bicol State University of Agriculture – Sipocot',
   universityShort: 'CBSUA–Sipocot',
-  role: 'BSIT Student · UI/UX Designer & Hobbyist Developer',
-  bio: '21-year-old Bachelor of Science in Information Technology student at Central Bicol State University of Agriculture – Sipocot (CBSUA–Sipocot) and hobbyist developer who loves to design and create—building full-stack web systems and interactive 3D web experiences.',
+  role: '4th-Year BSIT · UI/UX & Systems Designer · Agentic Builder',
+  bio: "21-year-old 4th-year BSIT student at Central Bicol State University of Agriculture – Sipocot, UI/UX designer, and hobbyist agentic builder. I love turning ideas into interactive web systems, prototypes, and 3D Three.js/WebGL2 worlds. I am transparent about how I ship: I don't hand-code from scratch—I design the architecture, interfaces, and user flows, then orchestrate AI coding agents to build, test, and refine them.",
   email: '2nioqty@gmail.com',
   githubUsername: 'boostedbycaffeine',
-  portraitSrc: '/assets/aistudio/anton3d_f11190e6.jpg',
-  portraitNoEyesSrc: '/assets/aistudio/anton3dnoeyes_e29dd453.jpg',
-  portraitWackyNoEyesSrc: '/assets/aistudio/anton3dwackynoeyes_7dae0735.jpg',
+  portraitSrc: '/assets/aistudio/anton3d_f11190e6.webp',
+  portraitNoEyesSrc: '/assets/aistudio/anton3dnoeyes_e29dd453.webp',
+  portraitWackyNoEyesSrc: '/assets/aistudio/anton3dwackynoeyes_7dae0735.webp',
   portraitAlt:
-    'Low-poly 3D avatar portrait of Dominique Anton E. Valois, BSIT student at CBSUA–Sipocot and hobbyist developer',
+    'Low-poly 3D avatar portrait of Dominique Anton E. Valois, 4th-year BSIT student at CBSUA–Sipocot, UI/UX designer, and agentic builder',
 } as const;
 
 export const CONTACT_LINKS: readonly ContactLinkItem[] = [
@@ -107,7 +116,7 @@ export const SKILL_ITEMS: readonly SkillItem[] = [
   },
   {
     id: 'webgl2',
-    label: 'WebGL2',
+    label: 'WebGL2 / WebGPU Exploration',
     iconKey: 'webgl2',
     category: 'Frameworks & 3D',
   },
@@ -118,3 +127,31 @@ export const SKILL_ITEMS: readonly SkillItem[] = [
     category: 'Backend',
   },
 ] as const;
+
+export const TOOL_ITEMS: readonly ToolItem[] = [
+  {
+    id: 'tool-figma',
+    label: 'Figma',
+    iconKey: 'figma',
+    role: 'UI/UX & Systems Design',
+  },
+  {
+    id: 'tool-google-ai-studio',
+    label: 'Google AI Studio',
+    iconKey: 'google-ai-studio',
+    role: 'Agentic Prototyping & 3D',
+  },
+  {
+    id: 'tool-antigravity',
+    label: 'Antigravity',
+    iconKey: 'antigravity',
+    role: 'Agentic Orchestration',
+  },
+  {
+    id: 'tool-vscode',
+    label: 'VS Code',
+    iconKey: 'vscode',
+    role: 'Architecture & QA Review',
+  },
+] as const;
+

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CERTIFICATES } from '../data/certificates';
-import { CONTACT_LINKS, PROFILE, SKILL_ITEMS } from '../data/profile';
+import { CONTACT_LINKS, PROFILE, SKILL_ITEMS, TOOL_ITEMS } from '../data/profile';
 import {
   formatCertificateMetaLine,
   getAdjacentCertificates,
@@ -66,10 +66,16 @@ test('getTotalTrainingHours, formatCertificateMetaLine, and resolveCertificatePd
   );
 });
 
-test('PROFILE, SKILL_ITEMS (11 skills), and CONTACT_LINKS reflect requested bio, stack, and channels', () => {
+test('PROFILE, SKILL_ITEMS (11 skills), TOOL_ITEMS (4 tools), and CONTACT_LINKS reflect requested bio, stack, tools, and channels', () => {
   assert.equal(PROFILE.fullName, 'Dominique Anton E. Valois');
   assert.equal(PROFILE.age, 21);
-  assert.ok(PROFILE.bio.includes('CBSUA–Sipocot'));
+  assert.equal(PROFILE.degreeShort, '4th-Year BSIT');
+  assert.ok(
+    PROFILE.bio.includes(
+      'Central Bicol State University of Agriculture – Sipocot',
+    ),
+  );
+  assert.ok(PROFILE.bio.includes('agentic builder'));
   assert.equal(PROFILE.email, '2nioqty@gmail.com');
 
   assert.equal(SKILL_ITEMS.length, 11);
@@ -84,11 +90,16 @@ test('PROFILE, SKILL_ITEMS (11 skills), and CONTACT_LINKS reflect requested bio,
     'UI/UX Systems',
     'Next.js',
     'Three.js',
-    'WebGL2',
+    'WebGL2 / WebGPU Exploration',
     'PHP/MySQL',
   ]) {
     assert.ok(labels.includes(required), `Missing skill: ${required}`);
   }
+
+  assert.deepEqual(
+    TOOL_ITEMS.map((t) => t.label),
+    ['Figma', 'Google AI Studio', 'Antigravity', 'VS Code'],
+  );
 
   assert.deepEqual(
     CONTACT_LINKS.map((c) => c.label),

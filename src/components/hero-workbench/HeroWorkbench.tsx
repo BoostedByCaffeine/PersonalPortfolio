@@ -451,8 +451,11 @@ export default function HeroWorkbench() {
             </button>
           </div>
         ) : (
-          <div className="pointer-events-auto absolute top-4 right-4 z-10 hidden items-center gap-2 sm:top-5 sm:right-6 md:flex">
-            <p className="pointer-events-none rounded-sm border border-[#2E2E34] bg-[#121215] px-3 py-1.5 font-mono text-[11px] text-[#E4E4E7]">
+          <div
+            data-testid="workbench-bottom-hud"
+            className="pointer-events-none absolute inset-x-4 bottom-3 z-10 hidden items-center justify-between gap-3 sm:inset-x-6 sm:bottom-4 md:flex"
+          >
+            <p className="rounded-sm border border-[#2E2E34] bg-[#121215]/95 px-3 py-1.5 font-mono text-[11px] text-[#E4E4E7]">
               {mode === 'INSERTING'
                 ? 'Loading disk into drive...'
                 : mode === 'EJECTING'
@@ -463,7 +466,7 @@ export default function HeroWorkbench() {
               <button
                 type="button"
                 onClick={() => handleSelectDisk(DEFAULT_AUTO_BOOT_DISK_ID)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-[#FAFAFA] bg-[#FAFAFA] px-3 font-mono text-[11px] font-medium text-[#09090B] transition-colors duration-150 hover:bg-[#E4E4E7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA]"
+                className="pointer-events-auto inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-[#FAFAFA] bg-[#FAFAFA] px-3 font-mono text-[11px] font-medium text-[#09090B] transition-colors duration-150 hover:bg-[#E4E4E7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA]"
               >
                 <Play className="h-3.5 w-3.5" strokeWidth={1.7} />
                 <span>Play Super Tonio</span>

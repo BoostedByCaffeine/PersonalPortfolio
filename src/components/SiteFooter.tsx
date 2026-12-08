@@ -73,8 +73,8 @@ export default function SiteFooter() {
                 Contact &amp; Collaborations
               </p>
               <h2 className="mt-4 font-serif text-balance text-2xl font-medium tracking-[-0.02em] text-white sm:text-4xl lg:leading-[1.15]">
-                Open for full-stack web projects, UI/UX collaborations, and
-                creative 3D builds.
+                Open for UI/UX design, rapid system prototyping, and agentic
+                web/3D collaborations.
               </h2>
 
               <div className="mt-8 flex flex-wrap items-center gap-4">

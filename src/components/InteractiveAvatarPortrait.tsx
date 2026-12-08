@@ -223,9 +223,9 @@ export default function InteractiveAvatarPortrait() {
           duration: 0.24,
           ease: EDITORIAL_EASE,
         }}
-        className="group relative block aspect-square w-full cursor-pointer overflow-hidden border border-[#E4E4E7] bg-[#F4F4F5] text-left transition-colors duration-150 hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#161618] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+        className="group relative block aspect-square w-full cursor-pointer overflow-hidden border border-[#E4E4E7] bg-[#F4F4F5] text-left transition-colors duration-150 hover:border-[#09090B] dark:border-[#27272A] dark:bg-[radial-gradient(circle_at_50%_38%,#1D1D22_0%,#141417_58%,#0F0F11_100%)] dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.03)] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
       >
-        {/* Base Layer 1: Neutral No-Eyes Portrait (preloaded, instant swap) */}
+        {/* Base Layer 1: Neutral No-Eyes Portrait (transparent WebP, preloaded, instant swap) */}
         <Image
           src={PROFILE.portraitNoEyesSrc}
           alt={PROFILE.portraitAlt}
@@ -234,12 +234,12 @@ export default function InteractiveAvatarPortrait() {
           sizes="(max-width: 1024px) 100vw, 332px"
           referrerPolicy="no-referrer"
           priority
-          className={`pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-top ${
+          className={`pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-top dark:drop-shadow-[0_12px_20px_rgba(0,0,0,0.45)] ${
             isWacky ? 'opacity-0' : 'opacity-100'
           }`}
         />
 
-        {/* Base Layer 2: Wacky Peace-Sign No-Eyes Portrait (preloaded for zero-flicker 0.75s flash) */}
+        {/* Base Layer 2: Wacky Peace-Sign No-Eyes Portrait (transparent WebP, preloaded for zero-flicker flash) */}
         <Image
           src={PROFILE.portraitWackyNoEyesSrc}
           alt=""
@@ -249,7 +249,7 @@ export default function InteractiveAvatarPortrait() {
           sizes="(max-width: 1024px) 100vw, 332px"
           referrerPolicy="no-referrer"
           priority
-          className={`pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-top ${
+          className={`pointer-events-none absolute inset-0 h-full w-full select-none object-cover object-top dark:drop-shadow-[0_12px_20px_rgba(0,0,0,0.45)] ${
             isWacky ? 'opacity-100' : 'opacity-0'
           }`}
         />

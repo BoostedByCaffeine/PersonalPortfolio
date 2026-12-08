@@ -1,7 +1,12 @@
-import type { SkillIconKey } from '../data/profile';
+import type { SkillIconKey, ToolIconKey } from '../data/profile';
 
 interface TechSkillIconProps {
   iconKey: SkillIconKey;
+  className?: string;
+}
+
+interface ToolBrandIconProps {
+  iconKey: ToolIconKey;
   className?: string;
 }
 
@@ -321,6 +326,58 @@ export default function TechSkillIcon({
             stroke="currentColor"
             strokeWidth="1.65"
           />
+        </svg>
+      );
+  }
+}
+
+/**
+ * Monochrome official brand marks for the Tools & Agentic Environment ledger
+ * (Figma, Google AI Studio, Google Antigravity, and Visual Studio Code).
+ */
+export function ToolBrandIcon({
+  iconKey,
+  className = 'h-4 w-4 shrink-0',
+}: ToolBrandIconProps) {
+  switch (iconKey) {
+    case 'figma':
+      return <TechSkillIcon iconKey="figma" className={className} />;
+
+    case 'google-ai-studio':
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          fillRule="evenodd"
+          aria-hidden="true"
+          className={className}
+        >
+          <path d="M9.921 4.196H6.328A2.705 2.705 0 0 0 3.623 6.9v11.362a2.705 2.705 0 0 0 2.705 2.705h11.363a2.705 2.705 0 0 0 2.705-2.705v-4.756l1.623-1.113v5.87a4.329 4.329 0 0 1-4.328 4.328H6.328A4.329 4.329 0 0 1 2 18.263V6.901a4.328 4.328 0 0 1 4.328-4.329h4.545l-.952 1.624Z" />
+          <path d="M17.82 0c.145 0 .268.104.299.246a7 7 0 0 0 1.9 3.484 7 7 0 0 0 3.485 1.901c.142.031.246.154.246.3a.308.308 0 0 1-.246.298A7 7 0 0 0 20.02 8.13a7 7 0 0 0-1.912 3.535.297.297 0 0 1-.288.238.297.297 0 0 1-.288-.238A7 7 0 0 0 15.62 8.13a7 7 0 0 0-3.535-1.912.297.297 0 0 1-.238-.288c0-.14.1-.26.238-.288A7 7 0 0 0 15.62 3.73 7.001 7.001 0 0 0 17.521.246.308.308 0 0 1 17.82 0Z" />
+        </svg>
+      );
+
+    case 'antigravity':
+      return (
+        <svg
+          viewBox="10 12 92 92"
+          fill="currentColor"
+          aria-hidden="true"
+          className={className}
+        >
+          <path d="M89.6992 93.695C94.3659 97.195 101.366 94.8617 94.9492 88.445C75.6992 69.7783 79.7825 18.445 55.8659 18.445C31.9492 18.445 36.0325 69.7783 16.7825 88.445C9.78251 95.445 17.3658 97.195 22.0325 93.695C40.1159 81.445 38.9492 59.8617 55.8659 59.8617C72.7825 59.8617 71.6159 81.445 89.6992 93.695Z" />
+        </svg>
+      );
+
+    case 'vscode':
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          aria-hidden="true"
+          className={className}
+        >
+          <path d="M23.15 2.587 18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352Zm-5.146 14.861L10.826 12l7.178-5.448v10.896Z" />
         </svg>
       );
   }

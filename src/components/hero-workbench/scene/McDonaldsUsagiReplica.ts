@@ -160,7 +160,7 @@ function createBoxFrontTexture(basePath: string): THREE.CanvasTexture {
   if (typeof window !== 'undefined') {
     const img = new window.Image();
     img.crossOrigin = 'anonymous';
-    img.src = resolveAssetUrl('/assets/aistudio/image_be3caa49.png', basePath);
+    img.src = resolveAssetUrl('/assets/aistudio/image_be3caa49.webp', basePath);
     img.onload = () => {
       const c = canvas.getContext('2d');
       if (!c) return;

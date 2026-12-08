@@ -116,6 +116,7 @@ export interface ProjectItem {
   architectureLayers?: ProjectArchitectureLayer[];
   liveUrl?: string;
   liveLabel?: string;
+  liveStatusLabel?: string;
   repoUrl?: string;
 }
 
@@ -138,9 +139,9 @@ export const PROJECTS: ProjectItem[] = [
       'FEFO/FIFO Inventory',
       'Analytics',
     ],
-    role: 'Lead Developer, UI/UX Designer & Systems Architect',
+    role: 'Systems Architect, UI/UX Designer & Agentic Builder',
     buildApproach:
-      'Lead UX, 4-Layer Architecture & Manual QA + Agentic AI-Assisted Implementation',
+      'Human-led UI/UX, 4-Layer Architecture & Manual QA · Agentic AI Implementation',
     stack: [
       'PHP 8.2',
       'MySQL 8.0 / PDO',
@@ -214,7 +215,7 @@ export const PROJECTS: ProjectItem[] = [
       {
         label: 'Functional Tests',
         value: '49 / 52',
-        detail: '94.23% pass rate',
+        detail: '3 deferred non-blocking edge cases',
       },
       {
         label: 'Relational Schema',
@@ -253,7 +254,7 @@ export const PROJECTS: ProjectItem[] = [
       'Locked unit supplier cost snapshots (sales_items.si_cost) at checkout and built a Dual-Ledger Money Bouquet engine that isolates pass-through custodial cash bills from store revenue—producing auditable COGS, Spoilage Loss, Gross/Net Profit, Sales ROI %, and Net Sales ROI % across Sipocot and Daet branches.',
       'Designed a Quote-First Custom Bouquet Builder enforcing balanced composition (minimum 1 flower stem, 1 wrapper, 1 ribbon) with a live florist COGS/markup calculator (+50%/+100%/+150%), paired with a strict 3-hour self-service cancellation window while Pending and an explicit refund state machine.',
       'Standardized stock units to base PCS (bundle-to-piece conversion) and built pure-PHP 1-bit Code 128-B raster bitmaps (GS v 0) for POS58/80mm thermal barcode stickers alongside manual digital payment proof verification for GCash (13-digit check), BPI Bank Transfer, and Palawan Express (full or 50% downpayment).',
-      'Validated system reliability and UX against ISO/IEC 9126 with 27 end users and 52 functional test cases—achieving 100% functional pass rates on POS/Inventory (19/19) and Thermal Item Tagging (2/2), 94.61% overall Functionality, and 93.65% Usability.',
+      'Validated system reliability and UX against ISO/IEC 9126 with 27 end users and 52 functional test cases—passing 49/52 (100% on POS/Inventory 19/19 and Thermal Item Tagging 2/2) with 3 non-blocking edge cases formally deferred post-defense, achieving 94.61% Functionality and 93.65% Usability.',
     ],
     wireframeLabels: [
       'Storefront Landing Page',
@@ -264,7 +265,7 @@ export const PROJECTS: ProjectItem[] = [
   },
   {
     id: 'project-klasik-3d',
-    index: '02',
+    index: '01',
     slug: 'klasik-3d',
     title: 'Klasik 3D: Garage Garden Cafe',
     tier: 'hobbyist',
@@ -274,17 +275,17 @@ export const PROJECTS: ProjectItem[] = [
     placeholderLabel: 'Klasik 3D: Garage Garden Cafe — WebGL2 Preview',
     placeholderTone: 'mid-gray',
     iconType: 'box',
-    tags: ['Three.js', 'WebGL2', 'Web Audio', 'PWA & Android APK'],
-    role: 'Solo Designer, 3D Artist & Creative Engineer',
+    tags: ['React 19', 'TypeScript', 'Three.js / WebGL2', 'Web Audio · PWA/APK'],
+    role: 'Creative Director, 3D/UI Designer & Agentic Builder',
     buildApproach:
-      'Procedural Three.js World, Custom Web Audio Synth & Multi-Platform PWA/APK Pipeline',
+      'Procedural Three.js World, Custom Web Audio Synth & Multi-Platform PWA/APK · Agentic AI Implementation',
     stack: [
       'React 19',
       'TypeScript',
       'Three.js',
+      'WebGL2',
       'Web Audio API',
-      'PWA',
-      'Capacitor Android',
+      'PWA & Capacitor Android',
     ],
     summary:
       'A stylized low-poly first-person 3D barista simulator, cozy cafe management game, and interactive audio hangout built with React, TypeScript, and Three.js—playable across desktop browsers, iOS Safari, installable PWAs, and signed Android APKs.',
@@ -397,12 +398,12 @@ export const PROJECTS: ProjectItem[] = [
       },
       {
         label: 'Craft Menu',
-        value: '16 + 3',
-        detail: 'Drinks & artisan pastries',
+        value: '19 Craft Items',
+        detail: '16 drinks · 3 artisan pastries',
       },
       {
-        label: 'Cats & Gear',
-        value: '12 / 25',
+        label: 'Cats & Wardrobe',
+        value: '12 Cats · 25 Gear',
         detail: 'Conformal ellipsoid fit',
       },
       {
@@ -457,7 +458,7 @@ export const PROJECTS: ProjectItem[] = [
   },
   {
     id: 'project-lilos-garden',
-    index: '03',
+    index: '02',
     slug: 'lilos-garden',
     title: "Lilo's Garden",
     tier: 'hobbyist',
@@ -473,9 +474,9 @@ export const PROJECTS: ProjectItem[] = [
       'Open-Meteo API',
       'Web Audio & Widgets',
     ],
-    role: 'Solo Designer & Creative Developer',
+    role: 'Creative Director, 3D/UI Designer & Agentic Builder',
     buildApproach:
-      'Zero-Dependency Single-File Canvas Engine, CozyAudio Synth & Companion Widgets',
+      'Zero-Dependency Single-File Canvas Engine, CozyAudio Synth & Companion Widgets · Agentic AI Implementation',
     stack: [
       'HTML5 Canvas',
       'Vanilla JS',
@@ -630,7 +631,7 @@ export const PROJECTS: ProjectItem[] = [
   },
   {
     id: 'project-aseet',
-    index: '04',
+    index: '03',
     slug: 'aseet',
     title: 'aSEEt',
     tier: 'hobbyist',
@@ -640,10 +641,10 @@ export const PROJECTS: ProjectItem[] = [
     placeholderLabel: 'aSEEt — WebGL2 & Three.js 3D Asset Studio',
     placeholderTone: 'dark-graphite',
     iconType: 'grid-3x3',
-    tags: ['Three.js r170', 'WebGL2', 'File System API', 'GLB Optimizer'],
-    role: 'Solo Tooling Designer & Creative Engineer',
+    tags: ['Three.js r170', 'WebGL2', 'Vanilla ES Modules', 'File System API'],
+    role: 'Tooling Designer & Agentic Builder',
     buildApproach:
-      'Zero-Build Vanilla ES Modules, Client-Side WebGL2 Pipeline & Direct Disk FS',
+      'Zero-Build Vanilla ES Modules, Client-Side WebGL2 Pipeline & Direct Disk FS · Agentic AI Implementation',
     stack: [
       'Three.js r170',
       'WebGL2',
@@ -792,18 +793,20 @@ export const PROJECTS: ProjectItem[] = [
       'JS Code Studio & GLB-to-JS Pipeline',
     ],
     liveUrl: 'https://boostedbycaffeine.github.io/aSEEt-/',
-    liveLabel: 'Launch Studio',
+    liveLabel: 'Launch App',
+    liveStatusLabel: 'Live Web Tool',
     repoUrl: 'https://github.com/BoostedByCaffeine/aSEEt-.git',
   },
   {
     id: 'design-school-magazine',
-    index: '05',
+    index: '01',
     designIndex: '01',
     slug: 'school-magazine-editorial',
-    title: 'G6 PPC Midterms Magazine: INFLUENCE',
+    title: 'INFLUENCE Magazine — Issue No. 6',
     tier: 'design',
     designCategory: 'editorial-print',
-    clientOrContext: 'Issue No. 6 · March 2025 · Transforming Culture and Advocacy',
+    clientOrContext:
+      'G6 PPC Midterms Magazine · Issue No. 6 · March 2025 · Culture & Advocacy',
     aspectRatio: '4:3',
     placeholderLabel: 'INFLUENCE Issue No. 6 · Editorial Print',
     placeholderTone: 'light-gray',
@@ -818,10 +821,10 @@ export const PROJECTS: ProjectItem[] = [
     problemStatement:
       'Midterm editorial issues require cohesive visual pacing so multi-author advocacy essays feel unified rather than stitched together. INFLUENCE establishes crisp serif mastheads, vertical strip directory navigation, and high-contrast asymmetric spreads across its cover, contents index, and feature pages.',
     heroMedia: {
-      lightSrc: '/assets/aistudio/image_2a4b7bdb.png',
-      darkSrc: '/assets/aistudio/image_2a4b7bdb.png',
+      lightSrc: '/assets/aistudio/image_2a4b7bdb.webp',
+      darkSrc: '/assets/aistudio/image_2a4b7bdb.webp',
       alt: 'INFLUENCE Issue No. 6 March 2025 magazine cover featuring a classical marble sculpture reading a laptop over crumpled paper grain',
-      caption: 'G6 PPC Midterms Magazine — INFLUENCE (Issue No. 6 · March 2025)',
+      caption: 'INFLUENCE Magazine — Issue No. 6 (G6 PPC Midterms · March 2025)',
       width: 502,
       height: 657,
       fit: 'contain',
@@ -842,7 +845,7 @@ export const PROJECTS: ProjectItem[] = [
         title: 'INFLUENCE — Transforming Culture and Advocacy (Issue No. 6)',
         caption:
           'Front cover composition juxtaposing a classical marble bust at a laptop over tactile paper grain, anchored by bold serif display lettering, Issue No. 6 folio (March 2025), and print barcode.',
-        imageSrc: '/assets/aistudio/image_2a4b7bdb.png',
+        imageSrc: '/assets/aistudio/image_2a4b7bdb.webp',
         alt: 'INFLUENCE Issue No. 6 magazine cover with classical marble bust and laptop',
         aspectRatio: '3:4',
         orientation: 'portrait',
@@ -870,7 +873,7 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Effects of Social Media in Women Empowerment',
         caption:
           'Feature page (written by Ella Kim Magalona & Lea Jean Camaing) pairing an asymmetric split-color portrait band with uppercase body copy and a framed bottom pull-quote.',
-        imageSrc: '/assets/aistudio/image_0674c914.png',
+        imageSrc: '/assets/aistudio/image_0674c914.webp',
         alt: 'Page 06 feature layout titled Effects of Social Media in Women Empowerment with cut-out portrait and pull quote',
         aspectRatio: '3:4',
         orientation: 'portrait',
@@ -894,15 +897,15 @@ export const PROJECTS: ProjectItem[] = [
   },
   {
     id: 'design-figma-01',
-    index: '06',
+    index: '02',
     designIndex: '02',
     slug: 'figma-uiux-template-01',
-    title: 'Slide Study (2024)',
+    title: 'Philippine Landmarks — Carousel Study (2024)',
     tier: 'design',
     designCategory: 'figma-uiux',
-    clientOrContext: 'Figma Interactive Destination Carousel Study · 2024',
+    clientOrContext: 'Figma Interactive Destination Carousel Study (Slide Study) · 2024',
     aspectRatio: '4:3',
-    placeholderLabel: 'Slide Study (2024) — Figma Prototype',
+    placeholderLabel: 'Philippine Landmarks — Carousel Study (2024)',
     placeholderTone: 'mid-gray',
     iconType: 'figma',
     tags: ['Figma UI/UX', 'Smart Animate', 'Carousel', 'Prototype'],
@@ -913,12 +916,12 @@ export const PROJECTS: ProjectItem[] = [
     summary:
       'Interactive Figma carousel study highlighting Philippine natural landmarks (Chocolate Hills & Mayon Volcano) with full-bleed backdrop swaps and synchronized card deck motion.',
     problemStatement:
-      'Static travel hero banners rarely communicate spatial depth or destination atmosphere. Slide Study explores fluid Smart Animate transitions between full-viewport scenic photography, tonal button accents derived from each landscape, and an overlapping horizontal card rail.',
+      'Static travel hero banners rarely communicate spatial depth or destination atmosphere. Built as a 2024 Figma Slide Study, this prototype explores fluid Smart Animate transitions between full-viewport scenic photography, tonal button accents derived from each landscape, and an overlapping horizontal card rail.',
     heroMedia: {
-      lightSrc: '/assets/aistudio/image_c1b7b34f.png',
-      darkSrc: '/assets/aistudio/image_c1b7b34f.png',
-      alt: 'Slide Study 2024 Figma prototype displaying Chocolate Hills full-bleed hero, bold display typography, and destination card rail',
-      caption: 'Slide Study (2024) — Chocolate Hills Destination Frame',
+      lightSrc: '/assets/aistudio/image_c1b7b34f.webp',
+      darkSrc: '/assets/aistudio/image_c1b7b34f.webp',
+      alt: 'Philippine Landmarks Carousel Study 2024 Figma prototype displaying Chocolate Hills full-bleed hero, bold display typography, and destination card rail',
+      caption: 'Philippine Landmarks — Carousel Study (2024) · Chocolate Hills Frame',
       width: 1798,
       height: 910,
     },
@@ -929,9 +932,9 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Chocolate Hills — Active Slide Frame',
         subtitle:
           'Full-bleed opening view with bold uppercase display typography, dark gradient scrim for body copy contrast, Explore Now CTA + bookmark button, 4-dot progress indicator, and preview cards.',
-        lightSrc: '/assets/aistudio/image_c1b7b34f.png',
-        darkSrc: '/assets/aistudio/image_c1b7b34f.png',
-        alt: 'Chocolate Hills slide frame in Figma Slide Study 2024 prototype',
+        lightSrc: '/assets/aistudio/image_c1b7b34f.webp',
+        darkSrc: '/assets/aistudio/image_c1b7b34f.webp',
+        alt: 'Chocolate Hills slide frame in Philippine Landmarks Carousel Study 2024 Figma prototype',
         orientation: 'landscape',
         width: 1798,
         height: 910,
@@ -942,8 +945,8 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Mayon Volcano — Tonal Backdrop Transition',
         subtitle:
           'Animated next state shifting both the backdrop photograph and warm dusk button palette dynamically as Mayon Volcano moves into the active framed card.',
-        lightSrc: '/assets/aistudio/image_21a9c383.png',
-        darkSrc: '/assets/aistudio/image_21a9c383.png',
+        lightSrc: '/assets/aistudio/image_21a9c383.webp',
+        darkSrc: '/assets/aistudio/image_21a9c383.webp',
         alt: 'Mayon Volcano slide frame showing synchronized dusk color accent and rotated card queue',
         orientation: 'landscape',
         width: 1795,
@@ -975,7 +978,7 @@ export const PROJECTS: ProjectItem[] = [
   },
   {
     id: 'design-figma-02',
-    index: '07',
+    index: '03',
     designIndex: '03',
     slug: 'figma-uiux-template-02',
     title: 'Jujutsu Kaisen Themed Slide Study (2024)',
@@ -996,8 +999,8 @@ export const PROJECTS: ProjectItem[] = [
     problemStatement:
       'Extending the slide-deck motion study into stylized character UI, this prototype experiments with contrasting anime illustrations, dark atmospheric overlays, and crisp editorial typography across Satoru Gojo, Yuji Itadori, Sukuna, and Yuta Okkotsu states.',
     heroMedia: {
-      lightSrc: '/assets/aistudio/image_2f80e61a.png',
-      darkSrc: '/assets/aistudio/image_2f80e61a.png',
+      lightSrc: '/assets/aistudio/image_2f80e61a.webp',
+      darkSrc: '/assets/aistudio/image_2f80e61a.webp',
       alt: 'Jujutsu Kaisen Themed Slide Study 2024 Figma prototype featuring Satoru Gojo artwork and interactive card carousel',
       caption: 'Jujutsu Kaisen Slide Study (2024) — Satoru Gojo Spotlight',
       width: 1802,
@@ -1010,8 +1013,8 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Satoru Gojo — Primary Spotlight State',
         subtitle:
           'Pairs high-impact serif display lettering and concise lore summary with a teal Explore button, glowing portrait card, and queued red Sukuna preview frame.',
-        lightSrc: '/assets/aistudio/image_2f80e61a.png',
-        darkSrc: '/assets/aistudio/image_2f80e61a.png',
+        lightSrc: '/assets/aistudio/image_2f80e61a.webp',
+        darkSrc: '/assets/aistudio/image_2f80e61a.webp',
         alt: 'Satoru Gojo active slide inside Jujutsu Kaisen Themed Slide Study prototype',
         orientation: 'landscape',
         width: 1802,
@@ -1023,8 +1026,8 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Yuta — Synchronized Backdrop & Nav Header',
         subtitle:
           'Advancing the deck updates the full-bleed background illustration, swaps header links (Discover, Contents, About) with the AV emblem, and elevates Yuta into the active frame.',
-        lightSrc: '/assets/aistudio/image_7df0eb5e.png',
-        darkSrc: '/assets/aistudio/image_7df0eb5e.png',
+        lightSrc: '/assets/aistudio/image_7df0eb5e.webp',
+        darkSrc: '/assets/aistudio/image_7df0eb5e.webp',
         alt: 'Yuta character frame in Jujutsu Kaisen Slide Study with AV header monogram',
         orientation: 'landscape',
         width: 1807,
@@ -1056,7 +1059,7 @@ export const PROJECTS: ProjectItem[] = [
   },
   {
     id: 'design-figma-03',
-    index: '08',
+    index: '04',
     designIndex: '04',
     slug: 'figma-uiux-template-03',
     title: 'HCI Finals Project: ELYU TRAVELS (2024)',
@@ -1077,8 +1080,8 @@ export const PROJECTS: ProjectItem[] = [
     problemStatement:
       'Designed as an end-to-end HCI course capstone prototype, ELYU TRAVELS streamlines domestic beach stay booking across Philippine destinations—guiding travelers seamlessly from landing overview and searchable regional filters into Casa Del Mar inspection and instant booking.',
     heroMedia: {
-      lightSrc: '/assets/aistudio/image_94bcf5f8.png',
-      darkSrc: '/assets/aistudio/image_94bcf5f8.png',
+      lightSrc: '/assets/aistudio/image_94bcf5f8.webp',
+      darkSrc: '/assets/aistudio/image_94bcf5f8.webp',
       alt: 'ELYU TRAVELS 2024 HCI Finals Figma prototype landing page over ocean wave framing',
       caption: 'ELYU TRAVELS (2024) — HCI Finals Booking Prototype',
       width: 1793,
@@ -1091,8 +1094,8 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Landing Page & Brand Navigation',
         subtitle:
           'Top bar navigation (Home, Travel Types, Destinations, About Us, Sign In) paired with bold introductory hero typography and booking credibility indicators.',
-        lightSrc: '/assets/aistudio/image_94bcf5f8.png',
-        darkSrc: '/assets/aistudio/image_94bcf5f8.png',
+        lightSrc: '/assets/aistudio/image_94bcf5f8.webp',
+        darkSrc: '/assets/aistudio/image_94bcf5f8.webp',
         alt: 'ELYU TRAVELS landing screen showing headline, navigation bar, and travel metrics',
         orientation: 'landscape',
         width: 1793,
@@ -1104,8 +1107,8 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Destinations Search & Regional Grid',
         subtitle:
           'Centered destination search pill and region dropdown paired with a 4-column card grid (Nasugbu, General Luna, Malay, Mabini) showing distances, nightly PHP rates, and discount tags.',
-        lightSrc: '/assets/aistudio/image_673fdb73.png',
-        darkSrc: '/assets/aistudio/image_673fdb73.png',
+        lightSrc: '/assets/aistudio/image_673fdb73.webp',
+        darkSrc: '/assets/aistudio/image_673fdb73.webp',
         alt: 'ELYU TRAVELS destinations grid with search input and Philippine coastal stay listings',
         orientation: 'landscape',
         width: 1807,
@@ -1117,8 +1120,8 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Casa Del Mar — Listing & Photo Bento',
         subtitle:
           'Detail page displaying a 5-photo architectural gallery mosaic, guest/bedroom capacity specs, 4.6 review badge, nightly PHP rate, and sleeping quarters preview.',
-        lightSrc: '/assets/aistudio/image_41069411.png',
-        darkSrc: '/assets/aistudio/image_41069411.png',
+        lightSrc: '/assets/aistudio/image_41069411.webp',
+        darkSrc: '/assets/aistudio/image_41069411.webp',
         alt: 'Casa Del Mar listing detail screen with 5-photo gallery and bedroom layout cards',
         orientation: 'landscape',
         width: 1755,
@@ -1130,8 +1133,8 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Reservation Card, Amenities & Host Info',
         subtitle:
           'Sticky reservation panel with guest selector and Book Now button beside a scannable iconographic amenities matrix and verified host card.',
-        lightSrc: '/assets/aistudio/image_9f30f8ca.png',
-        darkSrc: '/assets/aistudio/image_9f30f8ca.png',
+        lightSrc: '/assets/aistudio/image_9f30f8ca.webp',
+        darkSrc: '/assets/aistudio/image_9f30f8ca.webp',
         alt: 'Casa Del Mar booking panel, amenities list, and host details section in ELYU TRAVELS',
         orientation: 'landscape',
         width: 1792,
@@ -1164,7 +1167,7 @@ export const PROJECTS: ProjectItem[] = [
   },
   {
     id: 'design-frontend-prototype-01',
-    index: '09',
+    index: '05',
     designIndex: '05',
     slug: 'frontend-prototype-study',
     title: 'GNAILED (Grailed-Inspired Prototype)',
@@ -1177,7 +1180,7 @@ export const PROJECTS: ProjectItem[] = [
     placeholderTone: 'dark-graphite',
     iconType: 'layout-template',
     tags: ['Frontend Prototype', 'HTML/CSS/JS', 'E-Commerce UI', 'Dark Mode'],
-    role: 'UI/UX Designer & Frontend Developer',
+    role: 'UI/UX Designer & Frontend Prototyper',
     buildApproach:
       'Obsidian Streetwear Storefront, Brand Catalog & Quick-View Cards',
     stack: ['HTML', 'CSS', 'JavaScript', 'Responsive UI', 'Editorial Serif'],
@@ -1186,8 +1189,8 @@ export const PROJECTS: ProjectItem[] = [
     problemStatement:
       'Secondary luxury fashion marketplaces often clutter pages with competing banners and low-contrast product specs. GNAILED prototypes an obsidian editorial storefront pairing stark monochrome framing and crisp crimson actions with transparent condition grading, SKU indexing, and multi-point authentication storytelling.',
     heroMedia: {
-      lightSrc: '/assets/aistudio/image_a4f10be0.png',
-      darkSrc: '/assets/aistudio/image_a4f10be0.png',
+      lightSrc: '/assets/aistudio/image_a4f10be0.webp',
+      darkSrc: '/assets/aistudio/image_a4f10be0.webp',
       alt: 'GNAILED Grailed-inspired storefront hero featuring Chrome Hearts hoodies, bold serif display title Luxury Reimagined Pre-Loved, and crimson primary CTA',
       caption: 'GNAILED — Grailed-Inspired Pre-Loved Luxury Storefront',
       width: 1902,
@@ -1200,8 +1203,8 @@ export const PROJECTS: ProjectItem[] = [
         title: 'Storefront Hero & Editorial Navigation',
         subtitle:
           'Full-bleed Chrome Hearts garment collage behind a minimal black navigation bar (Home, About, Services, Contact, theme toggle), high-contrast serif headline, and Shop New Arrivals CTA.',
-        lightSrc: '/assets/aistudio/image_a4f10be0.png',
-        darkSrc: '/assets/aistudio/image_a4f10be0.png',
+        lightSrc: '/assets/aistudio/image_a4f10be0.webp',
+        darkSrc: '/assets/aistudio/image_a4f10be0.webp',
         alt: 'GNAILED storefront hero page with Chrome Hearts apparel backdrop and serif heading',
         orientation: 'landscape',
         width: 1902,
@@ -1271,6 +1274,6 @@ export const WORKFLOW_SKILLS: string[] = [
   'UI/UX Systems',
   'Next.js',
   'Three.js',
-  'WebGL2',
+  'WebGL2 / WebGPU Exploration',
   'PHP/MySQL',
 ];

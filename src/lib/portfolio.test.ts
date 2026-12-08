@@ -15,15 +15,23 @@ import {
   isLiveEmbedUrl,
 } from './portfolio';
 
-test('PROFILE uses the new 3D avatar portrait asset', () => {
-  assert.equal(PROFILE.portraitSrc, '/assets/aistudio/anton3d_f11190e6.jpg');
+test('PROFILE uses the optimized WebP 3D avatar portrait asset', () => {
+  assert.equal(PROFILE.portraitSrc, '/assets/aistudio/anton3d_f11190e6.webp');
+  assert.equal(
+    PROFILE.portraitNoEyesSrc,
+    '/assets/aistudio/anton3dnoeyes_e29dd453.webp',
+  );
+  assert.equal(
+    PROFILE.portraitWackyNoEyesSrc,
+    '/assets/aistudio/anton3dwackynoeyes_7dae0735.webp',
+  );
 });
 
-test('PROJECTS contains 9 entries (1 major, 3 hobbyist, 5 design & editorial) with unique indices and slugs', () => {
+test('PROJECTS contains 9 entries (1 major, 3 hobbyist, 5 design & editorial) with section-reset 01 numbering and unique slugs', () => {
   assert.equal(PROJECTS.length, 9);
   assert.deepEqual(
     PROJECTS.map((p) => p.index),
-    ['01', '02', '03', '04', '05', '06', '07', '08', '09'],
+    ['01', '01', '02', '03', '01', '02', '03', '04', '05'],
   );
   assert.deepEqual(
     PROJECTS.map((p) => p.slug),
@@ -129,9 +137,11 @@ test('getAdjacentProjects wraps cleanly at start and end of project list', () =>
   assert.equal(fromMissing.next, null);
 });
 
-test('getProjectTierLabel and formatProjectRoute format labels across all tiers', () => {
+test('getProjectTierLabel and formatProjectRoute format section-reset labels across all tiers', () => {
   assert.equal(getProjectTierLabel(PROJECTS[0]), '01. Main Project');
-  assert.equal(getProjectTierLabel(PROJECTS[1]), '02. Hobbyist Project');
+  assert.equal(getProjectTierLabel(PROJECTS[1]), '01. Hobbyist Project');
+  assert.equal(getProjectTierLabel(PROJECTS[2]), '02. Hobbyist Project');
+  assert.equal(getProjectTierLabel(PROJECTS[3]), '03. Hobbyist Project');
   assert.equal(getProjectTierLabel(PROJECTS[4]), '01. Editorial Print');
   assert.equal(getProjectTierLabel(PROJECTS[5]), '02. UI/UX & Figma');
   assert.equal(getProjectTierLabel(PROJECTS[8]), '05. Frontend Prototype');
@@ -148,13 +158,14 @@ test('getPlaceholderToneStyles marks dark-graphite tone as dark with light ink',
   assert.ok(light.containerBg.includes('bg-[#EAEAEA]'));
 });
 
-test('BloomHub uses the updated Lead Developer role and retains 6 unique adaptive screenshots', () => {
+test('BloomHub uses transparent agentic positioning, clarifies 49/52 tests, and retains 6 unique adaptive screenshots', () => {
   const bloomhub = getProjectBySlug(PROJECTS, 'bloomhub');
   assert.ok(bloomhub);
   assert.equal(
     bloomhub.role,
-    'Lead Developer, UI/UX Designer & Systems Architect',
+    'Systems Architect, UI/UX Designer & Agentic Builder',
   );
+  assert.ok(bloomhub.buildApproach.includes('Agentic AI Implementation'));
   assert.ok(bloomhub.heroMedia);
   assert.equal(bloomhub.heroMedia.lightSrc, '/assets/aistudio/image_7ea5c2e0.webp');
   assert.equal(bloomhub.heroMedia.darkSrc, '/assets/aistudio/image_36279446.webp');
@@ -165,14 +176,32 @@ test('BloomHub uses the updated Lead Developer role and retains 6 unique adaptiv
   assert.equal(uniquePaths.size, 6);
 
   assert.equal(bloomhub.metrics?.length, 4);
+  const funcTests = bloomhub.metrics?.find((m) => m.label === 'Functional Tests');
+  assert.equal(funcTests?.value, '49 / 52');
+  assert.ok(funcTests?.detail?.includes('3 deferred'));
   assert.equal(bloomhub.architectureLayers?.length, 4);
   assert.equal(bloomhub.liveUrl, 'https://bloomhub.shop');
 });
 
-test('G6 PPC Midterms Magazine (INFLUENCE) includes 3 visual spreads, Drive link, and editorial specs', () => {
+test('Hobbyist projects disclose agentic building, align stacks, and set aSEEt as Live Web Tool', () => {
+  const klasik = getProjectBySlug(PROJECTS, 'klasik-3d');
+  const lilo = getProjectBySlug(PROJECTS, 'lilos-garden');
+  const aseet = getProjectBySlug(PROJECTS, 'aseet');
+
+  assert.ok(klasik && lilo && aseet);
+  for (const project of [klasik, lilo, aseet]) {
+    assert.ok(project.role.includes('Agentic Builder'));
+    assert.ok(project.buildApproach.includes('Agentic AI Implementation'));
+  }
+  assert.equal(aseet.liveStatusLabel, 'Live Web Tool');
+  assert.equal(klasik.metrics?.[1].value, '19 Craft Items');
+  assert.equal(klasik.metrics?.[2].value, '12 Cats · 25 Gear');
+});
+
+test('INFLUENCE Magazine — Issue No. 6 includes 3 visual spreads, Drive link, and editorial specs', () => {
   const mag = getProjectBySlug(PROJECTS, 'school-magazine-editorial');
   assert.ok(mag);
-  assert.equal(mag.title, 'G6 PPC Midterms Magazine: INFLUENCE');
+  assert.equal(mag.title, 'INFLUENCE Magazine — Issue No. 6');
   assert.equal(mag.spreads?.length, 3);
   assert.equal(mag.spreads?.[0].label, 'Cover');
   assert.ok(mag.spreads?.every((s) => Boolean(s.imageSrc)));
@@ -181,6 +210,9 @@ test('G6 PPC Midterms Magazine (INFLUENCE) includes 3 visual spreads, Drive link
   assert.ok(mag.editorialSpecs?.tooling);
   assert.ok(mag.editorialSpecs?.gridTypography);
   assert.ok(mag.editorialSpecs?.publicationContext);
+
+  const carousel = getProjectBySlug(PROJECTS, 'figma-uiux-template-01');
+  assert.equal(carousel?.title, 'Philippine Landmarks — Carousel Study (2024)');
 });
 
 test('Figma projects & GNAILED prototype have live URLs/repos and real attached screenshots', () => {

@@ -16,13 +16,6 @@ import {
 import { AudioSynth } from '../engine/AudioSynth';
 import { ScreenBridge, type DiskApp } from '../engine/ScreenBridge';
 import { IdleBiosApp } from '../engine/disks/IdleBiosApp';
-import { FaithHorrorGame } from '../engine/disks/arcade/FaithHorrorGame';
-import { MazeGame } from '../engine/disks/arcade/MazeGame';
-import { SnakeGame } from '../engine/disks/arcade/SnakeGame';
-import { SuperTonioGame } from '../engine/disks/arcade/SuperTonioGame';
-import { SwarmGame } from '../engine/disks/arcade/SwarmGame';
-import { TankGame } from '../engine/disks/arcade/TankGame';
-import { TRexGame } from '../engine/disks/arcade/TRexGame';
 import { AseetInspectorMini } from '../engine/disks/portfolio/AseetInspectorMini';
 import { BloomHubPosMini } from '../engine/disks/portfolio/BloomHubPosMini';
 import { KlasikMini } from '../engine/disks/portfolio/KlasikMini';
@@ -90,7 +83,7 @@ function detectSoftwareWebGL(
   }
 }
 
-function createDiskAppInstance(diskId: DiskId): DiskApp {
+async function loadDiskAppInstance(diskId: DiskId): Promise<DiskApp> {
   switch (diskId) {
     case 'bloomhub-pos':
       return new BloomHubPosMini();
@@ -100,20 +93,38 @@ function createDiskAppInstance(diskId: DiskId): DiskApp {
       return new KlasikMini();
     case 'aseet-view':
       return new AseetInspectorMini();
-    case 'super-tonio':
+    case 'super-tonio': {
+      const { SuperTonioGame } = await import(
+        '../engine/disks/arcade/SuperTonioGame'
+      );
       return new SuperTonioGame();
-    case 'faith-87':
+    }
+    case 'faith-87': {
+      const { FaithHorrorGame } = await import(
+        '../engine/disks/arcade/FaithHorrorGame'
+      );
       return new FaithHorrorGame();
-    case 't-rex':
+    }
+    case 't-rex': {
+      const { TRexGame } = await import('../engine/disks/arcade/TRexGame');
       return new TRexGame();
-    case 'snake':
+    }
+    case 'snake': {
+      const { SnakeGame } = await import('../engine/disks/arcade/SnakeGame');
       return new SnakeGame();
-    case 'swarm':
+    }
+    case 'swarm': {
+      const { SwarmGame } = await import('../engine/disks/arcade/SwarmGame');
       return new SwarmGame();
-    case 'maze':
+    }
+    case 'maze': {
+      const { MazeGame } = await import('../engine/disks/arcade/MazeGame');
       return new MazeGame();
-    case 'tank90':
+    }
+    case 'tank90': {
+      const { TankGame } = await import('../engine/disks/arcade/TankGame');
       return new TankGame();
+    }
   }
 }
 
@@ -156,6 +167,9 @@ export class DeskScene {
   private suspended = false;
   private contextLost = false;
   private disposed = false;
+  private diskLoadSeq = 0;
+  private pendingDiskPromise: { diskId: DiskId; promise: Promise<DiskApp> } | null =
+    null;
 
   // Hover, hardware & animation state
   private hoveredId: string | null = null;
@@ -327,19 +341,21 @@ export class DeskScene {
     this.controls.maxPolarAngle = 1.55;
     this.controls.update();
 
-    // Auto-boot default game (Super Tonio) onto the CRT on load!
-    const defaultMeta = getDiskById(DEFAULT_AUTO_BOOT_DISK_ID);
-    const defaultApp = createDiskAppInstance(DEFAULT_AUTO_BOOT_DISK_ID);
-    this.screenBridge.mountApp(defaultApp);
+    // Boot lightweight monochrome AV // BIOS standby screen immediately (keeps heavy arcade chunks out of initial bundle)
+    this.screenBridge.mountApp(this.idleBios);
     this.screenBridge.forceRender();
-    this.crtHandle.setTint(defaultMeta?.phosphorTint ?? IDLE_PHOSPHOR_TINT);
-    this.rig.driveLedMat.emissiveIntensity = 1.15;
+    this.crtHandle.setTint(IDLE_PHOSPHOR_TINT);
+    this.rig.driveLedMat.emissiveIntensity = 0.25;
 
     if (this.mobileMode) {
-      // On mobile (<768px), camera is locked onto the CRT, so engage Super Tonio directly in PLAYING
+      // On mobile (<768px), camera locks onto the CRT and lazy-loads Super Tonio asynchronously
+      const defaultMeta = getDiskById(DEFAULT_AUTO_BOOT_DISK_ID);
       this.activeDiskId = DEFAULT_AUTO_BOOT_DISK_ID;
       this.mode = 'PLAYING';
       this.applyMobileCameraImmediate();
+      this.crtHandle.setTint(defaultMeta?.phosphorTint ?? IDLE_PHOSPHOR_TINT);
+      this.rig.driveLedMat.emissiveIntensity = 1.15;
+      this.mountDiskAppAsync(DEFAULT_AUTO_BOOT_DISK_ID);
       queueMicrotask(() => {
         if (!this.disposed) {
           this.callbacks.onModeChange('PLAYING', DEFAULT_AUTO_BOOT_DISK_ID);
@@ -560,6 +576,23 @@ export class DeskScene {
     this.cameraSettling = false;
   }
 
+  private mountDiskAppAsync(diskId: DiskId): void {
+    const seq = ++this.diskLoadSeq;
+    const loader =
+      this.pendingDiskPromise?.diskId === diskId
+        ? this.pendingDiskPromise.promise
+        : loadDiskAppInstance(diskId);
+    this.pendingDiskPromise = null;
+
+    void loader.then((app) => {
+      if (this.disposed || seq !== this.diskLoadSeq || this.activeDiskId !== diskId) {
+        return;
+      }
+      this.screenBridge.mountApp(app);
+      this.screenBridge.forceRender();
+    });
+  }
+
   public insertDisk(diskId: DiskId): void {
     const meta = getDiskById(diskId);
     const entry = this.rig.diskEntries.get(diskId);
@@ -578,8 +611,10 @@ export class DeskScene {
       this.activeDiskId = diskId;
       this.mode = 'PLAYING';
       this.audio.playDiskInsert();
-      const app = createDiskAppInstance(diskId);
-      this.screenBridge.mountApp(app);
+      this.idleBios.pushStatusLine(`LOADING ${meta.fileName}...`);
+      this.screenBridge.mountApp(this.idleBios);
+      this.screenBridge.forceRender();
+      this.mountDiskAppAsync(diskId);
       this.crtHandle.setTint(meta.phosphorTint);
       this.rig.driveLedMat.emissiveIntensity = 1.4;
       this.callbacks.onPauseChange(false);
@@ -594,6 +629,9 @@ export class DeskScene {
     this.controls.enabled = false;
     this.raycaster.clearHover();
     this.audio.playDiskInsert();
+    this.idleBios.pushStatusLine(`LOADING ${meta.fileName}...`);
+    // Kick off dynamic module fetch immediately so it resolves during the disk flight arc
+    this.pendingDiskPromise = { diskId, promise: loadDiskAppInstance(diskId) };
     this.rig.driveLedMat.emissiveIntensity = 2.0;
     this.shadowNeedsUpdate = true;
 
@@ -1113,10 +1151,9 @@ export class DeskScene {
         if (completed.direction === 'insert' && this.activeDiskId) {
           completed.entry.group.visible = false;
           const diskMeta = getDiskById(this.activeDiskId);
-          // Avoid remounting if Super Tonio is already pre-booted and user clicks it to play
+          // Mount lazily-loaded disk app (typically already resolved during flight arc)
           if (this.screenBridge.getActiveApp()?.id !== this.activeDiskId) {
-            const app = createDiskAppInstance(this.activeDiskId);
-            this.screenBridge.mountApp(app);
+            this.mountDiskAppAsync(this.activeDiskId);
           }
           this.crtHandle.setTint(diskMeta?.phosphorTint ?? IDLE_PHOSPHOR_TINT);
           this.mode = 'PLAYING';
@@ -1124,6 +1161,8 @@ export class DeskScene {
           this.callbacks.onPauseChange(false);
           this.callbacks.onModeChange('PLAYING', this.activeDiskId);
         } else if (completed.direction === 'eject') {
+          this.diskLoadSeq += 1;
+          this.pendingDiskPromise = null;
           completed.entry.group.position.copy(completed.entry.restPosition);
           completed.entry.group.quaternion.copy(completed.entry.restQuaternion);
           this.activeDiskId = null;
