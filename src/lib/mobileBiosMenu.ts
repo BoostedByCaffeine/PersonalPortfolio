@@ -7,6 +7,15 @@ import type {
 
 export type MobileBiosStatus = 'READY' | 'BOOTING';
 
+export const DEFAULT_MOBILE_BIOS_TAB: DiskGroup = 'arcade';
+
+export interface CrtViewportRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 export interface MobileBiosTabCounts {
   work: number;
   arcade: number;
@@ -30,7 +39,7 @@ export function formatBiosTwoDigit(value: number): string {
 }
 
 /**
- * Computes exact live counts and segmented tab labels from the disk manifest lists.
+ * Computes exact live counts and compact in-CRT tab labels from the disk manifest lists.
  */
 export function getMobileBiosCounts(
   workDisks: readonly DiskManifestItem[],
@@ -41,13 +50,13 @@ export function getMobileBiosCounts(
   return {
     work,
     arcade,
-    workLabel: `PORTFOLIO [${formatBiosTwoDigit(work)}]`,
-    arcadeLabel: `ARCADE [${formatBiosTwoDigit(arcade)}]`,
+    workLabel: `[WORK ${formatBiosTwoDigit(work)}]`,
+    arcadeLabel: `[ARCADE ${formatBiosTwoDigit(arcade)}]`,
   };
 }
 
 /**
- * Returns the active group's disk list for the Compact BIOS Boot Menu.
+ * Returns the active group's disk list for the in-CRT Mobile BIOS Boot Menu.
  */
 export function selectMobileBiosDisks(
   tab: DiskGroup,
@@ -58,7 +67,7 @@ export function selectMobileBiosDisks(
 }
 
 /**
- * Computes the right-aligned tabular BIOS header status readout.
+ * Computes the tabular BIOS header status readout.
  */
 export function getMobileBiosHeaderStatus(
   mode: WorkbenchMode,
@@ -94,5 +103,55 @@ export function getMobileBiosRowView(
       : isRunning
         ? '> RUNNING'
         : '[BOOT]',
+  };
+}
+
+/**
+ * Clamps a 3D-projected CRT glass rectangle safely inside the WebGL container bounds
+ * with a crisp inner bezel recess so the in-CRT overlay never bleeds onto the outer casing.
+ */
+export function clampCrtViewportRect(
+  raw: CrtViewportRect | null,
+  containerWidth: number,
+  containerHeight: number,
+  insetPx = 2,
+): CrtViewportRect | null {
+  if (
+    !raw ||
+    !Number.isFinite(raw.left) ||
+    !Number.isFinite(raw.top) ||
+    !Number.isFinite(raw.width) ||
+    !Number.isFinite(raw.height) ||
+    !Number.isFinite(containerWidth) ||
+    !Number.isFinite(containerHeight) ||
+    containerWidth <= 0 ||
+    containerHeight <= 0
+  ) {
+    return null;
+  }
+
+  const safeInset = Math.max(0, insetPx);
+  const minLeft = Math.max(0, Math.round(raw.left + safeInset));
+  const minTop = Math.max(0, Math.round(raw.top + safeInset));
+  const maxRight = Math.min(
+    Math.round(containerWidth),
+    Math.round(raw.left + raw.width - safeInset),
+  );
+  const maxBottom = Math.min(
+    Math.round(containerHeight),
+    Math.round(raw.top + raw.height - safeInset),
+  );
+
+  const width = maxRight - minLeft;
+  const height = maxBottom - minTop;
+  if (width < 120 || height < 90) {
+    return null;
+  }
+
+  return {
+    left: minLeft,
+    top: minTop,
+    width,
+    height,
   };
 }

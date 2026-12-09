@@ -3,6 +3,8 @@ import test from 'node:test';
 import { getDisksByGroup } from '../components/hero-workbench/data/diskManifest';
 import { IdleBiosApp } from '../components/hero-workbench/engine/disks/IdleBiosApp';
 import {
+  clampCrtViewportRect,
+  DEFAULT_MOBILE_BIOS_TAB,
   formatBiosTwoDigit,
   getMobileBiosCounts,
   getMobileBiosHeaderStatus,
@@ -19,10 +21,12 @@ import {
   VISITOR_NOTE_ROLES,
 } from './notesValidation';
 import {
+  ROCKET_ESTIMATED_TRIANGLES,
   ROCKET_IGNITION_MS,
   ROCKET_LAUNCH_MS,
   ROCKET_MAX_TRIANGLE_BUDGET,
   ROCKET_TOTAL_LIFTOFF_MS,
+  SCROLL_RESET_TOP_THRESHOLD,
   SHOW_SCROLL_THRESHOLD,
 } from './rocketScroll';
 import {
@@ -190,18 +194,19 @@ test('telemetry formats editorial visit counts, BIOS session tags, bot detection
   assert.equal(shouldLogVisitForSession(mockStorage), false);
 });
 
-test('mobileBiosMenu derives live counts, directory lists, status readouts, and row states accurately', () => {
+test('mobileBiosMenu derives live counts, Arcade-first default, compact in-CRT labels, and CRT rect clamping accurately', () => {
   const workDisks = getDisksByGroup('work');
   const arcadeDisks = getDisksByGroup('arcade');
 
+  assert.equal(DEFAULT_MOBILE_BIOS_TAB, 'arcade');
   assert.equal(formatBiosTwoDigit(4), '04');
   assert.equal(formatBiosTwoDigit(11), '11');
 
   const counts = getMobileBiosCounts(workDisks, arcadeDisks);
   assert.equal(counts.work, 4);
   assert.equal(counts.arcade, 7);
-  assert.equal(counts.workLabel, 'PORTFOLIO [04]');
-  assert.equal(counts.arcadeLabel, 'ARCADE [07]');
+  assert.equal(counts.workLabel, '[WORK 04]');
+  assert.equal(counts.arcadeLabel, '[ARCADE 07]');
 
   assert.equal(selectMobileBiosDisks('work', workDisks, arcadeDisks).length, 4);
   assert.equal(selectMobileBiosDisks('arcade', workDisks, arcadeDisks).length, 7);
@@ -237,6 +242,17 @@ test('mobileBiosMenu derives live counts, directory lists, status readouts, and 
   );
   assert.equal(runningRow.isRunning, true);
   assert.equal(runningRow.actionLabel, '> RUNNING');
+
+  // CRT viewport projection clamping
+  assert.deepEqual(
+    clampCrtViewportRect({ left: 18, top: 60, width: 354, height: 266 }, 390, 388, 2),
+    { left: 20, top: 62, width: 350, height: 262 },
+  );
+  assert.equal(
+    clampCrtViewportRect({ left: 0, top: 0, width: 80, height: 60 }, 390, 388, 2),
+    null,
+  );
+  assert.equal(clampCrtViewportRect(null, 390, 388), null);
 });
 
 test('IdleBiosApp invalidates render signature cleanly when telemetry visits or latest dispatch updates', () => {
@@ -259,10 +275,12 @@ test('IdleBiosApp invalidates render signature cleanly when telemetry visits or 
   assert.ok(sigDispatch.includes('MAYA: "Clean workbench!"'));
 });
 
-test('rocketScroll constants match 400px reveal threshold, 220ms ignition, 730ms liftoff, and 350-tri budget', () => {
+test('rocketScroll constants match reveal threshold, top reset threshold, timings, and <500 capsule tri budget', () => {
   assert.equal(SHOW_SCROLL_THRESHOLD, 400);
-  assert.equal(ROCKET_IGNITION_MS, 220);
-  assert.equal(ROCKET_LAUNCH_MS, 730);
-  assert.equal(ROCKET_TOTAL_LIFTOFF_MS, 950);
-  assert.equal(ROCKET_MAX_TRIANGLE_BUDGET, 350);
+  assert.equal(SCROLL_RESET_TOP_THRESHOLD, 80);
+  assert.equal(ROCKET_IGNITION_MS, 160);
+  assert.equal(ROCKET_LAUNCH_MS, 680);
+  assert.equal(ROCKET_TOTAL_LIFTOFF_MS, 840);
+  assert.equal(ROCKET_MAX_TRIANGLE_BUDGET, 500);
+  assert.ok(ROCKET_ESTIMATED_TRIANGLES < ROCKET_MAX_TRIANGLE_BUDGET);
 });

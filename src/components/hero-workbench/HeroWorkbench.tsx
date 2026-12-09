@@ -37,6 +37,7 @@ import {
   type InspectedCollectibleSummary,
 } from './scene/DeskScene';
 import { formatLatestDispatchLine } from '../../lib/notesValidation';
+import type { CrtViewportRect } from '../../lib/mobileBiosMenu';
 import { usePortfolioTelemetry } from '../PortfolioTelemetryProvider';
 import type { HoverInfo } from './scene/RaycastController';
 import MobileBiosBootMenu from './MobileBiosBootMenu';
@@ -74,6 +75,7 @@ export default function HeroWorkbench() {
       ? window.innerWidth < MOBILE_BREAKPOINT_PX
       : false,
   );
+  const [crtRect, setCrtRect] = useState<CrtViewportRect | null>(null);
 
   const workDisks = useMemo(() => getDisksByGroup('work'), []);
   const arcadeDisks = useMemo(() => getDisksByGroup('arcade'), []);
@@ -144,6 +146,9 @@ export default function HeroWorkbench() {
             bootTimerId = window.setTimeout(() => {
               setSceneReady(true);
             }, settleMs);
+          },
+          onCrtRectChange: (nextRect) => {
+            setCrtRect(nextRect);
           },
         },
       });
@@ -412,8 +417,89 @@ export default function HeroWorkbench() {
 
   return (
     <div ref={stageRef} className="w-full scroll-mt-16 select-none">
+      {/* Mobile-only (<768px) compact utility bar directly above CRT so icons never overlap the in-CRT BIOS menu */}
+      <div
+        data-testid="mobile-workbench-utility-bar"
+        className="flex items-center justify-between gap-2 border-t border-b border-[#E4E4E7] bg-[#F6F5F2] px-3 py-2 text-[#18181B] transition-colors duration-200 dark:border-[#27272A] dark:bg-[#0F0F11] dark:text-[#FAFAFA] md:hidden"
+      >
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleToggleMute}
+            aria-label={muted ? 'Unmute CRT audio' : 'Mute CRT audio'}
+            title={muted ? 'Unmute CRT audio' : 'Mute CRT audio'}
+            className="inline-flex h-10 items-center gap-1.5 rounded-sm border border-[#D4D4D8] bg-white px-2.5 font-mono text-[10.5px] text-[#18181B] transition-colors duration-150 hover:border-[#09090B] dark:border-[#2E2E34] dark:bg-[#141417] dark:text-[#E4E4E7] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+          >
+            {muted ? (
+              <VolumeX className="h-3.5 w-3.5" strokeWidth={1.6} />
+            ) : (
+              <Volume2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+            )}
+            <span>{muted ? 'Audio off' : 'Audio on'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleLighting}
+            aria-label="Cycle architect desk lamp dimmer"
+            title="Cycle architect lamp dimmer: Bright, Warm Desk Pool, or Off"
+            className="inline-flex h-10 items-center gap-1.5 rounded-sm border border-[#D4D4D8] bg-white px-2.5 font-mono text-[10.5px] text-[#18181B] transition-colors duration-150 hover:border-[#09090B] dark:border-[#2E2E34] dark:bg-[#141417] dark:text-[#E4E4E7] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+          >
+            {lightingMood === 'bright' ? (
+              <Sun className="h-3.5 w-3.5" strokeWidth={1.6} />
+            ) : lightingMood === 'warm' ? (
+              <LampDesk className="h-3.5 w-3.5" strokeWidth={1.6} />
+            ) : (
+              <Moon className="h-3.5 w-3.5" strokeWidth={1.6} />
+            )}
+            <span>
+              {lightingMood === 'bright'
+                ? 'Lamp'
+                : lightingMood === 'warm'
+                  ? 'Warm'
+                  : 'Off'}
+            </span>
+          </button>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {mode === 'PLAYING' && activeDisk ? (
+            <>
+              <button
+                type="button"
+                onClick={handleTogglePause}
+                aria-label={paused ? 'Resume disk' : 'Pause disk'}
+                className="inline-flex h-10 items-center gap-1 rounded-sm border border-[#D4D4D8] bg-white px-2.5 font-mono text-[10.5px] text-[#18181B] transition-colors duration-150 hover:border-[#09090B] dark:border-[#2E2E34] dark:bg-[#141417] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+              >
+                {paused ? (
+                  <Play className="h-3.5 w-3.5" strokeWidth={1.6} />
+                ) : (
+                  <Pause className="h-3.5 w-3.5" strokeWidth={1.6} />
+                )}
+                <span className="sr-only">{paused ? 'Resume' : 'Pause'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleEject}
+                data-testid="mobile-bios-eject"
+                aria-label={`Eject ${activeDisk.shortLabel} and return to BIOS`}
+                className="inline-flex h-10 items-center gap-1.5 rounded-sm border border-[#09090B] bg-[#09090B] px-2.5 font-mono text-[10.5px] font-medium text-white transition-colors duration-150 hover:bg-[#27272A] dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+              >
+                <CornerUpLeft className="h-3.5 w-3.5" strokeWidth={1.7} />
+                <span>[EJECT / BIOS]</span>
+              </button>
+            </>
+          ) : (
+            <span className="font-mono text-[10px] tabular-nums tracking-[0.04em] text-[#71717A] dark:text-[#A1A1AA]">
+              CRT // READY
+            </span>
+          )}
+        </div>
+      </div>
+
       {/* Full-width interactive 3D workbench viewport */}
-      <div className="relative h-[46svh] min-h-[310px] max-h-[420px] w-full overflow-hidden bg-[#111114] md:h-[64vh] md:min-h-[490px] md:max-h-[680px]">
+      <div className="relative h-[46svh] min-h-[320px] max-h-[420px] w-full overflow-hidden bg-[#111114] md:h-[64vh] md:min-h-[490px] md:max-h-[680px]">
         {/* Looped AV BrandMark boot reveal parting on first rendered 3D frame */}
         <WorkbenchBootOverlay ready={sceneReady} />
 
@@ -447,8 +533,20 @@ export default function HeroWorkbench() {
           aria-label="Interactive 3D AV-Workbench with playable 4:3 CRT monitor, eleven floppy disks in a flip-top case and portfolio tray, mechanical keyboard, mini arcade joystick, AquaFlask, clickable McDonald's Usagi replica, editorial wall frames, and architectural desk lamp"
         />
 
-        {/* Top-left perimeter studio controls (solid monochrome surfaces, zero backdrop-blur) */}
-        <div className="pointer-events-auto absolute top-4 left-4 z-10 flex items-center gap-2 sm:top-5 sm:left-6">
+        {/* Mobile-only (<768px) In-CRT BIOS Boot Menu aligned strictly inside the projected CRT glass */}
+        {isMobile && mode === 'IDLE' && sceneReady && !contextLost ? (
+          <MobileBiosBootMenu
+            workDisks={workDisks}
+            arcadeDisks={arcadeDisks}
+            activeDiskId={activeDiskId}
+            mode={mode}
+            crtRect={crtRect}
+            onSelectDisk={handleSelectDisk}
+          />
+        ) : null}
+
+        {/* Desktop-only top-left perimeter studio controls (solid monochrome surfaces, zero backdrop-blur) */}
+        <div className="pointer-events-auto absolute top-4 left-4 z-10 hidden items-center gap-2 sm:top-5 sm:left-6 md:flex">
           <button
             type="button"
             onClick={handleToggleMute}
@@ -461,9 +559,7 @@ export default function HeroWorkbench() {
             ) : (
               <Volume2 className="h-3.5 w-3.5" strokeWidth={1.6} />
             )}
-            <span className="hidden sm:inline">
-              {muted ? 'Audio off' : 'Audio on'}
-            </span>
+            <span>{muted ? 'Audio off' : 'Audio on'}</span>
           </button>
 
           <button
@@ -480,7 +576,7 @@ export default function HeroWorkbench() {
             ) : (
               <Moon className="h-3.5 w-3.5" strokeWidth={1.6} />
             )}
-            <span className="hidden sm:inline">
+            <span>
               {lightingMood === 'bright'
                 ? 'Lamp bright'
                 : lightingMood === 'warm'
@@ -490,10 +586,10 @@ export default function HeroWorkbench() {
           </button>
         </div>
 
-        {/* Top-right CRT playback or collectible inspect controls */}
+        {/* Desktop-only top-right CRT playback or collectible inspect controls */}
         {mode === 'PLAYING' && activeDisk ? (
-          <div className="pointer-events-auto absolute top-4 right-4 z-10 flex items-center gap-2 sm:top-5 sm:right-6">
-            <span className="hidden rounded-sm border border-[#27272A] bg-[#121215] px-2.5 py-2 font-mono text-[11px] text-[#A1A1AA] md:inline-block">
+          <div className="pointer-events-auto absolute top-4 right-4 z-10 hidden items-center gap-2 sm:top-5 sm:right-6 md:flex">
+            <span className="rounded-sm border border-[#27272A] bg-[#121215] px-2.5 py-2 font-mono text-[11px] text-[#A1A1AA]">
               {activeDisk.fileName}
             </span>
 
@@ -566,9 +662,9 @@ export default function HeroWorkbench() {
           </div>
         ) : null}
 
-        {/* Bottom-right deep-link CTA when a Portfolio disk is running */}
+        {/* Desktop bottom-right deep-link CTA when a Portfolio disk is running */}
         {mode === 'PLAYING' && activeDisk && activeDisk.group === 'work' ? (
-          <div className="pointer-events-auto absolute right-4 bottom-4 z-10 flex items-center gap-2 sm:right-6 sm:bottom-5">
+          <div className="pointer-events-auto absolute right-4 bottom-4 z-10 hidden items-center gap-2 sm:right-6 sm:bottom-5 md:flex">
             {activeDisk.externalUrl && activeDisk.drawerSlug ? (
               <button
                 type="button"
@@ -716,16 +812,45 @@ export default function HeroWorkbench() {
         </div>
       ) : null}
 
-      {/* Mobile-only (<768px) Compact BIOS Boot Menu extending AV // BIOS v2.6 directly beneath the CRT */}
-      <MobileBiosBootMenu
-        workDisks={workDisks}
-        arcadeDisks={arcadeDisks}
-        activeDiskId={activeDiskId}
-        activeDisk={activeDisk}
-        mode={mode}
-        onSelectDisk={handleSelectDisk}
-        onEjectDisk={handleEject}
-      />
+      {/* Mobile (<768px) portfolio deep-link action strip when a Work disk is running */}
+      {isMobile && mode === 'PLAYING' && activeDisk?.group === 'work' ? (
+        <div className="flex items-center justify-between gap-2 border-t border-b border-[#E4E4E7] bg-[#F6F5F2] px-3 py-2.5 dark:border-[#27272A] dark:bg-[#0F0F11] md:hidden">
+          <span className="min-w-0 truncate font-mono text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
+            {activeDisk.fileName}
+          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            {activeDisk.externalUrl && activeDisk.drawerSlug ? (
+              <button
+                type="button"
+                onClick={() => handleOpenDrawer(activeDisk.drawerSlug!)}
+                className="inline-flex h-9 items-center gap-1 rounded-sm border border-[#D4D4D8] bg-white px-2.5 font-mono text-[10.5px] text-[#18181B] dark:border-[#2E2E34] dark:bg-[#141417] dark:text-[#FAFAFA]"
+              >
+                <span>Case study</span>
+              </button>
+            ) : null}
+            {activeDisk.externalUrl ? (
+              <a
+                href={activeDisk.externalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-9 items-center gap-1 rounded-sm border border-[#09090B] bg-[#09090B] px-3 font-mono text-[10.5px] font-medium text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]"
+              >
+                <span>{activeDisk.deepLinkLabel ?? 'Open Live App'}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.7} />
+              </a>
+            ) : activeDisk.drawerSlug ? (
+              <button
+                type="button"
+                onClick={() => handleOpenDrawer(activeDisk.drawerSlug!)}
+                className="inline-flex h-9 items-center gap-1 rounded-sm border border-[#09090B] bg-[#09090B] px-3 font-mono text-[10.5px] font-medium text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]"
+              >
+                <span>{activeDisk.deepLinkLabel ?? 'Open Case Study'}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.7} />
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

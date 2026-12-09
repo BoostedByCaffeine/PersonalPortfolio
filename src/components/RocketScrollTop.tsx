@@ -6,15 +6,15 @@ import * as THREE from 'three';
 import {
   ROCKET_IGNITION_MS,
   ROCKET_LAUNCH_MS,
-  SHOW_SCROLL_THRESHOLD,
-  getNextRocketPhase,
-  shouldShowRocketButton,
-  type RocketLaunchPhase,
+  SCROLL_RESET_TOP_THRESHOLD,
+  getRocketWrapperPresentation,
+  transitionRocketState,
+  type RocketScrollState,
 } from '../lib/rocketScroll';
 import { useChristmasTheme } from '../lib/seasonal';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 
-interface ExhaustParticle {
+interface LaunchPuff {
   mesh: THREE.Mesh;
   age: number;
   life: number;
@@ -23,14 +23,17 @@ interface ExhaustParticle {
   vz: number;
 }
 
-interface RocketSceneHandle {
+interface CapsuleRocketSceneHandle {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   rocketGroup: THREE.Group;
   hullMat: THREE.MeshStandardMaterial;
+  collarMat: THREE.MeshStandardMaterial;
   finMat: THREE.MeshStandardMaterial;
+  finTrimMat: THREE.MeshStandardMaterial;
   portholeRimMat: THREE.MeshStandardMaterial;
+  portholeGlassMat: THREE.MeshStandardMaterial;
   nozzleMat: THREE.MeshStandardMaterial;
   nozzleCoreMat: THREE.MeshBasicMaterial;
   flameOuterMat: THREE.MeshBasicMaterial;
@@ -38,8 +41,8 @@ interface RocketSceneHandle {
   flameGroup: THREE.Group;
   snowCapMesh: THREE.Mesh;
   snowCapMat: THREE.MeshStandardMaterial;
-  particleMat: THREE.MeshBasicMaterial;
-  particles: ExhaustParticle[];
+  puffMat: THREE.MeshBasicMaterial;
+  puffs: LaunchPuff[];
   hemiLight: THREE.HemisphereLight;
   keyLight: THREE.DirectionalLight;
   rimLight: THREE.DirectionalLight;
@@ -48,34 +51,75 @@ interface RocketSceneHandle {
   materials: THREE.Material[];
 }
 
-function buildSweptFinGeometry(): THREE.BufferGeometry {
-  // Low-poly 3D swept trapezoid fin prism (12 triangles per fin)
-  const t = 0.024;
+/**
+ * Sculpted rounded delta fin prism (5-vertex profile, 16 triangles per fin).
+ * Extends cleanly outward from the lower capsule hull so the silhouette
+ * reads unmistakably as swept wings in both Light and Dark themes.
+ */
+function buildRoundedDeltaFinGeometry(): THREE.BufferGeometry {
+  const t = 0.022;
+  // 5-point softly swept rounded delta profile (X outward, Y vertical)
+  const pts: ReadonlyArray<[number, number]> = [
+    [0.0, 0.21], // 0: upper hull root
+    [0.25, 0.04], // 1: gently curved leading shoulder
+    [0.38, -0.17], // 2: rounded outer delta wingtip
+    [0.29, -0.27], // 3: rounded lower tip curve
+    [0.0, -0.16], // 4: lower hull root
+  ];
+
+  const positions = new Float32Array(pts.length * 2 * 3);
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y] = pts[i];
+    // +Z side (0..4)
+    positions[i * 3] = x;
+    positions[i * 3 + 1] = y;
+    positions[i * 3 + 2] = t;
+    // -Z side (5..9)
+    const bi = (i + pts.length) * 3;
+    positions[bi] = x;
+    positions[bi + 1] = y;
+    positions[bi + 2] = -t;
+  }
+
+  const indices: number[] = [
+    // Front (+Z) fan: 3 tris
+    0, 1, 2, 0, 2, 3, 0, 3, 4,
+    // Back (-Z) fan: 3 tris
+    5, 7, 6, 5, 8, 7, 5, 9, 8,
+    // Outer perimeter bevel/side quads: 5 * 2 = 10 tris (total = 16 tris)
+    0, 5, 6, 0, 6, 1,
+    1, 6, 7, 1, 7, 2,
+    2, 7, 8, 2, 8, 3,
+    3, 8, 9, 3, 9, 4,
+    4, 9, 5, 4, 5, 0,
+  ];
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geom.setIndex(indices);
+  geom.computeVertexNormals();
+  return geom;
+}
+
+/**
+ * Crisp dark anodized leading-edge bevel rim hugging ONLY the outer edge of each delta fin (4 tris per fin).
+ * Never covers the brushed platinum fin faces so wings read cleanly in both Light and Dark themes.
+ */
+function buildFinLeadingTrimGeometry(): THREE.BufferGeometry {
+  const t = 0.026;
   const positions = new Float32Array([
-    // +Z side
-    0.0, 0.24, t,
-    0.26, -0.14, t,
-    0.22, -0.24, t,
-    0.0, -0.10, t,
-    // -Z side
-    0.0, 0.24, -t,
-    0.26, -0.14, -t,
-    0.22, -0.24, -t,
-    0.0, -0.10, -t,
+    0.0, 0.22, t,
+    0.262, 0.048, t,
+    0.392, -0.175, t,
+    0.0, 0.22, -t,
+    0.262, 0.048, -t,
+    0.392, -0.175, -t,
   ]);
   const indices = [
-    // Front (+Z)
-    0, 1, 2, 0, 2, 3,
-    // Back (-Z)
-    4, 6, 5, 4, 7, 6,
-    // Leading edge
-    0, 4, 5, 0, 5, 1,
-    // Outer tip
-    1, 5, 6, 1, 6, 2,
-    // Trailing edge
-    2, 6, 7, 2, 7, 3,
-    // Root
-    3, 7, 4, 3, 4, 0,
+    // Upper swept bevel strip only
+    0, 3, 4, 0, 4, 1,
+    // Outer swept bevel strip only
+    1, 4, 5, 1, 5, 2,
   ];
   const geom = new THREE.BufferGeometry();
   geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -84,9 +128,9 @@ function buildSweptFinGeometry(): THREE.BufferGeometry {
   return geom;
 }
 
-function createProceduralRocketScene(
+function createCapsuleRocketScene(
   canvas: HTMLCanvasElement,
-): RocketSceneHandle | null {
+): CapsuleRocketSceneHandle | null {
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({
@@ -102,7 +146,7 @@ function createProceduralRocketScene(
 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = false;
   renderer.setClearColor(0x000000, 0);
   renderer.setPixelRatio(
@@ -110,23 +154,24 @@ function createProceduralRocketScene(
   );
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(34, 64 / 96, 0.1, 20);
-  camera.position.set(0, 0.08, 4.15);
-  camera.lookAt(0, -0.05, 0);
+  const camera = new THREE.PerspectiveCamera(34, 68 / 96, 0.1, 20);
+  camera.position.set(0, 0.05, 4.3);
+  camera.lookAt(0, -0.04, 0);
 
-  const hemiLight = new THREE.HemisphereLight('#FFFFFF', '#3F3F46', 1.35);
+  // Studio neutral key + cool rim + balanced hemisphere fill
+  const hemiLight = new THREE.HemisphereLight('#FFFFFF', '#3F3F46', 1.4);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight('#FFFFFF', 2.0);
-  keyLight.position.set(2.2, 3.0, 2.8);
+  const keyLight = new THREE.DirectionalLight('#FFFDF8', 2.15);
+  keyLight.position.set(2.4, 3.1, 2.9);
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight('#E4E4E7', 1.5);
-  rimLight.position.set(-2.6, 1.4, -1.8);
+  const rimLight = new THREE.DirectionalLight('#E4E4E7', 1.75);
+  rimLight.position.set(-2.6, 1.5, -1.6);
   scene.add(rimLight);
 
-  const thrusterLight = new THREE.PointLight('#F59E0B', 0, 2.4, 1.8);
-  thrusterLight.position.set(0, -1.02, 0.2);
+  const thrusterLight = new THREE.PointLight('#FBBF24', 0, 2.4, 1.8);
+  thrusterLight.position.set(0, -0.82, 0.25);
   scene.add(thrusterLight);
 
   const geometries: THREE.BufferGeometry[] = [];
@@ -135,157 +180,193 @@ function createProceduralRocketScene(
   const rocketGroup = new THREE.Group();
   scene.add(rocketGroup);
 
-  // 1. Matte brushed platinum fuselage (LatheGeometry, 8 radial segments = 96 tris)
+  // 1. Rounded retro-modern capsule fuselage (10 radial x 8 bands = 160 tris)
   const hullProfile = [
-    new THREE.Vector2(0.001, 0.92),
-    new THREE.Vector2(0.14, 0.68),
-    new THREE.Vector2(0.26, 0.36),
-    new THREE.Vector2(0.31, 0.02),
-    new THREE.Vector2(0.28, -0.34),
-    new THREE.Vector2(0.21, -0.58),
-    new THREE.Vector2(0.13, -0.62),
+    new THREE.Vector2(0.001, 0.76),
+    new THREE.Vector2(0.11, 0.74),
+    new THREE.Vector2(0.22, 0.655),
+    new THREE.Vector2(0.30, 0.495),
+    new THREE.Vector2(0.355, 0.24),
+    new THREE.Vector2(0.365, -0.04),
+    new THREE.Vector2(0.33, -0.32),
+    new THREE.Vector2(0.24, -0.48),
+    new THREE.Vector2(0.16, -0.52),
   ];
-  const hullGeo = new THREE.LatheGeometry(hullProfile, 8);
+  const hullGeo = new THREE.LatheGeometry(hullProfile, 10);
   hullGeo.computeVertexNormals();
   geometries.push(hullGeo);
 
   const hullMat = new THREE.MeshStandardMaterial({
-    color: '#D4D4D8',
-    metalness: 0.56,
+    color: '#E4E4E7',
+    metalness: 0.44,
     roughness: 0.34,
   });
   materials.push(hullMat);
+  rocketGroup.add(new THREE.Mesh(hullGeo, hullMat));
 
-  const hullMesh = new THREE.Mesh(hullGeo, hullMat);
-  rocketGroup.add(hullMesh);
+  // 2. Crisp dark anodized waist/collar ring (10 radial x 2 bands = 40 tris)
+  const collarProfile = [
+    new THREE.Vector2(0.342, -0.255),
+    new THREE.Vector2(0.376, -0.205),
+    new THREE.Vector2(0.356, -0.155),
+  ];
+  const collarGeo = new THREE.LatheGeometry(collarProfile, 10);
+  collarGeo.computeVertexNormals();
+  geometries.push(collarGeo);
 
-  // 2. Three obsidian swept tail fins (3 x 12 = 36 tris)
-  const finGeo = buildSweptFinGeometry();
-  geometries.push(finGeo);
+  const collarMat = new THREE.MeshStandardMaterial({
+    color: '#1C1C21',
+    metalness: 0.48,
+    roughness: 0.58,
+  });
+  materials.push(collarMat);
+  rocketGroup.add(new THREE.Mesh(collarGeo, collarMat));
+
+  // 3. Three softly swept rounded delta fins in matte silver/platinum + dark bevel edge (48 + 18 = 66 tris)
+  const finGeo = buildRoundedDeltaFinGeometry();
+  const finTrimGeo = buildFinLeadingTrimGeometry();
+  geometries.push(finGeo, finTrimGeo);
 
   const finMat = new THREE.MeshStandardMaterial({
+    color: '#D4D4D8',
+    metalness: 0.46,
+    roughness: 0.38,
+  });
+  const finTrimMat = new THREE.MeshStandardMaterial({
     color: '#18181B',
     metalness: 0.35,
-    roughness: 0.48,
+    roughness: 0.64,
+    side: THREE.DoubleSide,
   });
-  materials.push(finMat);
+  materials.push(finMat, finTrimMat);
 
   for (let i = 0; i < 3; i++) {
     const finHolder = new THREE.Group();
     finHolder.rotation.y = (i * Math.PI * 2) / 3 + Math.PI / 6;
+
     const finMesh = new THREE.Mesh(finGeo, finMat);
-    finMesh.position.set(0.21, -0.44, 0);
+    finMesh.position.set(0.22, -0.34, 0);
     finHolder.add(finMesh);
+
+    const trimMesh = new THREE.Mesh(finTrimGeo, finTrimMat);
+    trimMesh.position.set(0.22, -0.34, 0);
+    finHolder.add(trimMesh);
+
     rocketGroup.add(finHolder);
   }
 
-  // 3. Subtle circular porthole rim + recessed obsidian glass (64 + 8 = 72 tris)
-  const portholeRimGeo = new THREE.TorusGeometry(0.12, 0.024, 4, 8);
+  // 4. Delicate scaled-down porthole: bright platinum bezel + slate-blue/charcoal glass (64 + 8 = 72 tris)
+  const portholeGroup = new THREE.Group();
+  portholeGroup.position.set(0, 0.21, 0.348);
+  portholeGroup.rotation.x = -0.14;
+  rocketGroup.add(portholeGroup);
+
+  const portholeRimGeo = new THREE.TorusGeometry(0.092, 0.017, 4, 8);
   geometries.push(portholeRimGeo);
   const portholeRimMat = new THREE.MeshStandardMaterial({
-    color: '#F4F4F5',
-    metalness: 0.65,
-    roughness: 0.25,
+    color: '#FAFAFA',
+    metalness: 0.7,
+    roughness: 0.2,
   });
   materials.push(portholeRimMat);
+  portholeGroup.add(new THREE.Mesh(portholeRimGeo, portholeRimMat));
 
-  const portholeRim = new THREE.Mesh(portholeRimGeo, portholeRimMat);
-  portholeRim.position.set(0, 0.16, 0.295);
-  rocketGroup.add(portholeRim);
-
-  const portholeGlassGeo = new THREE.CircleGeometry(0.105, 8);
+  const portholeGlassGeo = new THREE.CircleGeometry(0.082, 8);
   geometries.push(portholeGlassGeo);
   const portholeGlassMat = new THREE.MeshStandardMaterial({
-    color: '#09090B',
-    metalness: 0.25,
-    roughness: 0.16,
+    color: '#263242',
+    metalness: 0.34,
+    roughness: 0.12,
   });
   materials.push(portholeGlassMat);
-
   const portholeGlass = new THREE.Mesh(portholeGlassGeo, portholeGlassMat);
-  portholeGlass.position.set(0, 0.16, 0.302);
-  rocketGroup.add(portholeGlass);
+  portholeGlass.position.z = 0.005;
+  portholeGroup.add(portholeGlass);
 
-  // 4. Tapered dark engine nozzle bell + warm inner glow disc (16 + 8 = 24 tris)
-  const nozzleGeo = new THREE.CylinderGeometry(0.13, 0.20, 0.22, 8, 1, true);
+  // 5. Compact tapered matte-dark thruster bell + subtle inner glow core (16 + 8 = 24 tris)
+  const nozzleGeo = new THREE.CylinderGeometry(0.145, 0.205, 0.18, 8, 1, true);
   geometries.push(nozzleGeo);
   const nozzleMat = new THREE.MeshStandardMaterial({
-    color: '#27272A',
-    metalness: 0.52,
-    roughness: 0.44,
+    color: '#222228',
+    metalness: 0.45,
+    roughness: 0.56,
     side: THREE.DoubleSide,
   });
   materials.push(nozzleMat);
-
   const nozzleMesh = new THREE.Mesh(nozzleGeo, nozzleMat);
-  nozzleMesh.position.set(0, -0.71, 0);
+  nozzleMesh.position.set(0, -0.59, 0);
   rocketGroup.add(nozzleMesh);
 
-  const nozzleCoreGeo = new THREE.CircleGeometry(0.145, 8);
+  const nozzleCoreGeo = new THREE.CircleGeometry(0.14, 8);
   geometries.push(nozzleCoreGeo);
   const nozzleCoreMat = new THREE.MeshBasicMaterial({
-    color: '#F59E0B',
+    color: '#FBBF24',
     transparent: true,
-    opacity: 0.12,
+    opacity: 0,
     side: THREE.DoubleSide,
   });
   materials.push(nozzleCoreMat);
-
   const nozzleCore = new THREE.Mesh(nozzleCoreGeo, nozzleCoreMat);
   nozzleCore.rotation.x = Math.PI / 2;
-  nozzleCore.position.set(0, -0.78, 0);
+  nozzleCore.position.set(0, -0.635, 0);
   rocketGroup.add(nozzleCore);
 
-  // 5. Procedural thruster flame cones (14 + 12 = 26 tris)
+  // 6. Sleek teardrop thruster flame (strictly launch/ignition only: 24 + 10 = 34 tris)
   const flameGroup = new THREE.Group();
-  flameGroup.position.set(0, -0.82, 0);
+  flameGroup.position.set(0, -0.67, 0);
   flameGroup.visible = false;
   rocketGroup.add(flameGroup);
 
-  const flameOuterGeo = new THREE.ConeGeometry(0.16, 0.64, 7, 1, true);
-  flameOuterGeo.rotateX(Math.PI);
-  flameOuterGeo.translate(0, -0.32, 0);
+  const flameOuterProfile = [
+    new THREE.Vector2(0.01, -0.56),
+    new THREE.Vector2(0.145, -0.22),
+    new THREE.Vector2(0.115, 0.0),
+  ];
+  const flameOuterGeo = new THREE.LatheGeometry(flameOuterProfile, 6);
   geometries.push(flameOuterGeo);
 
   const flameOuterMat = new THREE.MeshBasicMaterial({
     color: '#F59E0B',
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.88,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
   materials.push(flameOuterMat);
   flameGroup.add(new THREE.Mesh(flameOuterGeo, flameOuterMat));
 
-  const flameInnerGeo = new THREE.ConeGeometry(0.085, 0.38, 6, 1, true);
+  const flameInnerGeo = new THREE.ConeGeometry(0.075, 0.34, 5, 1, true);
   flameInnerGeo.rotateX(Math.PI);
-  flameInnerGeo.translate(0, -0.19, 0);
+  flameInnerGeo.translate(0, -0.17, 0);
   geometries.push(flameInnerGeo);
 
   const flameInnerMat = new THREE.MeshBasicMaterial({
     color: '#FEF3C7',
     transparent: true,
-    opacity: 0.95,
+    opacity: 0.96,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
   materials.push(flameInnerMat);
   flameGroup.add(new THREE.Mesh(flameInnerGeo, flameInnerMat));
 
-  // 6. Winter Mode contoured 3D nosecone snow cap (8 seg x 2 bands = 32 tris)
+  // 7. Winter Mode contoured dome snow cap (8 radial x 3 bands = 48 tris)
   const snowProfile = [
-    new THREE.Vector2(0.001, 0.955),
-    new THREE.Vector2(0.155, 0.69),
-    new THREE.Vector2(0.245, 0.49),
+    new THREE.Vector2(0.001, 0.785),
+    new THREE.Vector2(0.132, 0.76),
+    new THREE.Vector2(0.255, 0.665),
+    new THREE.Vector2(0.326, 0.485),
   ];
   const snowCapGeo = new THREE.LatheGeometry(snowProfile, 8);
   snowCapGeo.computeVertexNormals();
   geometries.push(snowCapGeo);
 
   const snowCapMat = new THREE.MeshStandardMaterial({
-    color: '#FFFFFF',
-    metalness: 0.05,
-    roughness: 0.88,
+    color: '#F8FAFC',
+    metalness: 0.02,
+    roughness: 0.9,
+    emissive: '#E2E8F0',
+    emissiveIntensity: 0.14,
   });
   materials.push(snowCapMat);
 
@@ -293,30 +374,30 @@ function createProceduralRocketScene(
   snowCapMesh.visible = false;
   rocketGroup.add(snowCapMesh);
 
-  // 7. Exhaust / Winter frost particles (6 low-poly tetrahedra = 24 tris)
-  // Total scene geometry: 96 + 36 + 72 + 24 + 26 + 32 + 24 = 310 triangles (< 350 budget)
-  const particleGeo = new THREE.TetrahedronGeometry(0.044, 0);
-  geometries.push(particleGeo);
+  // 8. Miniature launch exhaust / Winter frost puffs (6 tetrahedra = 24 tris; zero dots when idle!)
+  // Total scene geometry: 160 + 40 + 60 + 72 + 24 + 34 + 48 + 24 = 462 triangles (< 500 budget)
+  const puffGeo = new THREE.TetrahedronGeometry(0.038, 0);
+  geometries.push(puffGeo);
 
-  const particleMat = new THREE.MeshBasicMaterial({
-    color: '#E4E4E7',
+  const puffMat = new THREE.MeshBasicMaterial({
+    color: '#F4F4F5',
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.82,
     depthWrite: false,
   });
-  materials.push(particleMat);
+  materials.push(puffMat);
 
-  const particles: ExhaustParticle[] = [];
+  const puffs: LaunchPuff[] = [];
   for (let i = 0; i < 6; i++) {
-    const mesh = new THREE.Mesh(particleGeo, particleMat);
+    const mesh = new THREE.Mesh(puffGeo, puffMat);
     mesh.visible = false;
     scene.add(mesh);
-    particles.push({
+    puffs.push({
       mesh,
-      age: (i / 6) * 0.45,
-      life: 0.45,
-      vx: ((i % 3) - 1) * 0.16,
-      vy: -1.15 - (i % 2) * 0.35,
+      age: (i / 6) * 0.4,
+      life: 0.4,
+      vx: ((i % 3) - 1) * 0.18,
+      vy: -1.1 - (i % 2) * 0.3,
       vz: (((i + 1) % 3) - 1) * 0.12,
     });
   }
@@ -327,8 +408,11 @@ function createProceduralRocketScene(
     camera,
     rocketGroup,
     hullMat,
+    collarMat,
     finMat,
+    finTrimMat,
     portholeRimMat,
+    portholeGlassMat,
     nozzleMat,
     nozzleCoreMat,
     flameOuterMat,
@@ -336,8 +420,8 @@ function createProceduralRocketScene(
     flameGroup,
     snowCapMesh,
     snowCapMat,
-    particleMat,
-    particles,
+    puffMat,
+    puffs,
     hemiLight,
     keyLight,
     rimLight,
@@ -347,88 +431,114 @@ function createProceduralRocketScene(
   };
 }
 
-function applyThemeToRocket(handle: RocketSceneHandle, isDark: boolean): void {
+function applyThemeToCapsuleRocket(
+  handle: CapsuleRocketSceneHandle,
+  isDark: boolean,
+): void {
   if (isDark) {
-    handle.hullMat.color.set('#D4D4D8');
-    handle.hullMat.metalness = 0.56;
+    handle.hullMat.color.set('#E4E4E7');
+    handle.hullMat.metalness = 0.44;
     handle.hullMat.roughness = 0.32;
-    handle.finMat.color.set('#27272A');
+    handle.collarMat.color.set('#1C1C21');
+    handle.finMat.color.set('#D4D4D8');
+    handle.finTrimMat.color.set('#18181B');
     handle.portholeRimMat.color.set('#FAFAFA');
+    handle.portholeGlassMat.color.set('#28364A');
     handle.nozzleMat.color.set('#27272A');
     handle.snowCapMat.color.set('#FFFFFF');
+    handle.snowCapMat.emissiveIntensity = 0.14;
     handle.hemiLight.intensity = 1.45;
     handle.keyLight.intensity = 2.15;
-    handle.rimLight.intensity = 1.65;
+    handle.rimLight.intensity = 1.75;
   } else {
-    handle.hullMat.color.set('#8A8A96');
-    handle.hullMat.metalness = 0.56;
-    handle.hullMat.roughness = 0.34;
-    handle.finMat.color.set('#141417');
+    handle.hullMat.color.set('#C4C4CC');
+    handle.hullMat.metalness = 0.48;
+    handle.hullMat.roughness = 0.36;
+    handle.collarMat.color.set('#18181B');
+    handle.finMat.color.set('#9E9EA8');
+    handle.finTrimMat.color.set('#141417');
     handle.portholeRimMat.color.set('#F4F4F5');
+    handle.portholeGlassMat.color.set('#1F2C3D');
     handle.nozzleMat.color.set('#18181B');
     handle.snowCapMat.color.set('#FFFFFF');
-    handle.hemiLight.intensity = 1.4;
+    handle.snowCapMat.emissiveIntensity = 0.06;
+    handle.hemiLight.intensity = 1.38;
     handle.keyLight.intensity = 2.05;
     handle.rimLight.intensity = 1.85;
   }
 }
 
-function renderStaticRocketFrame(
-  handle: RocketSceneHandle,
+function resetCapsuleRocketInternalPose(
+  handle: CapsuleRocketSceneHandle,
   isHovered: boolean,
+  isWinter: boolean,
 ): void {
   handle.rocketGroup.position.set(0, 0.02, 0);
   handle.rocketGroup.rotation.set(0.08, 0, 0);
   handle.flameGroup.visible = false;
-  handle.nozzleCoreMat.opacity = isHovered ? 0.65 : 0.14;
-  handle.thrusterLight.intensity = isHovered ? 1.1 : 0;
-  for (const p of handle.particles) {
+  handle.flameGroup.scale.set(1, 1, 1);
+  handle.snowCapMesh.visible = isWinter;
+  handle.nozzleCoreMat.opacity = isHovered ? 0.48 : 0;
+  handle.thrusterLight.intensity = isHovered ? 0.9 : 0;
+  for (let i = 0; i < handle.puffs.length; i++) {
+    const p = handle.puffs[i];
     p.mesh.visible = false;
+    p.age = (i / handle.puffs.length) * p.life;
   }
+}
+
+function renderStaticCapsuleFrame(
+  handle: CapsuleRocketSceneHandle,
+  isHovered: boolean,
+  isWinter: boolean,
+): void {
+  resetCapsuleRocketInternalPose(handle, isHovered, isWinter);
   handle.renderer.render(handle.scene, handle.camera);
 }
 
 /**
- * Live procedural Three.js 3D launchable rocket floating directly on a
- * transparent bottom-right canvas (no circle border, no box background).
- * Supports Light/Dark studio lighting, Winter Mode 3D nosecone snow cap +
- * frost exhaust particles, hover upright stabilization, ignition recoil +
- * full-viewport liftoff synced with smooth scroll-to-top, strict rAF pausing
- * when hidden, and prefers-reduced-motion static frame support.
+ * Live procedural Three.js 3D capsule studio rocket back-to-top button.
+ * Compact Dieter Rams-inspired capsule with rounded dome, dark anodized waist,
+ * three swept matte-platinum delta fins with dark bevel edges, delicate slate
+ * porthole, Winter Mode snow cap + frost launch puffs, zero idle exhaust dots,
+ * and a 5-state hidden-reset lifecycle that prevents any post-launch falling ghost.
  */
 export default function RocketScrollTop() {
   const prefersReducedMotion = useSafeReducedMotion();
   const { isChristmasEnabled } = useChristmasTheme();
 
-  const [scrollYValue, setScrollYValue] = useState(0);
-  const [modalOpen, setModalOpen] = useState(false);
   const [isDark, setIsDark] = useState(false);
   const [hovered, setHovered] = useState(false);
-  const [phase, setPhase] = useState<RocketLaunchPhase>('idle');
+  const [rocketState, setRocketState] = useState<RocketScrollState>('hidden');
   const [webglFailed, setWebglFailed] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const sceneHandleRef = useRef<RocketSceneHandle | null>(null);
+  const sceneHandleRef = useRef<CapsuleRocketSceneHandle | null>(null);
   const ignitionTimerRef = useRef<number | null>(null);
   const launchTimerRef = useRef<number | null>(null);
+  const resetRaf1Ref = useRef<number | null>(null);
+  const resetRaf2Ref = useRef<number | null>(null);
+  const modalOpenRef = useRef(false);
 
-  // Live refs read inside the WebGL animation tick without re-mounting the canvas
   const hoveredRef = useRef(hovered);
-  const phaseRef = useRef<RocketLaunchPhase>(phase);
+  const stateRef = useRef<RocketScrollState>(rocketState);
   const winterRef = useRef(isChristmasEnabled);
   const reducedMotionRef = useRef(prefersReducedMotion);
   const darkRef = useRef(isDark);
-  const shouldShowRef = useRef(false);
 
-  const shouldShow = shouldShowRocketButton(scrollYValue, modalOpen, phase);
+  const presentation = getRocketWrapperPresentation(
+    rocketState,
+    prefersReducedMotion,
+  );
+  const shouldRenderLoopRef = useRef(presentation.shouldRenderLoop);
 
   useEffect(() => {
     hoveredRef.current = hovered;
   }, [hovered]);
 
   useEffect(() => {
-    phaseRef.current = phase;
-  }, [phase]);
+    stateRef.current = rocketState;
+  }, [rocketState]);
 
   useEffect(() => {
     winterRef.current = isChristmasEnabled;
@@ -443,18 +553,20 @@ export default function RocketScrollTop() {
   }, [isDark]);
 
   useEffect(() => {
-    shouldShowRef.current = shouldShow;
-  }, [shouldShow]);
+    shouldRenderLoopRef.current = presentation.shouldRenderLoop;
+  }, [presentation.shouldRenderLoop]);
 
-  // Observe scroll position (crosses 400px visibility threshold cleanly)
+  // Observe scroll position and feed the 5-state machine cleanly
   useEffect(() => {
     const syncScroll = () => {
       const y = window.scrollY;
-      setScrollYValue((prev) => {
-        const prevVisible = prev > SHOW_SCROLL_THRESHOLD;
-        const nextVisible = y > SHOW_SCROLL_THRESHOLD;
-        return prevVisible === nextVisible ? prev : y;
-      });
+      setRocketState((prev) =>
+        transitionRocketState(
+          prev,
+          { type: 'scroll', scrollY: y, modalOpen: modalOpenRef.current },
+          reducedMotionRef.current,
+        ),
+      );
     };
 
     syncScroll();
@@ -466,7 +578,15 @@ export default function RocketScrollTop() {
   useEffect(() => {
     const syncThemeAndModals = () => {
       setIsDark(document.documentElement.classList.contains('dark'));
-      setModalOpen(document.querySelector('[role="dialog"]') !== null);
+      const open = document.querySelector('[role="dialog"]') !== null;
+      modalOpenRef.current = open;
+      setRocketState((prev) =>
+        transitionRocketState(
+          prev,
+          { type: 'scroll', scrollY: window.scrollY, modalOpen: open },
+          reducedMotionRef.current,
+        ),
+      );
     };
 
     syncThemeAndModals();
@@ -491,6 +611,50 @@ export default function RocketScrollTop() {
     };
   }, []);
 
+  // Commit invisible 'resetting' state across two rAF frames before transitioning to 'hidden'
+  useEffect(() => {
+    if (rocketState !== 'resetting') return;
+
+    const handle = sceneHandleRef.current;
+    if (handle) {
+      resetCapsuleRocketInternalPose(handle, false, winterRef.current);
+      handle.renderer.render(handle.scene, handle.camera);
+    }
+
+    resetRaf1Ref.current = requestAnimationFrame(() => {
+      resetRaf1Ref.current = null;
+      resetRaf2Ref.current = requestAnimationFrame(() => {
+        resetRaf2Ref.current = null;
+        setHovered(false);
+        setRocketState((prev) =>
+          transitionRocketState(
+            prev,
+            {
+              type: 'reset-committed',
+              scrollY:
+                window.scrollY <= SCROLL_RESET_TOP_THRESHOLD
+                  ? 0
+                  : window.scrollY,
+              modalOpen: modalOpenRef.current,
+            },
+            reducedMotionRef.current,
+          ),
+        );
+      });
+    });
+
+    return () => {
+      if (resetRaf1Ref.current !== null) {
+        cancelAnimationFrame(resetRaf1Ref.current);
+        resetRaf1Ref.current = null;
+      }
+      if (resetRaf2Ref.current !== null) {
+        cancelAnimationFrame(resetRaf2Ref.current);
+        resetRaf2Ref.current = null;
+      }
+    };
+  }, [rocketState]);
+
   // Clear pending liftoff timers on unmount
   useEffect(() => {
     return () => {
@@ -500,6 +664,12 @@ export default function RocketScrollTop() {
       if (launchTimerRef.current !== null) {
         window.clearTimeout(launchTimerRef.current);
       }
+      if (resetRaf1Ref.current !== null) {
+        cancelAnimationFrame(resetRaf1Ref.current);
+      }
+      if (resetRaf2Ref.current !== null) {
+        cancelAnimationFrame(resetRaf2Ref.current);
+      }
     };
   }, []);
 
@@ -508,7 +678,7 @@ export default function RocketScrollTop() {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const handle = createProceduralRocketScene(canvas);
+    const handle = createCapsuleRocketScene(canvas);
     if (!handle) {
       queueMicrotask(() => setWebglFailed(true));
       return;
@@ -518,17 +688,16 @@ export default function RocketScrollTop() {
 
     const syncCanvasSize = () => {
       const rect = canvas.getBoundingClientRect();
-      const w = Math.max(Math.round(rect.width), 54);
-      const h = Math.max(Math.round(rect.height), 80);
+      const w = Math.max(Math.round(rect.width), 58);
+      const h = Math.max(Math.round(rect.height), 82);
       handle.camera.aspect = w / h;
       handle.camera.updateProjectionMatrix();
       handle.renderer.setSize(w, h, false);
     };
 
     syncCanvasSize();
-    applyThemeToRocket(handle, darkRef.current);
-    handle.snowCapMesh.visible = winterRef.current;
-    handle.renderer.render(handle.scene, handle.camera);
+    applyThemeToCapsuleRocket(handle, darkRef.current);
+    renderStaticCapsuleFrame(handle, hoveredRef.current, winterRef.current);
 
     const resizeObserver = new ResizeObserver(() => {
       syncCanvasSize();
@@ -551,25 +720,24 @@ export default function RocketScrollTop() {
     };
   }, []);
 
-  // Sync theme / Winter Mode updates immediately even when reduced-motion renders static frames
+  // Sync theme / Winter Mode updates immediately
   useEffect(() => {
     const handle = sceneHandleRef.current;
     if (!handle) return;
-    applyThemeToRocket(handle, isDark);
+    applyThemeToCapsuleRocket(handle, isDark);
     handle.snowCapMesh.visible = isChristmasEnabled;
-    if (shouldShow) {
+    if (presentation.shouldRenderLoop) {
       handle.renderer.render(handle.scene, handle.camera);
     }
-  }, [isDark, isChristmasEnabled, shouldShow]);
+  }, [isDark, isChristmasEnabled, presentation.shouldRenderLoop]);
 
-  // Run rAF strictly only while visible, unpaused, and motion is allowed
+  // Run rAF strictly only while visible/igniting/launching and motion is allowed
   useEffect(() => {
     const handle = sceneHandleRef.current;
-    if (!handle || !shouldShow) return;
+    if (!handle || !presentation.shouldRenderLoop) return;
 
-    // Reduced-motion: render one crisp static 3D frame and stop
     if (prefersReducedMotion) {
-      renderStaticRocketFrame(handle, hoveredRef.current);
+      renderStaticCapsuleFrame(handle, hoveredRef.current, winterRef.current);
       return;
     }
 
@@ -579,104 +747,113 @@ export default function RocketScrollTop() {
 
     const step = (now: number) => {
       rafId = null;
-      if (!shouldShowRef.current || document.hidden) return;
+      if (!shouldRenderLoopRef.current || document.hidden) return;
 
       const dt = Math.min(Math.max((now - lastTime) / 1000, 0.001), 0.05);
       lastTime = now;
       elapsed += dt;
 
-      const currentPhase = phaseRef.current;
+      const currentState = stateRef.current;
       const isHovered = hoveredRef.current;
       const isWinter = winterRef.current;
 
       handle.snowCapMesh.visible = isWinter;
 
-      if (currentPhase === 'igniting') {
-        // Brief downward recoil + micro-vibration while flame ignites
-        const jitterX = (Math.sin(elapsed * 78) * 0.032);
-        const jitterZ = (Math.cos(elapsed * 64) * 0.024);
-        handle.rocketGroup.position.set(jitterX, -0.11, jitterZ);
-        handle.rocketGroup.rotation.y += (0 - handle.rocketGroup.rotation.y) * Math.min(1, dt * 14);
-        handle.rocketGroup.rotation.x += (0.04 - handle.rocketGroup.rotation.x) * Math.min(1, dt * 12);
-      } else if (currentPhase === 'launching') {
-        // Upright thrust stabilized during viewport liftoff
-        handle.rocketGroup.position.x *= 0.85;
-        handle.rocketGroup.position.y += (0.08 - handle.rocketGroup.position.y) * Math.min(1, dt * 10);
-        handle.rocketGroup.position.z = 0;
-        handle.rocketGroup.rotation.y += (0 - handle.rocketGroup.rotation.y) * Math.min(1, dt * 14);
-        handle.rocketGroup.rotation.x += (0.02 - handle.rocketGroup.rotation.x) * Math.min(1, dt * 10);
-      } else if (isHovered) {
-        // Hover/focus: stabilize upright facing viewer with gentle poised lift
-        const targetRotY = Math.round(handle.rocketGroup.rotation.y / (Math.PI * 2)) * (Math.PI * 2);
+      if (currentState === 'igniting') {
+        const jitterX = Math.sin(elapsed * 72) * 0.026;
+        const jitterZ = Math.cos(elapsed * 60) * 0.02;
+        handle.rocketGroup.position.set(jitterX, -0.09, jitterZ);
         handle.rocketGroup.rotation.y +=
-          (targetRotY - handle.rocketGroup.rotation.y) * Math.min(1, dt * 8.5);
+          (0 - handle.rocketGroup.rotation.y) * Math.min(1, dt * 14);
         handle.rocketGroup.rotation.x +=
-          (0.08 - handle.rocketGroup.rotation.x) * Math.min(1, dt * 8);
+          (0.04 - handle.rocketGroup.rotation.x) * Math.min(1, dt * 12);
+      } else if (currentState === 'launching') {
         handle.rocketGroup.position.x *= 0.85;
         handle.rocketGroup.position.y +=
-          (0.08 + Math.sin(elapsed * 3.2) * 0.03 - handle.rocketGroup.position.y) *
+          (0.07 - handle.rocketGroup.position.y) * Math.min(1, dt * 10);
+        handle.rocketGroup.position.z = 0;
+        handle.rocketGroup.rotation.y +=
+          (0 - handle.rocketGroup.rotation.y) * Math.min(1, dt * 14);
+        handle.rocketGroup.rotation.x +=
+          (0.02 - handle.rocketGroup.rotation.x) * Math.min(1, dt * 10);
+      } else if (isHovered) {
+        const targetRotY =
+          Math.round(handle.rocketGroup.rotation.y / (Math.PI * 2)) *
+          (Math.PI * 2);
+        handle.rocketGroup.rotation.y +=
+          (targetRotY - handle.rocketGroup.rotation.y) * Math.min(1, dt * 9);
+        handle.rocketGroup.rotation.x +=
+          (0.06 - handle.rocketGroup.rotation.x) * Math.min(1, dt * 8);
+        handle.rocketGroup.position.x *= 0.85;
+        handle.rocketGroup.position.y +=
+          (0.06 +
+            Math.sin(elapsed * 2.8) * 0.025 -
+            handle.rocketGroup.position.y) *
           Math.min(1, dt * 8);
       } else {
-        // Idle: calm sinusoidal vertical float + slow Y-axis spin
-        handle.rocketGroup.rotation.y += dt * 0.62;
+        // Calm studio bob + gentle turn
+        handle.rocketGroup.rotation.y += dt * 0.52;
         handle.rocketGroup.rotation.x +=
-          (0.11 - handle.rocketGroup.rotation.x) * Math.min(1, dt * 5);
+          (0.09 - handle.rocketGroup.rotation.x) * Math.min(1, dt * 5);
         handle.rocketGroup.position.x *= 0.9;
-        handle.rocketGroup.position.y = Math.sin(elapsed * 2.1) * 0.075;
+        handle.rocketGroup.position.y = Math.sin(elapsed * 1.9) * 0.06;
       }
 
-      // Nozzle core glow & thruster flame cone
-      const firing = currentPhase === 'igniting' || currentPhase === 'launching';
+      // Nozzle inner glow (hover & launch) and sleek teardrop flame (launch only)
+      const firing =
+        currentState === 'igniting' || currentState === 'launching';
       handle.flameGroup.visible = firing;
+
       if (firing) {
-        const flicker = 0.9 + Math.sin(elapsed * 65) * 0.16;
-        const thrustScale = currentPhase === 'launching' ? 1.45 : 1.05;
+        const flicker = 0.92 + Math.sin(elapsed * 62) * 0.14;
+        const thrustScale = currentState === 'launching' ? 1.38 : 1.0;
         handle.flameGroup.scale.set(
-          0.95 + Math.sin(elapsed * 50) * 0.08,
+          0.95 + Math.sin(elapsed * 48) * 0.06,
           thrustScale * flicker,
-          0.95 + Math.cos(elapsed * 50) * 0.08,
+          0.95 + Math.cos(elapsed * 48) * 0.06,
         );
+        handle.nozzleCoreMat.color.set('#FEF3C7');
         handle.nozzleCoreMat.opacity = 0.95;
-        handle.thrusterLight.intensity = currentPhase === 'launching' ? 3.2 : 2.4;
+        handle.thrusterLight.intensity =
+          currentState === 'launching' ? 2.8 : 2.1;
       } else if (isHovered) {
-        handle.nozzleCoreMat.color.set('#F59E0B');
-        handle.nozzleCoreMat.opacity = 0.58 + Math.sin(elapsed * 6) * 0.14;
-        handle.thrusterLight.intensity = 1.25;
+        handle.nozzleCoreMat.color.set('#FBBF24');
+        handle.nozzleCoreMat.opacity = 0.44 + Math.sin(elapsed * 5) * 0.1;
+        handle.thrusterLight.intensity = 1.05;
       } else {
-        handle.nozzleCoreMat.opacity = 0.14;
+        // Completely clean idle: zero glow bleed and zero floating dots
+        handle.nozzleCoreMat.opacity = 0;
         handle.thrusterLight.intensity = 0;
       }
 
-      // Exhaust particles: active during ignition/liftoff, or soft frost drift on hover in Winter Mode
-      const emitParticles = firing || (isWinter && isHovered);
+      // Miniature exhaust / Winter frost puffs: STRICTLY on ignition & launch only
       if (isWinter) {
-        handle.particleMat.color.set(darkRef.current ? '#FAFAFA' : '#71717A');
+        handle.puffMat.color.set(darkRef.current ? '#FFFFFF' : '#CBD5E1');
       } else {
-        handle.particleMat.color.set(firing ? '#FDE68A' : '#D4D4D8');
+        handle.puffMat.color.set('#FEF3C7');
       }
 
-      for (let i = 0; i < handle.particles.length; i++) {
-        const p = handle.particles[i];
-        if (!emitParticles) {
+      for (let i = 0; i < handle.puffs.length; i++) {
+        const p = handle.puffs[i];
+        if (!firing) {
           p.mesh.visible = false;
           continue;
         }
-        p.age += dt * (firing ? 1.55 : 0.72);
+        p.age += dt * 1.65;
         if (p.age >= p.life) {
           p.age = 0;
         }
         const progress = p.age / p.life;
-        const spread = firing ? 0.22 : 0.28;
         p.mesh.visible = true;
         p.mesh.position.set(
-          handle.rocketGroup.position.x + p.vx * progress * spread * 6,
-          handle.rocketGroup.position.y - 0.84 + p.vy * progress * (firing ? 0.65 : 0.42),
-          p.vz * progress * spread * 6,
+          handle.rocketGroup.position.x + p.vx * progress * 1.15,
+          handle.rocketGroup.position.y - 0.72 + p.vy * progress * 0.62,
+          p.vz * progress * 1.15,
         );
-        const s = Math.max(0.05, 1 - progress * 0.82);
+        const s = Math.max(0.08, 1 - progress * 0.8);
         p.mesh.scale.setScalar(s);
-        p.mesh.rotation.x += dt * 4.5;
-        p.mesh.rotation.y += dt * 3.8;
+        p.mesh.rotation.x += dt * 4.2;
+        p.mesh.rotation.y += dt * 3.5;
       }
 
       handle.renderer.render(handle.scene, handle.camera);
@@ -684,7 +861,7 @@ export default function RocketScrollTop() {
     };
 
     const handleVisibility = () => {
-      if (!document.hidden && shouldShowRef.current && rafId === null) {
+      if (!document.hidden && shouldRenderLoopRef.current && rafId === null) {
         lastTime = performance.now();
         rafId = requestAnimationFrame(step);
       } else if (document.hidden && rafId !== null) {
@@ -702,18 +879,22 @@ export default function RocketScrollTop() {
         cancelAnimationFrame(rafId);
       }
     };
-  }, [shouldShow, prefersReducedMotion, hovered]);
+  }, [presentation.shouldRenderLoop, prefersReducedMotion, hovered]);
 
   const handleLaunch = () => {
-    if (phase !== 'idle') return;
+    if (rocketState !== 'visible') return;
 
     if (prefersReducedMotion) {
       window.scrollTo({ top: 0, behavior: 'auto' });
+      setRocketState((prev) =>
+        transitionRocketState(prev, { type: 'click' }, true),
+      );
       return;
     }
 
-    const ignitingPhase = getNextRocketPhase(phase, 'launch', false);
-    setPhase(ignitingPhase);
+    setRocketState((prev) =>
+      transitionRocketState(prev, { type: 'click' }, false),
+    );
 
     if (ignitionTimerRef.current !== null) {
       window.clearTimeout(ignitionTimerRef.current);
@@ -722,40 +903,37 @@ export default function RocketScrollTop() {
       window.clearTimeout(launchTimerRef.current);
     }
 
-    // 1. Ignition (0-220ms) -> 2. Liftoff across viewport (220-950ms) synced with smooth scroll -> 3. Silent reset
+    // 1. Ignition dip -> 2. Smooth upward flight past -115vh + fade to 0 -> 3. Hidden invisible reset
     ignitionTimerRef.current = window.setTimeout(() => {
-      setPhase((prev) => getNextRocketPhase(prev, 'ignition-complete', false));
+      ignitionTimerRef.current = null;
+      setRocketState((prev) =>
+        transitionRocketState(prev, { type: 'ignition-complete' }, false),
+      );
       window.scrollTo({ top: 0, behavior: 'smooth' });
 
       launchTimerRef.current = window.setTimeout(() => {
-        setPhase((prev) => getNextRocketPhase(prev, 'launch-complete', false));
-        setHovered(false);
-        setScrollYValue(window.scrollY);
+        launchTimerRef.current = null;
+        setRocketState((prev) =>
+          transitionRocketState(prev, { type: 'launch-complete' }, false),
+        );
       }, ROCKET_LAUNCH_MS);
     }, ROCKET_IGNITION_MS);
   };
 
-  const isLaunching = phase === 'launching';
+  const isInteractive = rocketState === 'visible';
 
   return (
     <div
       data-testid="rocket-scroll-wrapper"
-      aria-hidden={!shouldShow}
-      className={`fixed right-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 sm:right-5 sm:bottom-5 ${
-        shouldShow ? 'pointer-events-auto' : 'pointer-events-none'
-      }`}
+      data-rocket-state={rocketState}
+      aria-hidden={!isInteractive}
+      className="fixed right-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 sm:right-5 sm:bottom-5"
       style={{
-        opacity: shouldShow ? (isLaunching ? 0.96 : 1) : 0,
-        transform: isLaunching
-          ? 'translate3d(0, -110vh, 0)'
-          : shouldShow
-            ? 'translate3d(0, 0, 0)'
-            : 'translate3d(0, 18px, 0)',
-        transition: isLaunching
-          ? `transform ${ROCKET_LAUNCH_MS}ms cubic-bezier(0.45, 0, 0.2, 1)`
-          : prefersReducedMotion
-            ? 'none'
-            : 'opacity 220ms ease-out, transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
+        visibility: presentation.visibility,
+        opacity: presentation.opacity,
+        pointerEvents: presentation.pointerEvents,
+        transform: presentation.transform,
+        transition: presentation.transition,
       }}
     >
       <button
@@ -765,14 +943,14 @@ export default function RocketScrollTop() {
         onPointerLeave={() => setHovered(false)}
         onFocus={() => setHovered(true)}
         onBlur={() => setHovered(false)}
-        tabIndex={shouldShow ? 0 : -1}
+        tabIndex={isInteractive ? 0 : -1}
         aria-label="Launch back to top"
         title="Launch back to top"
         data-testid="scroll-to-top-button"
-        data-rocket-phase={phase}
+        data-rocket-phase={rocketState}
         data-winter-mode={isChristmasEnabled ? 'on' : 'off'}
         data-rocket-renderer={webglFailed ? 'fallback' : 'webgl'}
-        className="relative flex h-[80px] w-[54px] cursor-pointer items-center justify-center border-0 bg-transparent p-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] sm:h-[96px] sm:w-[64px]"
+        className="relative flex h-[82px] w-[58px] cursor-pointer items-center justify-center border-0 bg-transparent p-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] sm:h-[96px] sm:w-[68px]"
       >
         {webglFailed ? (
           <Rocket
@@ -783,7 +961,7 @@ export default function RocketScrollTop() {
         ) : (
           <canvas
             ref={canvasRef}
-            width={64}
+            width={68}
             height={96}
             aria-hidden="true"
             className="block h-full w-full bg-transparent"

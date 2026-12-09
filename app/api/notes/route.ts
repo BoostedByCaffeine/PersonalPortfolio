@@ -111,7 +111,7 @@ export async function POST(req: NextRequest) {
         saved: false,
         note: null,
         error:
-          'Workbench Notes storage is not connected yet. Configure Supabase keys to enable saving.',
+          'Workbench dispatch is currently offline · Check back soon.',
       },
       { status: 200, headers: NO_STORE_HEADERS },
     );

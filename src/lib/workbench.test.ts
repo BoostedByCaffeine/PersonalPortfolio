@@ -66,11 +66,13 @@ import {
 } from './particles';
 import { getProjectBySlug } from './portfolio';
 import {
-  getNextRocketPhase,
+  getRocketWrapperPresentation,
+  ROCKET_ESTIMATED_TRIANGLES,
   ROCKET_IGNITION_MS,
   ROCKET_LAUNCH_MS,
-  shouldShowRocketButton,
+  ROCKET_MAX_TRIANGLE_BUDGET,
   SHOW_SCROLL_THRESHOLD,
+  transitionRocketState,
 } from './rocketScroll';
 import {
   AWAY_TAB_TITLES,
@@ -868,32 +870,81 @@ test('IdleBiosApp caps idle CRT uploads to 2Hz and toggles winter render signatu
   assert.notEqual(winterSig, afterBlinkSig);
 });
 
-test('rocketScroll manages visibility, modal hiding, launch phase progression, and reduced-motion bypass', () => {
+test('rocketScroll 5-state lifecycle prevents post-launch falling silhouette and respects reduced motion', () => {
   assert.equal(ROCKET_IGNITION_MS > 0, true);
   assert.equal(ROCKET_LAUNCH_MS > ROCKET_IGNITION_MS, true);
+  assert.equal(ROCKET_ESTIMATED_TRIANGLES < ROCKET_MAX_TRIANGLE_BUDGET, true);
 
-  // Hidden near top when idle; visible past scroll threshold; hidden whenever a modal is open
-  assert.equal(shouldShowRocketButton(0, false, 'idle'), false);
-  assert.equal(shouldShowRocketButton(SHOW_SCROLL_THRESHOLD, false, 'idle'), false);
-  assert.equal(shouldShowRocketButton(SHOW_SCROLL_THRESHOLD + 1, false, 'idle'), true);
-  assert.equal(shouldShowRocketButton(1200, true, 'idle'), false);
-  assert.equal(shouldShowRocketButton(1200, true, 'launching'), false);
+  // hidden -> visible past scroll threshold; modal hides cleanly
+  let state = transitionRocketState(
+    'hidden',
+    { type: 'scroll', scrollY: SHOW_SCROLL_THRESHOLD, modalOpen: false },
+    false,
+  );
+  assert.equal(state, 'hidden');
 
-  // Remains mounted during active liftoff even after scrollY drops back to 0
-  assert.equal(shouldShowRocketButton(0, false, 'igniting'), true);
-  assert.equal(shouldShowRocketButton(0, false, 'launching'), true);
+  state = transitionRocketState(
+    state,
+    { type: 'scroll', scrollY: SHOW_SCROLL_THRESHOLD + 1, modalOpen: false },
+    false,
+  );
+  assert.equal(state, 'visible');
 
-  // Finite state machine transitions
-  const p1 = getNextRocketPhase('idle', 'launch', false);
-  assert.equal(p1, 'igniting');
-  const p2 = getNextRocketPhase(p1, 'ignition-complete', false);
-  assert.equal(p2, 'launching');
-  const p3 = getNextRocketPhase(p2, 'launch-complete', false);
-  assert.equal(p3, 'idle');
+  // Full launch progression: visible -> igniting -> launching -> resetting -> hidden
+  state = transitionRocketState(state, { type: 'click' }, false);
+  assert.equal(state, 'igniting');
 
-  // Reduced motion always stays strictly idle
-  assert.equal(getNextRocketPhase('idle', 'launch', true), 'idle');
-  assert.equal(getNextRocketPhase('igniting', 'ignition-complete', true), 'idle');
+  // Passive scroll events mid-launch must never interrupt flight
+  assert.equal(
+    transitionRocketState(
+      state,
+      { type: 'scroll', scrollY: 0, modalOpen: false },
+      false,
+    ),
+    'igniting',
+  );
+
+  state = transitionRocketState(state, { type: 'ignition-complete' }, false);
+  assert.equal(state, 'launching');
+  const launchStyle = getRocketWrapperPresentation(state, false);
+  assert.equal(launchStyle.transform, 'translate3d(0, -115vh, 0)');
+  assert.equal(launchStyle.opacity, 0);
+  assert.equal(launchStyle.visibility, 'visible');
+
+  // Transition to 'resetting' enforces invisible, zero-transition transform reset
+  state = transitionRocketState(state, { type: 'launch-complete' }, false);
+  assert.equal(state, 'resetting');
+  const resetStyle = getRocketWrapperPresentation(state, false);
+  assert.equal(resetStyle.visibility, 'hidden');
+  assert.equal(resetStyle.opacity, 0);
+  assert.equal(resetStyle.pointerEvents, 'none');
+  assert.equal(resetStyle.transition, 'none');
+  assert.equal(resetStyle.transform, 'translate3d(0, 0, 0)');
+  assert.equal(resetStyle.shouldRenderLoop, false);
+
+  // Reset commit at top of page lands cleanly in 'hidden'
+  state = transitionRocketState(
+    state,
+    { type: 'reset-committed', scrollY: 0, modalOpen: false },
+    false,
+  );
+  assert.equal(state, 'hidden');
+
+  // Modal opening during launch enters hidden resetting instead of dropping visibly
+  assert.equal(
+    transitionRocketState(
+      'launching',
+      { type: 'scroll', scrollY: 900, modalOpen: true },
+      false,
+    ),
+    'resetting',
+  );
+
+  // Reduced motion click jumps directly to hidden without ignition/launch phases
+  assert.equal(
+    transitionRocketState('visible', { type: 'click' }, true),
+    'hidden',
+  );
 });
 
 

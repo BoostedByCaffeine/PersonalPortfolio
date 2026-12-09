@@ -25,6 +25,10 @@ import { buildDeskRig, type DeskRig, type DiskRigEntry } from './DeskGeometry';
 import { RaycastController, type HoverInfo } from './RaycastController';
 import { CHRISTMAS_CHANGE_EVENT } from '../../../lib/seasonal';
 import {
+  clampCrtViewportRect,
+  type CrtViewportRect,
+} from '../../../lib/mobileBiosMenu';
+import {
   acquireResilientWebGLContext,
   computeWorkbenchFrameDecision,
   computeWorkbenchQualityProfile,
@@ -48,6 +52,7 @@ export interface DeskSceneCallbacks {
   onInspectChange: (item: InspectedCollectibleSummary | null) => void;
   onContextLostChange?: (lost: boolean) => void;
   onFirstFrameReady?: () => void;
+  onCrtRectChange?: (rect: CrtViewportRect | null) => void;
 }
 
 export interface DeskSceneOptions {
@@ -76,6 +81,9 @@ const ON_DEMAND_BIOS_POLL_MS = 500;
 
 // Module-scope reusable scratch objects (zero per-frame GC allocation)
 const _keyDummy = new THREE.Object3D();
+const _crtCornerScratch = new THREE.Vector3();
+const CRT_SCREEN_HALF_W = 1.14 / 2;
+const CRT_SCREEN_HALF_H = 0.855 / 2;
 
 async function loadDiskAppInstance(diskId: DiskId): Promise<DiskApp> {
   switch (diskId) {
@@ -464,6 +472,9 @@ export class DeskScene {
     this.shadowBakeRafId = requestAnimationFrame(() => {
       this.shadowBakeRafId = null;
       if (this.disposed) return;
+      if (this.mobileMode) {
+        this.emitCrtRect();
+      }
       this.callbacks.onFirstFrameReady?.();
 
       // Frame 2: bake static studio shadow map once asynchronously
@@ -634,12 +645,69 @@ export class DeskScene {
     if (mobile) {
       this.raycaster.clearHover();
       this.applyMobileCameraImmediate();
-    } else if (this.mode === 'IDLE') {
-      this.controls.enabled = true;
-      this.desiredCameraPos.copy(IDLE_CAMERA_POS);
-      this.desiredCameraTarget.copy(IDLE_CAMERA_TARGET);
-      this.cameraSettling = true;
+    } else {
+      this.callbacks.onCrtRectChange?.(null);
+      if (this.mode === 'IDLE') {
+        this.controls.enabled = true;
+        this.desiredCameraPos.copy(IDLE_CAMERA_POS);
+        this.desiredCameraTarget.copy(IDLE_CAMERA_TARGET);
+        this.cameraSettling = true;
+      }
     }
+  }
+
+  public getCrtScreenViewportRect(): CrtViewportRect | null {
+    if (this.disposed) return null;
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    if (width <= 0 || height <= 0) return null;
+
+    this.rig.crtScreenMesh.updateWorldMatrix(true, false);
+    this.camera.updateMatrixWorld(true);
+
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+
+    const corners: ReadonlyArray<[number, number]> = [
+      [-CRT_SCREEN_HALF_W, CRT_SCREEN_HALF_H],
+      [CRT_SCREEN_HALF_W, CRT_SCREEN_HALF_H],
+      [-CRT_SCREEN_HALF_W, -CRT_SCREEN_HALF_H],
+      [CRT_SCREEN_HALF_W, -CRT_SCREEN_HALF_H],
+    ];
+
+    for (const [lx, ly] of corners) {
+      _crtCornerScratch.set(lx, ly, 0);
+      _crtCornerScratch.applyMatrix4(this.rig.crtScreenMesh.matrixWorld);
+      _crtCornerScratch.project(this.camera);
+      const px = (_crtCornerScratch.x * 0.5 + 0.5) * width;
+      const py = (-_crtCornerScratch.y * 0.5 + 0.5) * height;
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (py < minY) minY = py;
+      if (py > maxY) maxY = py;
+    }
+
+    return clampCrtViewportRect(
+      {
+        left: minX,
+        top: minY,
+        width: maxX - minX,
+        height: maxY - minY,
+      },
+      width,
+      height,
+      2,
+    );
+  }
+
+  private emitCrtRect(): void {
+    if (!this.mobileMode) {
+      this.callbacks.onCrtRectChange?.(null);
+      return;
+    }
+    this.callbacks.onCrtRectChange?.(this.getCrtScreenViewportRect());
   }
 
   private computeAspectFittedCrtDistance(extraPadding = 1.18): number {
@@ -652,7 +720,7 @@ export class DeskScene {
   }
 
   private getFittedFocusCameraPos(isMobile: boolean): THREE.Vector3 {
-    const dist = this.computeAspectFittedCrtDistance(isMobile ? 1.14 : 1.24);
+    const dist = this.computeAspectFittedCrtDistance(isMobile ? 1.1 : 1.24);
     return new THREE.Vector3(
       this.rig.crtFocusTarget.x,
       this.rig.crtFocusTarget.y + 0.01,
@@ -669,6 +737,7 @@ export class DeskScene {
     this.desiredCameraPos.copy(mobilePos);
     this.desiredCameraTarget.copy(this.rig.crtFocusTarget);
     this.cameraSettling = false;
+    this.emitCrtRect();
   }
 
   private mountDiskAppAsync(diskId: DiskId): void {

@@ -91,7 +91,7 @@ export default function WorkbenchNotesSection() {
       if (data.configured === false) {
         setErrorMessage(
           data.error ??
-            'Workbench Notes persistence is offline until Supabase keys are configured.',
+            'Workbench dispatch is currently offline. Please check back soon.',
         );
         return;
       }
@@ -287,9 +287,11 @@ export default function WorkbenchNotesSection() {
                   <span>{successMessage}</span>
                 </p>
               ) : !notesLoading && !notesConfigured ? (
-                <p className="text-[#71717A] dark:text-[#71717A]">
-                  Read-only local preview · Connect Supabase keys to enable live
-                  submissions.
+                <p
+                  data-testid="notes-offline-notice"
+                  className="text-[#71717A] dark:text-[#71717A]"
+                >
+                  Workbench dispatch is currently offline · Check back soon.
                 </p>
               ) : (
                 <p className="text-[#71717A] dark:text-[#71717A]">
