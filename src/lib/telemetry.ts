@@ -1,4 +1,10 @@
 export const VISIT_SESSION_STORAGE_KEY = 'av_portfolio_visit_logged';
+export const WORKBENCH_ACTIVITY_EVENT = 'av:workbench-activity';
+
+export interface WorkbenchActivityDetail {
+  playing: boolean;
+  mobile: boolean;
+}
 
 const BOT_USER_AGENT_REGEX =
   /bot|crawler|spider|slurp|bingpreview|facebookexternalhit|whatsapp|telegrambot|twitterbot|linkedinbot|discordbot|headlesschrome|lighthouse|pagespeed|pingdom|uptimerobot|curl|wget|python-requests|go-http-client|axios|node-fetch|postmanruntime/i;

@@ -92,3 +92,76 @@ create policy "Public can read visible visitor notes"
   for select
   to anon, authenticated
   using (is_visible = true);
+
+-- 6. Hardened, Rate-Limited Note Creation RPC (SECURITY DEFINER)
+-- Enforces length bounds, role whitelisting, link blocking, and atomic 60-minute
+-- IP-hash rate limiting (max 2 notes/hour) directly inside PostgreSQL so Next.js
+-- Route Handlers can save notes reliably whether Vercel uses service_role/sb_secret_*
+-- or anon/sb_publishable_* keys, while keeping raw table INSERTs locked down.
+create or replace function public.create_visitor_note(
+  p_author_name text,
+  p_author_role text,
+  p_message text,
+  p_ip_hash text
+)
+returns table (
+  id uuid,
+  author_name text,
+  author_role text,
+  message text,
+  created_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_name text := trim(regexp_replace(coalesce(p_author_name, ''), '\s+', ' ', 'g'));
+  v_role text := trim(coalesce(nullif(trim(coalesce(p_author_role, '')), ''), 'Visitor'));
+  v_msg  text := trim(regexp_replace(coalesce(p_message, ''), '\s+', ' ', 'g'));
+  v_ip   text := nullif(trim(coalesce(p_ip_hash, '')), '');
+  v_recent_count integer := 0;
+begin
+  if char_length(v_name) < 2 or char_length(v_name) > 32 then
+    raise exception 'Invalid author_name length' using errcode = '22023';
+  end if;
+
+  if v_role not in ('Visitor', 'Designer', 'Developer', 'Collaborator', 'Recruiter') then
+    raise exception 'Invalid author_role' using errcode = '22023';
+  end if;
+
+  if char_length(v_msg) < 4 or char_length(v_msg) > 180 then
+    raise exception 'Invalid message length' using errcode = '22023';
+  end if;
+
+  if v_name ~* '(https?://|ftp://|\mwww\.)' or v_msg ~* '(https?://|ftp://|\mwww\.)' then
+    raise exception 'Links are not permitted' using errcode = '22023';
+  end if;
+
+  if v_ip is not null then
+    select count(*)::integer
+      into v_recent_count
+      from public.visitor_notes vn
+     where vn.ip_hash = v_ip
+       and vn.created_at >= (now() - interval '60 minutes');
+
+    if v_recent_count >= 2 then
+      raise exception 'Rate limit reached' using errcode = 'P0429';
+    end if;
+  end if;
+
+  return query
+  insert into public.visitor_notes as vn (
+    author_name,
+    author_role,
+    message,
+    ip_hash,
+    is_visible
+  )
+  values (v_name, v_role, v_msg, v_ip, true)
+  returning vn.id, vn.author_name, vn.author_role, vn.message, vn.created_at;
+end;
+$$;
+
+revoke all on function public.create_visitor_note(text, text, text, text) from public;
+grant execute on function public.create_visitor_note(text, text, text, text) to anon, authenticated, service_role;

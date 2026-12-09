@@ -1,6 +1,10 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import {
+  WORKBENCH_ACTIVITY_EVENT,
+  type WorkbenchActivityDetail,
+} from '../lib/telemetry';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 
 const SNOW_FRAME_INTERVAL_MS = 1000 / 30;
@@ -152,6 +156,7 @@ export default function SnowParticlesBackdrop() {
     let isDark = readDocumentDarkTheme();
     let isHidden = document.hidden;
     let isModalOpen = hasOpenDialogModal();
+    let isMobileArcadePlaying = false;
     let rafId: number | null = null;
     let scrollSyncRafId: number | null = null;
     let lastTime = performance.now();
@@ -267,7 +272,11 @@ export default function SnowParticlesBackdrop() {
     };
 
     const canAnimate = () =>
-      !isHidden && !prefersReducedMotion && !isHeroCoveringViewport && !isModalOpen;
+      !isHidden &&
+      !prefersReducedMotion &&
+      !isHeroCoveringViewport &&
+      !isModalOpen &&
+      !isMobileArcadePlaying;
 
     const tick = (now: number) => {
       rafId = null;
@@ -378,10 +387,20 @@ export default function SnowParticlesBackdrop() {
       attributeFilter: ['role'],
     });
 
+    const handleWorkbenchActivity = (event: Event) => {
+      const detail = (event as CustomEvent<WorkbenchActivityDetail>).detail;
+      const nextPaused = Boolean(detail?.playing && detail?.mobile);
+      if (nextPaused !== isMobileArcadePlaying) {
+        isMobileArcadePlaying = nextPaused;
+        syncLoop();
+      }
+    };
+
     window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerleave', handlePointerLeave, { passive: true });
     window.addEventListener('resize', handleResize, { passive: true });
+    window.addEventListener(WORKBENCH_ACTIVITY_EVENT, handleWorkbenchActivity);
     document.addEventListener('visibilitychange', handleVisibility);
     canvas.addEventListener('contextlost', handleCanvasContextLost);
     canvas.addEventListener('contextrestored', handleCanvasContextRestored);
@@ -401,6 +420,7 @@ export default function SnowParticlesBackdrop() {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerleave', handlePointerLeave);
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener(WORKBENCH_ACTIVITY_EVENT, handleWorkbenchActivity);
       document.removeEventListener('visibilitychange', handleVisibility);
       canvas.removeEventListener('contextlost', handleCanvasContextLost);
       canvas.removeEventListener('contextrestored', handleCanvasContextRestored);

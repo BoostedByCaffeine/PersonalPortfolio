@@ -74,11 +74,106 @@ export function parseSupabaseConfig(
   return { url: normalizedUrl, serviceRoleKey };
 }
 
+export type SupabaseKeyKind = 'service_role' | 'anon' | 'unknown';
+
+/**
+ * Classifies a Supabase API key without ever logging or returning secret material.
+ * Distinguishes modern `sb_secret_*` vs `sb_publishable_*` keys as well as legacy
+ * JWT `service_role` vs `anon` tokens so server diagnostics catch mismatched Vercel keys.
+ */
+export function detectSupabaseKeyKind(
+  rawKey: string | undefined,
+): SupabaseKeyKind {
+  const cleaned = stripWrappingQuotes(rawKey ?? '');
+  if (!cleaned) return 'unknown';
+
+  if (cleaned.startsWith('sb_secret_')) {
+    return 'service_role';
+  }
+  if (cleaned.startsWith('sb_publishable_')) {
+    return 'anon';
+  }
+
+  const parts = cleaned.split('.');
+  if (parts.length === 3 && parts[1]) {
+    try {
+      const normalizedB64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = normalizedB64.padEnd(
+        Math.ceil(normalizedB64.length / 4) * 4,
+        '=',
+      );
+      const decoded = Buffer.from(padded, 'base64').toString('utf8');
+      const payload = JSON.parse(decoded) as { role?: unknown };
+      if (payload.role === 'service_role') return 'service_role';
+      if (payload.role === 'anon' || payload.role === 'authenticated') {
+        return 'anon';
+      }
+    } catch {
+      return 'unknown';
+    }
+  }
+
+  return 'unknown';
+}
+
+const SUPABASE_URL_ENV_CANDIDATES = [
+  'SUPABASE_URL',
+  'NEXT_PUBLIC_SUPABASE_URL',
+] as const;
+
+const SUPABASE_KEY_ENV_CANDIDATES = [
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'SUPABASE_SECRET_KEY',
+  'SUPABASE_ANON_KEY',
+  'NEXT_PUBLIC_SUPABASE_ANON_KEY',
+  'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+] as const;
+
+/**
+ * Resolves server-side Supabase URL and API key across both manual env naming and
+ * the official Vercel–Supabase Marketplace integration aliases.
+ */
+export function resolveSupabaseEnv(
+  env: Record<string, string | undefined> = process.env,
+): {
+  rawUrl: string | undefined;
+  rawKey: string | undefined;
+  urlSource: string | null;
+  keySource: string | null;
+} {
+  let rawUrl: string | undefined;
+  let urlSource: string | null = null;
+  for (const name of SUPABASE_URL_ENV_CANDIDATES) {
+    const val = env[name];
+    if (typeof val === 'string' && stripWrappingQuotes(val).length > 0) {
+      rawUrl = val;
+      urlSource = name;
+      break;
+    }
+  }
+
+  let rawKey: string | undefined;
+  let keySource: string | null = null;
+  for (const name of SUPABASE_KEY_ENV_CANDIDATES) {
+    const val = env[name];
+    if (typeof val === 'string' && stripWrappingQuotes(val).length > 0) {
+      rawKey = val;
+      keySource = name;
+      break;
+    }
+  }
+
+  return { rawUrl, rawKey, urlSource, keySource };
+}
+
 function readSupabaseConfig(): { url: string; serviceRoleKey: string } | null {
-  return parseSupabaseConfig(
-    process.env.SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
-  );
+  const { rawUrl, rawKey } = resolveSupabaseEnv(process.env);
+  return parseSupabaseConfig(rawUrl, rawKey);
+}
+
+export function getSupabaseKeyKind(): SupabaseKeyKind {
+  const { rawKey } = resolveSupabaseEnv(process.env);
+  return detectSupabaseKeyKind(rawKey);
 }
 
 export function isSupabaseConfigured(): boolean {
@@ -128,6 +223,8 @@ export function getSupabaseServerClient(): SupabaseClient | null {
 export type SupabaseDiagnosticCode =
   | 'ERR_AUTH_KEY'
   | 'ERR_RLS_PERMISSION'
+  | 'ERR_ANON_KEY_RLS'
+  | 'ERR_RATE_LIMIT'
   | 'ERR_SCHEMA'
   | 'ERR_DB';
 
@@ -182,10 +279,17 @@ function extractSupabaseErrorMeta(error: unknown): {
  * Maps PostgREST / PostgreSQL / Supabase client errors into safe diagnostic codes
  * so server logs capture root cause while client payloads never leak schema or secrets.
  */
-export function classifySupabaseError(error: unknown): SupabaseDiagnosticCode {
+export function classifySupabaseError(
+  error: unknown,
+  keyKind: SupabaseKeyKind = 'unknown',
+): SupabaseDiagnosticCode {
   const meta = extractSupabaseErrorMeta(error);
   const code = (meta.code ?? '').toUpperCase();
   const combined = `${meta.message} ${meta.details ?? ''} ${meta.hint ?? ''}`.toLowerCase();
+
+  if (code === 'P0429' || /rate limit reached/i.test(combined)) {
+    return 'ERR_RATE_LIMIT';
+  }
 
   if (
     meta.status === 401 ||
@@ -206,7 +310,7 @@ export function classifySupabaseError(error: unknown): SupabaseDiagnosticCode {
       combined,
     )
   ) {
-    return 'ERR_RLS_PERMISSION';
+    return keyKind === 'anon' ? 'ERR_ANON_KEY_RLS' : 'ERR_RLS_PERMISSION';
   }
 
   if (
@@ -236,13 +340,15 @@ export function logSupabaseError(
   error: unknown,
 ): SupabaseDiagnosticCode {
   const meta = extractSupabaseErrorMeta(error);
-  const diagnosticCode = classifySupabaseError(error);
+  const keyKind = getSupabaseKeyKind();
+  const diagnosticCode = classifySupabaseError(error, keyKind);
   console.error(`[${route}] ${action} (${diagnosticCode}):`, {
     code: meta.code,
     message: meta.message,
     details: meta.details,
     hint: meta.hint,
     status: meta.status,
+    keyKind,
   });
   return diagnosticCode;
 }

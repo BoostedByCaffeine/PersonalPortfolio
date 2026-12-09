@@ -28,10 +28,13 @@ import {
   VISITOR_NOTE_ROLES,
 } from './notesValidation';
 import {
+  computeRocketIdlePose,
   ROCKET_ESTIMATED_TRIANGLES,
   ROCKET_IGNITION_MS,
   ROCKET_LAUNCH_MS,
   ROCKET_MAX_TRIANGLE_BUDGET,
+  ROCKET_ROLL_DURATION_S,
+  ROCKET_ROLL_PERIOD_S,
   ROCKET_TOTAL_LIFTOFF_MS,
   SCROLL_RESET_TOP_THRESHOLD,
   SHOW_SCROLL_THRESHOLD,
@@ -46,8 +49,10 @@ import {
 } from './telemetry';
 import {
   classifySupabaseError,
+  detectSupabaseKeyKind,
   getSupabaseServerClient,
   parseSupabaseConfig,
+  resolveSupabaseEnv,
 } from './supabaseServer';
 
 test('notesValidation accepts clean notes and rejects invalid lengths, unknown roles, URLs, profanity, and honeypot', () => {
@@ -366,14 +371,32 @@ test('IdleBiosApp invalidates render signature cleanly when telemetry visits or 
   assert.ok(sigDispatch.includes('MAYA: "Clean workbench!"'));
 });
 
-test('rocketScroll constants match reveal threshold, top reset threshold, timings, and <500 capsule tri budget', () => {
+test('rocketScroll constants, <4000 high-craft capsule budget, and zero-G idle/hover choreography behave deterministically', () => {
   assert.equal(SHOW_SCROLL_THRESHOLD, 400);
   assert.equal(SCROLL_RESET_TOP_THRESHOLD, 80);
   assert.equal(ROCKET_IGNITION_MS, 160);
   assert.equal(ROCKET_LAUNCH_MS, 680);
   assert.equal(ROCKET_TOTAL_LIFTOFF_MS, 840);
-  assert.equal(ROCKET_MAX_TRIANGLE_BUDGET, 500);
+  assert.equal(ROCKET_MAX_TRIANGLE_BUDGET, 4000);
   assert.ok(ROCKET_ESTIMATED_TRIANGLES < ROCKET_MAX_TRIANGLE_BUDGET);
+
+  // Calm zero-G idle keeps porthole front-facing (|rotY| <= 0.40 rad) between 12s rolls
+  const calmIdle = computeRocketIdlePose(2.4, false);
+  assert.equal(calmIdle.isRolling, false);
+  assert.ok(Math.abs(calmIdle.rotY) <= 0.4);
+  assert.ok(calmIdle.pilotGlow > 0.15 && calmIdle.pilotGlow < 0.45);
+
+  // Mid-roll inside the periodic 12s window advances through a full 360° telemetry spin
+  const midRollTime = ROCKET_ROLL_PERIOD_S - ROCKET_ROLL_DURATION_S * 0.5;
+  const rolling = computeRocketIdlePose(midRollTime, false);
+  assert.equal(rolling.isRolling, true);
+  assert.ok(rolling.rotY > Math.PI * 0.6 && rolling.rotY < Math.PI * 1.4);
+
+  // Hover snaps to upright launch attitude with elevated pre-ignition pilot glow
+  const hoveredPose = computeRocketIdlePose(midRollTime, true);
+  assert.equal(hoveredPose.isRolling, false);
+  assert.equal(hoveredPose.rotY, 0);
+  assert.ok(hoveredPose.pilotGlow >= 0.6);
 });
 
 test('parseSupabaseConfig, getSupabaseServerClient, and classifySupabaseError handle keys and diagnostic codes safely', () => {
@@ -456,6 +479,41 @@ test('parseSupabaseConfig, getSupabaseServerClient, and classifySupabaseError ha
   assert.equal(
     classifySupabaseError({ code: '57014', message: 'statement timeout' }),
     'ERR_DB',
+  );
+  assert.equal(
+    classifySupabaseError({ code: 'P0429', message: 'Rate limit reached' }),
+    'ERR_RATE_LIMIT',
+  );
+  assert.equal(
+    classifySupabaseError(
+      { code: '42501', message: 'new row violates row-level security policy' },
+      'anon',
+    ),
+    'ERR_ANON_KEY_RLS',
+  );
+
+  // Key kind classification distinguishes service_role/secret vs anon/publishable safely
+  const anonJwtPayload = Buffer.from(JSON.stringify({ role: 'anon' })).toString('base64url');
+  const serviceJwtPayload = Buffer.from(JSON.stringify({ role: 'service_role' })).toString('base64url');
+  assert.equal(detectSupabaseKeyKind('sb_secret_abc123'), 'service_role');
+  assert.equal(detectSupabaseKeyKind('sb_publishable_abc123'), 'anon');
+  assert.equal(detectSupabaseKeyKind(`hdr.${anonJwtPayload}.sig`), 'anon');
+  assert.equal(detectSupabaseKeyKind(`hdr.${serviceJwtPayload}.sig`), 'service_role');
+  assert.equal(detectSupabaseKeyKind(''), 'unknown');
+
+  // Env resolution supports both manual names and Vercel-Supabase Marketplace integration aliases
+  const vercelResolved = resolveSupabaseEnv({
+    NEXT_PUBLIC_SUPABASE_URL: 'https://vercel-proj.supabase.co',
+    SUPABASE_SECRET_KEY: 'sb_secret_from_vercel',
+  });
+  assert.equal(vercelResolved.urlSource, 'NEXT_PUBLIC_SUPABASE_URL');
+  assert.equal(vercelResolved.keySource, 'SUPABASE_SECRET_KEY');
+  assert.deepEqual(
+    parseSupabaseConfig(vercelResolved.rawUrl, vercelResolved.rawKey),
+    {
+      url: 'https://vercel-proj.supabase.co',
+      serviceRoleKey: 'sb_secret_from_vercel',
+    },
   );
 
   // Runtime guard: invalid env values must return null instead of throwing "Invalid supabaseUrl"

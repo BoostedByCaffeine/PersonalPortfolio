@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Rocket } from 'lucide-react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   ROCKET_IGNITION_MS,
   ROCKET_LAUNCH_MS,
   SCROLL_RESET_TOP_THRESHOLD,
+  computeRocketIdlePose,
   getRocketWrapperPresentation,
   transitionRocketState,
   type RocketScrollState,
@@ -27,19 +29,24 @@ interface CapsuleRocketSceneHandle {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
+  envRT: THREE.WebGLRenderTarget | null;
   rocketGroup: THREE.Group;
   hullMat: THREE.MeshStandardMaterial;
+  noseCapMat: THREE.MeshStandardMaterial;
   collarMat: THREE.MeshStandardMaterial;
   finMat: THREE.MeshStandardMaterial;
   finTrimMat: THREE.MeshStandardMaterial;
   portholeRimMat: THREE.MeshStandardMaterial;
   portholeGlassMat: THREE.MeshStandardMaterial;
+  cockpitGlowMat: THREE.MeshBasicMaterial;
   nozzleMat: THREE.MeshStandardMaterial;
   nozzleCoreMat: THREE.MeshBasicMaterial;
   flameOuterMat: THREE.MeshBasicMaterial;
   flameInnerMat: THREE.MeshBasicMaterial;
   flameGroup: THREE.Group;
+  nozzleGroup: THREE.Group;
   santaHatGroup: THREE.Group;
+  santaHatTailPivot: THREE.Group;
   santaHatTrimMat: THREE.MeshStandardMaterial;
   santaHatCapMat: THREE.MeshStandardMaterial;
   puffMat: THREE.MeshBasicMaterial;
@@ -53,47 +60,61 @@ interface CapsuleRocketSceneHandle {
 }
 
 /**
- * Sculpted rounded delta fin prism (5-vertex profile, 16 triangles per fin).
- * Extends cleanly outward from the lower capsule hull so the silhouette
- * reads unmistakably as swept wings in both Light and Dark themes.
+ * Sculpted 3D airfoil-cross-section swept delta fin (60 triangles per fin).
+ * Uses a thick cambered spine tapering cleanly toward curved leading and trailing edges
+ * so studio reflections glide smoothly across each fin face.
  */
-function buildRoundedDeltaFinGeometry(): THREE.BufferGeometry {
-  const t = 0.022;
-  // 5-point softly swept rounded delta profile (X outward, Y vertical)
-  const pts: ReadonlyArray<[number, number]> = [
-    [0.0, 0.21], // 0: upper hull root
-    [0.25, 0.04], // 1: gently curved leading shoulder
-    [0.38, -0.17], // 2: rounded outer delta wingtip
-    [0.29, -0.27], // 3: rounded lower tip curve
-    [0.0, -0.16], // 4: lower hull root
+function buildSculptedAirfoilFinGeometry(): THREE.BufferGeometry {
+  // Swept perimeter points in XY (X outward from hull, Y vertical) + half-thickness Z
+  const contour: ReadonlyArray<[number, number, number]> = [
+    [0.0, 0.23, 0.024], // 0: upper hull root
+    [0.14, 0.14, 0.020], // 1: upper swept shoulder
+    [0.29, 0.00, 0.015], // 2: mid leading arc
+    [0.40, -0.17, 0.010], // 3: outer wingtip top
+    [0.39, -0.24, 0.010], // 4: outer wingtip bottom
+    [0.27, -0.28, 0.014], // 5: lower sweep tip
+    [0.12, -0.21, 0.018], // 6: inner trailing edge
+    [0.0, -0.17, 0.022], // 7: lower hull root
   ];
+  // Raised center camber vertex for smooth 3D airfoil volume on +Z and -Z faces
+  const centerX = 0.16;
+  const centerY = -0.06;
+  const centerZ = 0.036;
 
-  const positions = new Float32Array(pts.length * 2 * 3);
-  for (let i = 0; i < pts.length; i++) {
-    const [x, y] = pts[i];
-    // +Z side (0..4)
+  const n = contour.length;
+  // Vertices: 0..n-1 (+Z ring), n..2n-1 (-Z ring), 2n (+Z center), 2n+1 (-Z center)
+  const positions = new Float32Array((n * 2 + 2) * 3);
+  for (let i = 0; i < n; i++) {
+    const [x, y, z] = contour[i];
     positions[i * 3] = x;
     positions[i * 3 + 1] = y;
-    positions[i * 3 + 2] = t;
-    // -Z side (5..9)
-    const bi = (i + pts.length) * 3;
+    positions[i * 3 + 2] = z;
+
+    const bi = (i + n) * 3;
     positions[bi] = x;
     positions[bi + 1] = y;
-    positions[bi + 2] = -t;
+    positions[bi + 2] = -z;
   }
+  const frontCenter = n * 2;
+  const backCenter = n * 2 + 1;
+  positions[frontCenter * 3] = centerX;
+  positions[frontCenter * 3 + 1] = centerY;
+  positions[frontCenter * 3 + 2] = centerZ;
+  positions[backCenter * 3] = centerX;
+  positions[backCenter * 3 + 1] = centerY;
+  positions[backCenter * 3 + 2] = -centerZ;
 
-  const indices: number[] = [
-    // Front (+Z) fan: 3 tris
-    0, 1, 2, 0, 2, 3, 0, 3, 4,
-    // Back (-Z) fan: 3 tris
-    5, 7, 6, 5, 8, 7, 5, 9, 8,
-    // Outer perimeter bevel/side quads: 5 * 2 = 10 tris (total = 16 tris)
-    0, 5, 6, 0, 6, 1,
-    1, 6, 7, 1, 7, 2,
-    2, 7, 8, 2, 8, 3,
-    3, 8, 9, 3, 9, 4,
-    4, 9, 5, 4, 5, 0,
-  ];
+  const indices: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const next = (i + 1) % n;
+    // +Z cambered fan (counter-clockwise outward)
+    indices.push(frontCenter, next, i);
+    // -Z cambered fan (counter-clockwise outward when viewed from -Z)
+    indices.push(backCenter, n + i, n + next);
+    // Outer beveled edge quad bridging +Z ring to -Z ring
+    indices.push(i, next, n + next);
+    indices.push(i, n + next, n + i);
+  }
 
   const geom = new THREE.BufferGeometry();
   geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -103,30 +124,66 @@ function buildRoundedDeltaFinGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Crisp dark anodized leading-edge bevel rim hugging ONLY the outer edge of each delta fin (4 tris per fin).
- * Never covers the brushed platinum fin faces so wings read cleanly in both Light and Dark themes.
+ * Smooth multi-ring curved crimson Santa hat fabric cone following a quadratic droop spine
+ * (14 radial segments x 7 rings = 196 tris — zero hard kinks or 7-sided faceting).
  */
-function buildFinLeadingTrimGeometry(): THREE.BufferGeometry {
-  const t = 0.026;
-  const positions = new Float32Array([
-    0.0, 0.22, t,
-    0.262, 0.048, t,
-    0.392, -0.175, t,
-    0.0, 0.22, -t,
-    0.262, 0.048, -t,
-    0.392, -0.175, -t,
-  ]);
-  const indices = [
-    // Upper swept bevel strip only
-    0, 3, 4, 0, 4, 1,
-    // Outer swept bevel strip only
-    1, 4, 5, 1, 5, 2,
+function buildCurvedSantaHatGeometry(): {
+  geometry: THREE.BufferGeometry;
+  tipPosition: THREE.Vector3;
+} {
+  const radialSegs = 14;
+  const spine = [
+    { pos: new THREE.Vector3(0.0, 0.0, 0.0), r: 0.202, tiltZ: -0.06 },
+    { pos: new THREE.Vector3(0.016, 0.09, 0.0), r: 0.168, tiltZ: -0.18 },
+    { pos: new THREE.Vector3(0.044, 0.18, 0.0), r: 0.132, tiltZ: -0.38 },
+    { pos: new THREE.Vector3(0.088, 0.255, 0.0), r: 0.095, tiltZ: -0.68 },
+    { pos: new THREE.Vector3(0.145, 0.295, 0.0), r: 0.064, tiltZ: -1.08 },
+    { pos: new THREE.Vector3(0.205, 0.285, 0.0), r: 0.036, tiltZ: -1.55 },
+    { pos: new THREE.Vector3(0.248, 0.242, 0.0), r: 0.016, tiltZ: -2.02 },
+    { pos: new THREE.Vector3(0.264, 0.212, 0.0), r: 0.002, tiltZ: -2.25 },
   ];
-  const geom = new THREE.BufferGeometry();
-  geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geom.setIndex(indices);
-  geom.computeVertexNormals();
-  return geom;
+
+  const ringCount = spine.length;
+  const positions = new Float32Array(ringCount * (radialSegs + 1) * 3);
+  const indices: number[] = [];
+
+  for (let ring = 0; ring < ringCount; ring++) {
+    const { pos, r, tiltZ } = spine[ring];
+    const cosT = Math.cos(tiltZ);
+    const sinT = Math.sin(tiltZ);
+    for (let s = 0; s <= radialSegs; s++) {
+      const theta = (s / radialSegs) * Math.PI * 2;
+      const lx = Math.cos(theta) * r;
+      const lz = Math.sin(theta) * r;
+      // Rotate ring plane cleanly along the drooping hat spine
+      const rx = lx * cosT;
+      const ry = lx * sinT;
+      const vi = (ring * (radialSegs + 1) + s) * 3;
+      positions[vi] = pos.x + rx;
+      positions[vi + 1] = pos.y + ry;
+      positions[vi + 2] = pos.z + lz;
+    }
+  }
+
+  for (let ring = 0; ring < ringCount - 1; ring++) {
+    for (let s = 0; s < radialSegs; s++) {
+      const a = ring * (radialSegs + 1) + s;
+      const b = a + 1;
+      const c = (ring + 1) * (radialSegs + 1) + s;
+      const d = c + 1;
+      indices.push(a, c, b);
+      indices.push(b, c, d);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return {
+    geometry,
+    tipPosition: spine[spine.length - 1].pos.clone(),
+  };
 }
 
 function createCapsuleRocketScene(
@@ -138,7 +195,7 @@ function createCapsuleRocketScene(
       canvas,
       alpha: true,
       antialias: true,
-      powerPreference: 'low-power',
+      powerPreference: 'default',
       failIfMajorPerformanceCaveat: false,
     });
   } catch {
@@ -147,32 +204,47 @@ function createCapsuleRocketScene(
 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.enabled = false;
   renderer.setClearColor(0x000000, 0);
   renderer.setPixelRatio(
-    Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 1.5),
+    Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2.0),
   );
 
   const scene = new THREE.Scene();
+
+  // Compact studio PMREM RoomEnvironment so brushed platinum, chrome rim & convex glass gleam
+  let envRT: THREE.WebGLRenderTarget | null = null;
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    envRT = pmrem.fromScene(roomEnv, 0.04);
+    roomEnv.dispose();
+    pmrem.dispose();
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.85;
+  } catch {
+    envRT = null;
+  }
+
   const camera = new THREE.PerspectiveCamera(34, 68 / 96, 0.1, 20);
-  camera.position.set(0, 0.1, 4.48);
+  camera.position.set(0, 0.08, 4.55);
   camera.lookAt(0, 0.02, 0);
 
-  // Studio neutral key + cool rim + balanced hemisphere fill
-  const hemiLight = new THREE.HemisphereLight('#FFFFFF', '#3F3F46', 1.4);
+  // Studio neutral key + crisp back-rim + balanced hemisphere fill
+  const hemiLight = new THREE.HemisphereLight('#FFFFFF', '#3F3F46', 1.25);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight('#FFFDF8', 2.15);
-  keyLight.position.set(2.4, 3.1, 2.9);
+  const keyLight = new THREE.DirectionalLight('#FFFDF8', 2.25);
+  keyLight.position.set(2.5, 3.2, 3.0);
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight('#E4E4E7', 1.75);
-  rimLight.position.set(-2.6, 1.5, -1.6);
+  const rimLight = new THREE.DirectionalLight('#E4E4E7', 1.9);
+  rimLight.position.set(-2.7, 1.6, -1.7);
   scene.add(rimLight);
 
-  const thrusterLight = new THREE.PointLight('#FBBF24', 0, 2.4, 1.8);
-  thrusterLight.position.set(0, -0.82, 0.25);
+  const thrusterLight = new THREE.PointLight('#FBBF24', 0, 2.6, 1.7);
+  thrusterLight.position.set(0, -0.84, 0.25);
   scene.add(thrusterLight);
 
   const geometries: THREE.BufferGeometry[] = [];
@@ -181,63 +253,97 @@ function createCapsuleRocketScene(
   const rocketGroup = new THREE.Group();
   scene.add(rocketGroup);
 
-  // 1. Rounded retro-modern capsule fuselage (9 radial x 8 bands = 144 tris)
+  // 1. Silky 28-segment sculpted Dieter Rams capsule fuselage with subtle machined seam grooves
   const hullProfile = [
-    new THREE.Vector2(0.001, 0.76),
-    new THREE.Vector2(0.11, 0.74),
-    new THREE.Vector2(0.22, 0.655),
-    new THREE.Vector2(0.30, 0.495),
-    new THREE.Vector2(0.355, 0.24),
-    new THREE.Vector2(0.365, -0.04),
-    new THREE.Vector2(0.33, -0.32),
-    new THREE.Vector2(0.24, -0.48),
-    new THREE.Vector2(0.16, -0.52),
+    new THREE.Vector2(0.001, 0.785),
+    new THREE.Vector2(0.036, 0.778),
+    new THREE.Vector2(0.052, 0.758),
+    new THREE.Vector2(0.115, 0.732),
+    new THREE.Vector2(0.195, 0.668),
+    new THREE.Vector2(0.268, 0.562),
+    new THREE.Vector2(0.314, 0.445),
+    new THREE.Vector2(0.348, 0.285),
+    new THREE.Vector2(0.366, 0.095),
+    new THREE.Vector2(0.368, -0.075),
+    new THREE.Vector2(0.348, -0.235),
+    new THREE.Vector2(0.305, -0.375),
+    new THREE.Vector2(0.238, -0.478),
+    new THREE.Vector2(0.172, -0.525),
+    new THREE.Vector2(0.138, -0.532),
   ];
-  const hullGeo = new THREE.LatheGeometry(hullProfile, 9);
+  const hullGeo = new THREE.LatheGeometry(hullProfile, 28);
   hullGeo.computeVertexNormals();
   geometries.push(hullGeo);
 
   const hullMat = new THREE.MeshStandardMaterial({
-    color: '#E4E4E7',
-    metalness: 0.44,
-    roughness: 0.34,
+    color: '#EAEAEF',
+    metalness: 0.62,
+    roughness: 0.26,
   });
   materials.push(hullMat);
   rocketGroup.add(new THREE.Mesh(hullGeo, hullMat));
 
-  // 2. Crisp dark anodized waist/collar ring (9 radial x 2 bands = 36 tris)
-  const collarProfile = [
-    new THREE.Vector2(0.342, -0.255),
-    new THREE.Vector2(0.376, -0.205),
-    new THREE.Vector2(0.356, -0.155),
+  // Machined polished chrome nosecone tip finial cap
+  const noseCapProfile = [
+    new THREE.Vector2(0.001, 0.845),
+    new THREE.Vector2(0.016, 0.835),
+    new THREE.Vector2(0.028, 0.798),
+    new THREE.Vector2(0.056, 0.758),
   ];
-  const collarGeo = new THREE.LatheGeometry(collarProfile, 9);
+  const noseCapGeo = new THREE.LatheGeometry(noseCapProfile, 20);
+  noseCapGeo.computeVertexNormals();
+  geometries.push(noseCapGeo);
+
+  const noseCapMat = new THREE.MeshStandardMaterial({
+    color: '#FAFAFA',
+    metalness: 0.86,
+    roughness: 0.16,
+  });
+  materials.push(noseCapMat);
+  rocketGroup.add(new THREE.Mesh(noseCapGeo, noseCapMat));
+
+  // 2. Crisp dark anodized waist collar + upper panel-seam accent band (28 radial segments)
+  const collarProfile = [
+    new THREE.Vector2(0.336, -0.272),
+    new THREE.Vector2(0.376, -0.232),
+    new THREE.Vector2(0.378, -0.182),
+    new THREE.Vector2(0.356, -0.148),
+  ];
+  const collarGeo = new THREE.LatheGeometry(collarProfile, 28);
   collarGeo.computeVertexNormals();
   geometries.push(collarGeo);
 
+  const upperSeamGeo = new THREE.TorusGeometry(0.313, 0.0075, 8, 28);
+  geometries.push(upperSeamGeo);
+
   const collarMat = new THREE.MeshStandardMaterial({
-    color: '#1C1C21',
-    metalness: 0.48,
-    roughness: 0.58,
+    color: '#1A1A20',
+    metalness: 0.56,
+    roughness: 0.44,
   });
   materials.push(collarMat);
   rocketGroup.add(new THREE.Mesh(collarGeo, collarMat));
 
-  // 3. Three softly swept rounded delta fins in matte silver/platinum + dark bevel edge (48 + 18 = 66 tris)
-  const finGeo = buildRoundedDeltaFinGeometry();
-  const finTrimGeo = buildFinLeadingTrimGeometry();
-  geometries.push(finGeo, finTrimGeo);
+  const upperSeam = new THREE.Mesh(upperSeamGeo, collarMat);
+  upperSeam.rotation.x = Math.PI / 2;
+  upperSeam.position.y = 0.445;
+  rocketGroup.add(upperSeam);
+
+  // 3. Three sculpted airfoil swept fins with root fairings & sleek wingtip pods
+  const finGeo = buildSculptedAirfoilFinGeometry();
+  const rootFairingGeo = new THREE.CylinderGeometry(0.018, 0.03, 0.26, 8);
+  const wingtipPodGeo = new THREE.CapsuleGeometry(0.02, 0.08, 4, 10);
+  geometries.push(finGeo, rootFairingGeo, wingtipPodGeo);
 
   const finMat = new THREE.MeshStandardMaterial({
-    color: '#D4D4D8',
-    metalness: 0.46,
-    roughness: 0.38,
+    color: '#D8D8E0',
+    metalness: 0.64,
+    roughness: 0.28,
   });
   const finTrimMat = new THREE.MeshStandardMaterial({
-    color: '#18181B',
-    metalness: 0.35,
-    roughness: 0.64,
-    side: THREE.DoubleSide,
+    color: '#18181D',
+    metalness: 0.58,
+    roughness: 0.42,
   });
   materials.push(finMat, finTrimMat);
 
@@ -246,84 +352,139 @@ function createCapsuleRocketScene(
     finHolder.rotation.y = (i * Math.PI * 2) / 3 + Math.PI / 6;
 
     const finMesh = new THREE.Mesh(finGeo, finMat);
-    finMesh.position.set(0.22, -0.34, 0);
+    finMesh.position.set(0.215, -0.34, 0);
     finHolder.add(finMesh);
 
-    const trimMesh = new THREE.Mesh(finTrimGeo, finTrimMat);
-    trimMesh.position.set(0.22, -0.34, 0);
-    finHolder.add(trimMesh);
+    // Subtle dark anodized root fillet fairing along the hull seam
+    const fairing = new THREE.Mesh(rootFairingGeo, finTrimMat);
+    fairing.position.set(0.295, -0.30, 0);
+    fairing.rotation.z = 0.28;
+    finHolder.add(fairing);
+
+    // Aerodynamic brushed wingtip thruster pod
+    const pod = new THREE.Mesh(wingtipPodGeo, finTrimMat);
+    pod.position.set(0.60, -0.54, 0);
+    pod.rotation.z = -0.14;
+    finHolder.add(pod);
 
     rocketGroup.add(finHolder);
   }
 
-  // 4. Delicate scaled-down porthole: bright platinum bezel + slate-blue/charcoal glass (64 + 8 = 72 tris)
+  // 4. Circular machined porthole: bright chrome bezel + inner gasket + convex glass dome + cockpit glow
   const portholeGroup = new THREE.Group();
-  portholeGroup.position.set(0, 0.21, 0.348);
+  portholeGroup.position.set(0, 0.205, 0.346);
   portholeGroup.rotation.x = -0.14;
   rocketGroup.add(portholeGroup);
 
-  const portholeRimGeo = new THREE.TorusGeometry(0.092, 0.017, 4, 8);
-  geometries.push(portholeRimGeo);
+  const portholeRimGeo = new THREE.TorusGeometry(0.096, 0.016, 8, 24);
+  const portholeGasketGeo = new THREE.TorusGeometry(0.083, 0.007, 6, 20);
+  // Gently convex glass lens (aperture radius 0.084, dome bulge 0.018 => R=0.205, theta=0.422 rad)
+  const portholeGlassGeo = new THREE.SphereGeometry(
+    0.205,
+    20,
+    8,
+    0,
+    Math.PI * 2,
+    0,
+    0.422,
+  );
+  const cockpitGlowGeo = new THREE.CircleGeometry(0.078, 16);
+  geometries.push(
+    portholeRimGeo,
+    portholeGasketGeo,
+    portholeGlassGeo,
+    cockpitGlowGeo,
+  );
+
   const portholeRimMat = new THREE.MeshStandardMaterial({
     color: '#FAFAFA',
-    metalness: 0.7,
-    roughness: 0.2,
+    metalness: 0.86,
+    roughness: 0.14,
   });
-  materials.push(portholeRimMat);
+  const portholeGlassMat = new THREE.MeshStandardMaterial({
+    color: '#1E2D40',
+    metalness: 0.22,
+    roughness: 0.06,
+    transparent: true,
+    opacity: 0.84,
+  });
+  const cockpitGlowMat = new THREE.MeshBasicMaterial({
+    color: '#93C5FD',
+    transparent: true,
+    opacity: 0.22,
+  });
+  materials.push(portholeRimMat, portholeGlassMat, cockpitGlowMat);
+
   portholeGroup.add(new THREE.Mesh(portholeRimGeo, portholeRimMat));
 
-  const portholeGlassGeo = new THREE.CircleGeometry(0.082, 8);
-  geometries.push(portholeGlassGeo);
-  const portholeGlassMat = new THREE.MeshStandardMaterial({
-    color: '#263242',
-    metalness: 0.34,
-    roughness: 0.12,
-  });
-  materials.push(portholeGlassMat);
+  const gasketMesh = new THREE.Mesh(portholeGasketGeo, collarMat);
+  gasketMesh.position.z = 0.006;
+  portholeGroup.add(gasketMesh);
+
+  const cockpitGlow = new THREE.Mesh(cockpitGlowGeo, cockpitGlowMat);
+  cockpitGlow.position.z = -0.004;
+  portholeGroup.add(cockpitGlow);
+
   const portholeGlass = new THREE.Mesh(portholeGlassGeo, portholeGlassMat);
-  portholeGlass.position.z = 0.005;
+  portholeGlass.rotation.x = Math.PI / 2;
+  portholeGlass.position.z = -0.184;
   portholeGroup.add(portholeGlass);
 
-  // 5. Compact tapered matte-dark thruster bell + subtle inner glow core (16 + 8 = 24 tris)
-  const nozzleGeo = new THREE.CylinderGeometry(0.145, 0.205, 0.18, 8, 1, true);
+  // 5. Ribbed parabolic gimbaled thruster bell + recessed warm combustion core
+  const nozzleGroup = new THREE.Group();
+  nozzleGroup.position.set(0, -0.52, 0);
+  rocketGroup.add(nozzleGroup);
+
+  const nozzleProfile = [
+    new THREE.Vector2(0.135, 0.0),
+    new THREE.Vector2(0.125, -0.032),
+    new THREE.Vector2(0.158, -0.068),
+    new THREE.Vector2(0.168, -0.078), // cooling rib 1
+    new THREE.Vector2(0.162, -0.088),
+    new THREE.Vector2(0.194, -0.145),
+    new THREE.Vector2(0.208, -0.156), // cooling rib 2
+    new THREE.Vector2(0.204, -0.185),
+  ];
+  const nozzleGeo = new THREE.LatheGeometry(nozzleProfile, 24);
+  nozzleGeo.computeVertexNormals();
   geometries.push(nozzleGeo);
+
   const nozzleMat = new THREE.MeshStandardMaterial({
-    color: '#222228',
-    metalness: 0.45,
-    roughness: 0.56,
+    color: '#222229',
+    metalness: 0.66,
+    roughness: 0.36,
     side: THREE.DoubleSide,
   });
   materials.push(nozzleMat);
-  const nozzleMesh = new THREE.Mesh(nozzleGeo, nozzleMat);
-  nozzleMesh.position.set(0, -0.59, 0);
-  rocketGroup.add(nozzleMesh);
+  nozzleGroup.add(new THREE.Mesh(nozzleGeo, nozzleMat));
 
-  const nozzleCoreGeo = new THREE.CircleGeometry(0.14, 8);
+  const nozzleCoreGeo = new THREE.CircleGeometry(0.142, 16);
   geometries.push(nozzleCoreGeo);
   const nozzleCoreMat = new THREE.MeshBasicMaterial({
     color: '#FBBF24',
     transparent: true,
-    opacity: 0,
+    opacity: 0.25,
     side: THREE.DoubleSide,
   });
   materials.push(nozzleCoreMat);
   const nozzleCore = new THREE.Mesh(nozzleCoreGeo, nozzleCoreMat);
   nozzleCore.rotation.x = Math.PI / 2;
-  nozzleCore.position.set(0, -0.635, 0);
-  rocketGroup.add(nozzleCore);
+  nozzleCore.position.set(0, -0.125, 0);
+  nozzleGroup.add(nozzleCore);
 
-  // 6. Sleek teardrop thruster flame (strictly launch/ignition only: 24 + 10 = 34 tris)
+  // 6. Two-layer sculpted teardrop thruster flame (compact pilot flame on hover, full thrust on liftoff)
   const flameGroup = new THREE.Group();
-  flameGroup.position.set(0, -0.67, 0);
+  flameGroup.position.set(0, -0.17, 0);
   flameGroup.visible = false;
-  rocketGroup.add(flameGroup);
+  nozzleGroup.add(flameGroup);
 
   const flameOuterProfile = [
-    new THREE.Vector2(0.01, -0.56),
-    new THREE.Vector2(0.145, -0.22),
+    new THREE.Vector2(0.008, -0.58),
+    new THREE.Vector2(0.115, -0.34),
+    new THREE.Vector2(0.148, -0.15),
     new THREE.Vector2(0.115, 0.0),
   ];
-  const flameOuterGeo = new THREE.LatheGeometry(flameOuterProfile, 6);
+  const flameOuterGeo = new THREE.LatheGeometry(flameOuterProfile, 12);
   geometries.push(flameOuterGeo);
 
   const flameOuterMat = new THREE.MeshBasicMaterial({
@@ -336,9 +497,9 @@ function createCapsuleRocketScene(
   materials.push(flameOuterMat);
   flameGroup.add(new THREE.Mesh(flameOuterGeo, flameOuterMat));
 
-  const flameInnerGeo = new THREE.ConeGeometry(0.075, 0.34, 5, 1, true);
+  const flameInnerGeo = new THREE.ConeGeometry(0.075, 0.36, 10, 1, true);
   flameInnerGeo.rotateX(Math.PI);
-  flameInnerGeo.translate(0, -0.17, 0);
+  flameInnerGeo.translate(0, -0.18, 0);
   geometries.push(flameInnerGeo);
 
   const flameInnerMat = new THREE.MeshBasicMaterial({
@@ -351,11 +512,10 @@ function createCapsuleRocketScene(
   materials.push(flameInnerMat);
   flameGroup.add(new THREE.Mesh(flameInnerGeo, flameInnerMat));
 
-  // 7. Winter Mode procedural low-poly 3D Santa hat parented directly to the nosecone dome
-  // Cuff (56) + lower crimson cap (14) + drooped tip (14) + white pom-pom (20) = 104 tris
+  // 7. Winter Mode smooth curved 3D Santa hat parented cleanly to the nosecone dome
   const santaHatGroup = new THREE.Group();
-  santaHatGroup.position.set(0.015, 0.65, 0.01);
-  santaHatGroup.rotation.set(0.06, 0, -0.21); // ~12° jaunty studio tilt
+  santaHatGroup.position.set(0.014, 0.655, 0.01);
+  santaHatGroup.rotation.set(0.06, 0, -0.19);
   santaHatGroup.visible = false;
   rocketGroup.add(santaHatGroup);
 
@@ -373,39 +533,29 @@ function createCapsuleRocketScene(
   });
   materials.push(santaHatTrimMat, santaHatCapMat);
 
-  // Fluffy matte-white fur cuff hugging the rounded capsule dome
-  const hatCuffGeo = new THREE.TorusGeometry(0.205, 0.054, 4, 7);
+  // Plush rounded white fur cuff
+  const hatCuffGeo = new THREE.TorusGeometry(0.202, 0.052, 10, 20);
   geometries.push(hatCuffGeo);
   const hatCuff = new THREE.Mesh(hatCuffGeo, santaHatTrimMat);
   hatCuff.rotation.x = Math.PI / 2;
   santaHatGroup.add(hatCuff);
 
-  // Lower crimson cap segment rising out of the fur cuff
-  const hatBaseGeo = new THREE.CylinderGeometry(0.086, 0.205, 0.24, 7, 1, true);
-  geometries.push(hatBaseGeo);
-  const hatBase = new THREE.Mesh(hatBaseGeo, santaHatCapMat);
-  hatBase.position.set(0.015, 0.13, 0);
-  hatBase.rotation.z = -0.14;
-  santaHatGroup.add(hatBase);
+  // Secondary sway pivot for smooth curved cap body & spherical pom-pom
+  const santaHatTailPivot = new THREE.Group();
+  santaHatGroup.add(santaHatTailPivot);
 
-  // Upper drooped crimson cap tip curving playfully to the right
-  const hatTipGeo = new THREE.ConeGeometry(0.09, 0.22, 7, 1);
-  geometries.push(hatTipGeo);
-  const hatTip = new THREE.Mesh(hatTipGeo, santaHatCapMat);
-  hatTip.position.set(0.11, 0.255, 0);
-  hatTip.rotation.z = -1.02;
-  santaHatGroup.add(hatTip);
+  const { geometry: hatBodyGeo, tipPosition } = buildCurvedSantaHatGeometry();
+  geometries.push(hatBodyGeo);
+  santaHatTailPivot.add(new THREE.Mesh(hatBodyGeo, santaHatCapMat));
 
-  // Matte-white pom-pom perched at the drooped tip
-  const hatPomGeo = new THREE.IcosahedronGeometry(0.058, 0);
+  const hatPomGeo = new THREE.SphereGeometry(0.06, 14, 10);
   geometries.push(hatPomGeo);
   const hatPom = new THREE.Mesh(hatPomGeo, santaHatTrimMat);
-  hatPom.position.set(0.215, 0.215, 0);
-  santaHatGroup.add(hatPom);
+  hatPom.position.copy(tipPosition);
+  santaHatTailPivot.add(hatPom);
 
-  // 8. Miniature launch exhaust / Winter frost puffs (6 tetrahedra = 24 tris; zero dots when idle!)
-  // Total scene geometry: 144 + 36 + 60 + 72 + 24 + 34 + 104 + 24 = 498 triangles (< 500 budget)
-  const puffGeo = new THREE.TetrahedronGeometry(0.038, 0);
+  // 8. Miniature launch exhaust / Winter frost puffs (8 octahedra; strictly ignition/launch only)
+  const puffGeo = new THREE.OctahedronGeometry(0.04, 0);
   geometries.push(puffGeo);
 
   const puffMat = new THREE.MeshBasicMaterial({
@@ -417,17 +567,17 @@ function createCapsuleRocketScene(
   materials.push(puffMat);
 
   const puffs: LaunchPuff[] = [];
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 8; i++) {
     const mesh = new THREE.Mesh(puffGeo, puffMat);
     mesh.visible = false;
     scene.add(mesh);
     puffs.push({
       mesh,
-      age: (i / 6) * 0.4,
-      life: 0.4,
-      vx: ((i % 3) - 1) * 0.18,
-      vy: -1.1 - (i % 2) * 0.3,
-      vz: (((i + 1) % 3) - 1) * 0.12,
+      age: (i / 8) * 0.42,
+      life: 0.42,
+      vx: ((i % 3) - 1) * 0.19,
+      vy: -1.12 - (i % 2) * 0.32,
+      vz: (((i + 1) % 3) - 1) * 0.13,
     });
   }
 
@@ -435,19 +585,24 @@ function createCapsuleRocketScene(
     renderer,
     scene,
     camera,
+    envRT,
     rocketGroup,
     hullMat,
+    noseCapMat,
     collarMat,
     finMat,
     finTrimMat,
     portholeRimMat,
     portholeGlassMat,
+    cockpitGlowMat,
     nozzleMat,
     nozzleCoreMat,
     flameOuterMat,
     flameInnerMat,
     flameGroup,
+    nozzleGroup,
     santaHatGroup,
+    santaHatTailPivot,
     santaHatTrimMat,
     santaHatCapMat,
     puffMat,
@@ -466,37 +621,41 @@ function applyThemeToCapsuleRocket(
   isDark: boolean,
 ): void {
   if (isDark) {
-    handle.hullMat.color.set('#E4E4E7');
-    handle.hullMat.metalness = 0.44;
-    handle.hullMat.roughness = 0.32;
-    handle.collarMat.color.set('#1C1C21');
-    handle.finMat.color.set('#D4D4D8');
-    handle.finTrimMat.color.set('#18181B');
+    handle.hullMat.color.set('#EAEAEF');
+    handle.hullMat.metalness = 0.62;
+    handle.hullMat.roughness = 0.24;
+    handle.noseCapMat.color.set('#FAFAFA');
+    handle.collarMat.color.set('#1C1C22');
+    handle.finMat.color.set('#D8D8E0');
+    handle.finTrimMat.color.set('#18181D');
     handle.portholeRimMat.color.set('#FAFAFA');
-    handle.portholeGlassMat.color.set('#28364A');
-    handle.nozzleMat.color.set('#27272A');
+    handle.portholeGlassMat.color.set('#1E2E42');
+    handle.nozzleMat.color.set('#27272E');
     handle.santaHatTrimMat.color.set('#FFFFFF');
     handle.santaHatTrimMat.emissiveIntensity = 0.14;
     handle.santaHatCapMat.color.set('#991B1B');
-    handle.hemiLight.intensity = 1.45;
-    handle.keyLight.intensity = 2.15;
-    handle.rimLight.intensity = 1.75;
+    handle.hemiLight.intensity = 1.3;
+    handle.keyLight.intensity = 2.25;
+    handle.rimLight.intensity = 1.9;
+    handle.scene.environmentIntensity = 0.88;
   } else {
-    handle.hullMat.color.set('#C4C4CC');
-    handle.hullMat.metalness = 0.48;
-    handle.hullMat.roughness = 0.36;
+    handle.hullMat.color.set('#C8C8D2');
+    handle.hullMat.metalness = 0.66;
+    handle.hullMat.roughness = 0.28;
+    handle.noseCapMat.color.set('#F4F4F6');
     handle.collarMat.color.set('#18181B');
-    handle.finMat.color.set('#9E9EA8');
-    handle.finTrimMat.color.set('#141417');
+    handle.finMat.color.set('#A4A4B0');
+    handle.finTrimMat.color.set('#141418');
     handle.portholeRimMat.color.set('#F4F4F5');
-    handle.portholeGlassMat.color.set('#1F2C3D');
-    handle.nozzleMat.color.set('#18181B');
+    handle.portholeGlassMat.color.set('#1B2838');
+    handle.nozzleMat.color.set('#18181D');
     handle.santaHatTrimMat.color.set('#FAFAFA');
     handle.santaHatTrimMat.emissiveIntensity = 0.05;
     handle.santaHatCapMat.color.set('#881318');
-    handle.hemiLight.intensity = 1.38;
-    handle.keyLight.intensity = 2.05;
-    handle.rimLight.intensity = 1.85;
+    handle.hemiLight.intensity = 1.2;
+    handle.keyLight.intensity = 2.1;
+    handle.rimLight.intensity = 1.95;
+    handle.scene.environmentIntensity = 0.78;
   }
 }
 
@@ -507,11 +666,15 @@ function resetCapsuleRocketInternalPose(
 ): void {
   handle.rocketGroup.position.set(0, 0.02, 0);
   handle.rocketGroup.rotation.set(0.08, 0, 0);
+  handle.nozzleGroup.rotation.set(0, 0, 0);
+  handle.santaHatTailPivot.rotation.set(0, 0, 0);
   handle.flameGroup.visible = false;
   handle.flameGroup.scale.set(1, 1, 1);
   handle.santaHatGroup.visible = isWinter;
-  handle.nozzleCoreMat.opacity = isHovered ? 0.48 : 0;
-  handle.thrusterLight.intensity = isHovered ? 0.9 : 0;
+  handle.cockpitGlowMat.opacity = isHovered ? 0.56 : 0.22;
+  handle.nozzleCoreMat.color.set('#FBBF24');
+  handle.nozzleCoreMat.opacity = isHovered ? 0.62 : 0.24;
+  handle.thrusterLight.intensity = isHovered ? 1.0 : 0.35;
   for (let i = 0; i < handle.puffs.length; i++) {
     const p = handle.puffs[i];
     p.mesh.visible = false;
@@ -529,11 +692,12 @@ function renderStaticCapsuleFrame(
 }
 
 /**
- * Live procedural Three.js 3D capsule studio rocket back-to-top button.
- * Compact Dieter Rams-inspired capsule with rounded dome, dark anodized waist,
- * three swept matte-platinum delta fins with dark bevel edges, delicate slate
- * porthole, Winter Mode snow cap + frost launch puffs, zero idle exhaust dots,
- * and a 5-state hidden-reset lifecycle that prevents any post-launch falling ghost.
+ * Live procedural Three.js 3D high-craft monochrome studio capsule rocket back-to-top button.
+ * Features a 28-segment sculpted fuselage with machined panel seams, circular chamfered
+ * convex-glass porthole with interior cockpit glow, airfoil swept fins with root fairings
+ * & wingtip pods, ribbed gimbal thruster bell, smooth curved Winter 3D Santa hat,
+ * cached RoomEnvironment PBR reflections, organic zero-G attitude float + periodic 12s roll,
+ * pre-flight hover pilot flame arming, and a 5-state hidden-reset liftoff lifecycle.
  */
 export default function RocketScrollTop() {
   const prefersReducedMotion = useSafeReducedMotion();
@@ -546,6 +710,7 @@ export default function RocketScrollTop() {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sceneHandleRef = useRef<CapsuleRocketSceneHandle | null>(null);
+  const elapsedRef = useRef(0);
   const ignitionTimerRef = useRef<number | null>(null);
   const launchTimerRef = useRef<number | null>(null);
   const resetRaf1Ref = useRef<number | null>(null);
@@ -566,7 +731,14 @@ export default function RocketScrollTop() {
 
   useEffect(() => {
     hoveredRef.current = hovered;
-  }, [hovered]);
+    if (prefersReducedMotion && sceneHandleRef.current) {
+      renderStaticCapsuleFrame(
+        sceneHandleRef.current,
+        hovered,
+        winterRef.current,
+      );
+    }
+  }, [hovered, prefersReducedMotion]);
 
   useEffect(() => {
     stateRef.current = rocketState;
@@ -747,6 +919,7 @@ export default function RocketScrollTop() {
       for (const mat of handle.materials) {
         mat.dispose();
       }
+      handle.envRT?.dispose();
       handle.renderer.dispose();
       sceneHandleRef.current = null;
     };
@@ -775,7 +948,6 @@ export default function RocketScrollTop() {
 
     let rafId: number | null = null;
     let lastTime = performance.now();
-    let elapsed = 0;
 
     const step = (now: number) => {
       rafId = null;
@@ -783,7 +955,8 @@ export default function RocketScrollTop() {
 
       const dt = Math.min(Math.max((now - lastTime) / 1000, 0.001), 0.05);
       lastTime = now;
-      elapsed += dt;
+      elapsedRef.current += dt;
+      const elapsed = elapsedRef.current;
 
       const currentState = stateRef.current;
       const isHovered = hoveredRef.current;
@@ -791,71 +964,108 @@ export default function RocketScrollTop() {
 
       handle.santaHatGroup.visible = isWinter;
 
+      const smooth = (rate: number) => 1 - Math.exp(-rate * dt);
+
       if (currentState === 'igniting') {
         const jitterX = Math.sin(elapsed * 72) * 0.026;
         const jitterZ = Math.cos(elapsed * 60) * 0.02;
         handle.rocketGroup.position.set(jitterX, -0.09, jitterZ);
         handle.rocketGroup.rotation.y +=
-          (0 - handle.rocketGroup.rotation.y) * Math.min(1, dt * 14);
+          (0 - handle.rocketGroup.rotation.y) * smooth(14);
         handle.rocketGroup.rotation.x +=
-          (0.04 - handle.rocketGroup.rotation.x) * Math.min(1, dt * 12);
+          (0.04 - handle.rocketGroup.rotation.x) * smooth(12);
+        handle.rocketGroup.rotation.z +=
+          (0 - handle.rocketGroup.rotation.z) * smooth(14);
+        handle.nozzleGroup.rotation.z = Math.sin(elapsed * 52) * 0.06;
+        handle.santaHatTailPivot.rotation.z = -0.12 + Math.sin(elapsed * 42) * 0.06;
       } else if (currentState === 'launching') {
         handle.rocketGroup.position.x *= 0.85;
         handle.rocketGroup.position.y +=
-          (0.07 - handle.rocketGroup.position.y) * Math.min(1, dt * 10);
+          (0.07 - handle.rocketGroup.position.y) * smooth(10);
         handle.rocketGroup.position.z = 0;
         handle.rocketGroup.rotation.y +=
-          (0 - handle.rocketGroup.rotation.y) * Math.min(1, dt * 14);
+          (0 - handle.rocketGroup.rotation.y) * smooth(14);
         handle.rocketGroup.rotation.x +=
-          (0.02 - handle.rocketGroup.rotation.x) * Math.min(1, dt * 10);
-      } else if (isHovered) {
-        const targetRotY =
-          Math.round(handle.rocketGroup.rotation.y / (Math.PI * 2)) *
-          (Math.PI * 2);
-        handle.rocketGroup.rotation.y +=
-          (targetRotY - handle.rocketGroup.rotation.y) * Math.min(1, dt * 9);
-        handle.rocketGroup.rotation.x +=
-          (0.06 - handle.rocketGroup.rotation.x) * Math.min(1, dt * 8);
-        handle.rocketGroup.position.x *= 0.85;
-        handle.rocketGroup.position.y +=
-          (0.06 +
-            Math.sin(elapsed * 2.8) * 0.025 -
-            handle.rocketGroup.position.y) *
-          Math.min(1, dt * 8);
+          (0.02 - handle.rocketGroup.rotation.x) * smooth(10);
+        handle.rocketGroup.rotation.z +=
+          (0 - handle.rocketGroup.rotation.z) * smooth(14);
+        handle.nozzleGroup.rotation.z = 0;
+        handle.santaHatTailPivot.rotation.z +=
+          (-0.22 - handle.santaHatTailPivot.rotation.z) * smooth(10);
       } else {
-        // Calm studio bob + gentle turn
-        handle.rocketGroup.rotation.y += dt * 0.52;
+        const pose = computeRocketIdlePose(elapsed, isHovered);
+        const lerpRate = isHovered ? 11 : 6.5;
+        const k = smooth(lerpRate);
+
+        handle.rocketGroup.position.x +=
+          (pose.posX - handle.rocketGroup.position.x) * k;
+        handle.rocketGroup.position.y +=
+          (pose.posY - handle.rocketGroup.position.y) * k;
+        handle.rocketGroup.position.z *= 0.85;
         handle.rocketGroup.rotation.x +=
-          (0.09 - handle.rocketGroup.rotation.x) * Math.min(1, dt * 5);
-        handle.rocketGroup.position.x *= 0.9;
-        handle.rocketGroup.position.y = Math.sin(elapsed * 1.9) * 0.06;
+          (pose.rotX - handle.rocketGroup.rotation.x) * k;
+        handle.rocketGroup.rotation.z +=
+          (pose.rotZ - handle.rocketGroup.rotation.z) * k;
+
+        // Shortest-arc wrap when rolling or returning to upright hover lock
+        let deltaY = pose.rotY - handle.rocketGroup.rotation.y;
+        while (deltaY > Math.PI) deltaY -= Math.PI * 2;
+        while (deltaY < -Math.PI) deltaY += Math.PI * 2;
+        handle.rocketGroup.rotation.y += deltaY * (pose.isRolling ? smooth(14) : k);
+
+        // Subtle gimbal engine micro-check on hover or calm neutral in zero-G idle
+        const targetGimbal = isHovered
+          ? Math.sin(elapsed * 8.5) * 0.085
+          : Math.sin(elapsed * 0.92) * 0.03;
+        handle.nozzleGroup.rotation.z +=
+          (targetGimbal - handle.nozzleGroup.rotation.z) * smooth(10);
+
+        handle.santaHatTailPivot.rotation.z +=
+          (pose.hatSwayZ - handle.santaHatTailPivot.rotation.z) * smooth(8);
       }
 
-      // Nozzle inner glow (hover & launch) and sleek teardrop flame (launch only)
+      // Nozzle glow, cockpit telemetry glow & thruster flame choreography
       const firing =
         currentState === 'igniting' || currentState === 'launching';
-      handle.flameGroup.visible = firing;
 
       if (firing) {
+        handle.flameGroup.visible = true;
         const flicker = 0.92 + Math.sin(elapsed * 62) * 0.14;
-        const thrustScale = currentState === 'launching' ? 1.38 : 1.0;
+        const thrustScale = currentState === 'launching' ? 1.38 : 1.04;
         handle.flameGroup.scale.set(
           0.95 + Math.sin(elapsed * 48) * 0.06,
           thrustScale * flicker,
           0.95 + Math.cos(elapsed * 48) * 0.06,
         );
+        handle.flameOuterMat.color.set('#F59E0B');
+        handle.flameOuterMat.opacity = 0.9;
         handle.nozzleCoreMat.color.set('#FEF3C7');
-        handle.nozzleCoreMat.opacity = 0.95;
+        handle.nozzleCoreMat.opacity = 0.96;
+        handle.cockpitGlowMat.color.set('#FEF3C7');
+        handle.cockpitGlowMat.opacity = 0.72;
         handle.thrusterLight.intensity =
-          currentState === 'launching' ? 2.8 : 2.1;
+          currentState === 'launching' ? 2.9 : 2.2;
       } else if (isHovered) {
-        handle.nozzleCoreMat.color.set('#FBBF24');
-        handle.nozzleCoreMat.opacity = 0.44 + Math.sin(elapsed * 5) * 0.1;
-        handle.thrusterLight.intensity = 1.05;
+        // Pre-flight arming: compact flickering pilot flame cone + bright cockpit glow
+        handle.flameGroup.visible = true;
+        const pilotFlicker = 0.88 + Math.sin(elapsed * 44) * 0.16;
+        handle.flameGroup.scale.set(0.64, 0.46 * pilotFlicker, 0.64);
+        handle.flameOuterMat.color.set('#F59E0B');
+        handle.flameOuterMat.opacity = 0.74;
+        handle.nozzleCoreMat.color.set('#FDE68A');
+        handle.nozzleCoreMat.opacity = 0.74 + Math.sin(elapsed * 18) * 0.1;
+        handle.cockpitGlowMat.color.set('#BAE6FD');
+        handle.cockpitGlowMat.opacity = 0.56 + Math.sin(elapsed * 7) * 0.08;
+        handle.thrusterLight.intensity = 1.25;
       } else {
-        // Completely clean idle: zero glow bleed and zero floating dots
-        handle.nozzleCoreMat.opacity = 0;
-        handle.thrusterLight.intensity = 0;
+        // Calm zero-G standby: soft breathing warm pilot core deep inside nozzle, zero dots
+        const idlePose = computeRocketIdlePose(elapsed, false);
+        handle.flameGroup.visible = false;
+        handle.nozzleCoreMat.color.set('#F59E0B');
+        handle.nozzleCoreMat.opacity = idlePose.pilotGlow;
+        handle.cockpitGlowMat.color.set('#93C5FD');
+        handle.cockpitGlowMat.opacity = 0.2 + idlePose.pilotGlow * 0.28;
+        handle.thrusterLight.intensity = 0.35 + idlePose.pilotGlow * 0.5;
       }
 
       // Miniature exhaust / Winter frost puffs: STRICTLY on ignition & launch only
@@ -911,7 +1121,7 @@ export default function RocketScrollTop() {
         cancelAnimationFrame(rafId);
       }
     };
-  }, [presentation.shouldRenderLoop, prefersReducedMotion, hovered]);
+  }, [presentation.shouldRenderLoop, prefersReducedMotion]);
 
   const handleLaunch = () => {
     if (rocketState !== 'visible') return;
@@ -983,7 +1193,7 @@ export default function RocketScrollTop() {
         data-winter-mode={isChristmasEnabled ? 'on' : 'off'}
         data-winter-hat={isChristmasEnabled ? 'santa-3d' : 'none'}
         data-rocket-renderer={webglFailed ? 'fallback' : 'webgl'}
-        className="relative flex h-[82px] w-[58px] cursor-pointer items-center justify-center border-0 bg-transparent p-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] sm:h-[96px] sm:w-[68px]"
+        className="relative flex h-[86px] w-[62px] cursor-pointer items-center justify-center border-0 bg-transparent p-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] sm:h-[104px] sm:w-[74px]"
       >
         {webglFailed ? (
           <Rocket
@@ -994,8 +1204,8 @@ export default function RocketScrollTop() {
         ) : (
           <canvas
             ref={canvasRef}
-            width={68}
-            height={96}
+            width={74}
+            height={104}
             aria-hidden="true"
             className="block h-full w-full bg-transparent"
           />

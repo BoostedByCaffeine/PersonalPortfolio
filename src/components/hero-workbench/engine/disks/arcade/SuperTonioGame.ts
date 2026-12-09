@@ -203,6 +203,9 @@ export class SuperTonioGame implements DiskApp {
   private cameraX = 0;
   private blinkPhase = 0;
   private keys = new Set<string>();
+  private cachedSkyCtx: CanvasRenderingContext2D | null = null;
+  private cachedSkyKey = '';
+  private cachedSkyGrad: CanvasGradient | null = null;
 
   public init(_ctx: CanvasRenderingContext2D, audio: AudioSynth): void {
     this.audio = audio;
@@ -788,16 +791,26 @@ export class SuperTonioGame implements DiskApp {
   public render(ctx: CanvasRenderingContext2D): void {
     ctx.save();
 
-    // Sky backdrop gradient
-    const skyGrad = ctx.createLinearGradient(
-      0,
-      ARCADE_PLAYFIELD_Y,
-      0,
-      ARCADE_PLAYFIELD_Y + ARCADE_PLAYFIELD_HEIGHT,
-    );
-    skyGrad.addColorStop(0, this.stage.skyTop);
-    skyGrad.addColorStop(1, this.stage.skyBottom);
-    ctx.fillStyle = skyGrad;
+    // Sky backdrop gradient (cached per stage/context to avoid 60fps gradient allocations)
+    const skyKey = `${this.stage.skyTop}|${this.stage.skyBottom}`;
+    if (
+      !this.cachedSkyGrad ||
+      this.cachedSkyCtx !== ctx ||
+      this.cachedSkyKey !== skyKey
+    ) {
+      const grad = ctx.createLinearGradient(
+        0,
+        ARCADE_PLAYFIELD_Y,
+        0,
+        ARCADE_PLAYFIELD_Y + ARCADE_PLAYFIELD_HEIGHT,
+      );
+      grad.addColorStop(0, this.stage.skyTop);
+      grad.addColorStop(1, this.stage.skyBottom);
+      this.cachedSkyCtx = ctx;
+      this.cachedSkyKey = skyKey;
+      this.cachedSkyGrad = grad;
+    }
+    ctx.fillStyle = this.cachedSkyGrad;
     ctx.fillRect(
       0,
       ARCADE_PLAYFIELD_Y,

@@ -41,9 +41,12 @@ import { deductFefoBatch } from '../components/hero-workbench/engine/disks/portf
 import { IdleBiosApp } from '../components/hero-workbench/engine/disks/IdleBiosApp';
 import {
   acquireResilientWebGLContext,
+  clearWebGLSafeTier,
   computeWorkbenchFrameDecision,
   computeWorkbenchQualityProfile,
   isSoftwareRendererName,
+  recordWebGLContextLoss,
+  shouldUseSafeWebGLTier,
   type MinimalCanvasLike,
 } from '../components/hero-workbench/scene/webglContext';
 import { CERTIFICATES } from '../data/certificates';
@@ -699,16 +702,16 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
     devicePixelRatio: 2,
     hardwareConcurrency: 8,
   });
-  assert.equal(desktop.dprCap, 1.75);
-  assert.equal(desktop.enableShadows, false);
-  assert.equal(desktop.shadowMapSize, 512);
+  assert.equal(desktop.dprCap, 2.0);
+  assert.equal(desktop.enableShadows, true);
+  assert.equal(desktop.shadowMapSize, 2048);
   assert.equal(desktop.useEnvironmentMap, true);
   assert.equal(desktop.idleTargetFps, 0);
-  assert.equal(desktop.maxAnisotropy, 8);
+  assert.equal(desktop.maxAnisotropy, 16);
   assert.equal(desktop.crtSupersampleScale, 1.6);
   assert.equal(desktop.activeSoftwareCooldownMs, 0);
 
-  // Quad-core laptop disables PMREM while preserving crisp 1.5x DPR, 8x anisotropy & 1024x768 CRT supersampling
+  // Quad-core desktop hardware WebGL2 retains studio 2x DPR, 16x anisotropy, baked 2048 shadows & PBR reflections
   const quadCore = computeWorkbenchQualityProfile({
     isSoftwareGl: false,
     isWebGL2: true,
@@ -716,12 +719,32 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
     devicePixelRatio: 2,
     hardwareConcurrency: 4,
   });
-  assert.equal(quadCore.dprCap, 1.5);
-  assert.equal(quadCore.enableShadows, false);
-  assert.equal(quadCore.useEnvironmentMap, false);
+  assert.equal(quadCore.dprCap, 2.0);
+  assert.equal(quadCore.enableShadows, true);
+  assert.equal(quadCore.shadowMapSize, 2048);
+  assert.equal(quadCore.useEnvironmentMap, true);
   assert.equal(quadCore.idleTargetFps, 0);
-  assert.equal(quadCore.maxAnisotropy, 8);
+  assert.equal(quadCore.maxAnisotropy, 16);
   assert.equal(quadCore.crtSupersampleScale, 1.6);
+
+  // Non-sticky safe-tier session counter: single transient loss does NOT disable MSAA; 2+ losses activate safe tier
+  const memStore = new Map<string, string>();
+  const mockSessionStorage = {
+    getItem: (k: string) => memStore.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      memStore.set(k, v);
+    },
+    removeItem: (k: string) => {
+      memStore.delete(k);
+    },
+  };
+  assert.equal(shouldUseSafeWebGLTier(mockSessionStorage), false);
+  assert.equal(recordWebGLContextLoss(mockSessionStorage), 1);
+  assert.equal(shouldUseSafeWebGLTier(mockSessionStorage), false);
+  assert.equal(recordWebGLContextLoss(mockSessionStorage), 2);
+  assert.equal(shouldUseSafeWebGLTier(mockSessionStorage), true);
+  clearWebGLSafeTier(mockSessionStorage);
+  assert.equal(shouldUseSafeWebGLTier(mockSessionStorage), false);
 
   // WebGL1 fallback stays conservative (1x DPR, 1x CRT, no shadows) to protect NPOT compatibility
   const webgl1 = computeWorkbenchQualityProfile({
@@ -776,9 +799,9 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
     devicePixelRatio: 3,
     hardwareConcurrency: 6,
   });
-  assert.equal(mobile.dprCap, 1.5);
+  assert.equal(mobile.dprCap, 1.75);
   assert.equal(mobile.enableShadows, false);
-  assert.equal(mobile.useEnvironmentMap, false);
+  assert.equal(mobile.useEnvironmentMap, true);
   assert.equal(mobile.idleTargetFps, 0);
   assert.equal(mobile.maxAnisotropy, 8);
   assert.equal(mobile.crtSupersampleScale, 1.6);

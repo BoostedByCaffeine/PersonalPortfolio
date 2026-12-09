@@ -6,6 +6,7 @@ export interface CrtMaterialHandle {
   setTint: (hexColor: string) => void;
   setTime: (elapsedSeconds: number) => void;
   setScanlineIntensity: (intensity: number) => void;
+  setCloseUpMode: (isCloseUp: boolean) => void;
   markDirty: () => void;
   dispose: () => void;
 }
@@ -42,9 +43,12 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
     vec3 tinted = mix(baseColor, baseColor * uTint * 1.08, 0.30);
     vec3 color = mix(baseColor, tinted, smoothstep(0.05, 0.32, lum));
 
-    // Fine 240-line horizontal scanline grille (softened at overview distance to eliminate moire)
+    // Fine 240-line horizontal scanline grille with screen-space derivative Nyquist attenuation
+    // to completely eliminate overview moire/banding while staying razor-sharp up close
+    float scanlineCyclesPerPixel = fwidth(vUv.y) * 240.0;
+    float nyquistFade = 1.0 - smoothstep(0.28, 0.72, scanlineCyclesPerPixel);
     float scanlineWave = sin(vUv.y * 240.0 * 3.14159265 * 2.0);
-    float scanMask = 1.0 - (uScanlineIntensity * (0.5 - 0.5 * scanlineWave));
+    float scanMask = 1.0 - (uScanlineIntensity * nyquistFade * (0.5 - 0.5 * scanlineWave));
     color *= scanMask;
 
     // Soft glass edge vignette
@@ -98,6 +102,8 @@ export function createCrtMaterial(
     toneMapped: false,
   });
 
+  let isCloseUpMode = false;
+
   return {
     material,
     texture,
@@ -109,6 +115,16 @@ export function createCrtMaterial(
     },
     setScanlineIntensity(intensity: number) {
       material.uniforms.uScanlineIntensity.value = intensity;
+    },
+    setCloseUpMode(isCloseUp: boolean) {
+      if (isCloseUpMode === isCloseUp) return;
+      isCloseUpMode = isCloseUp;
+      const shouldUseMipmaps = useMipmaps && !isCloseUp;
+      texture.generateMipmaps = shouldUseMipmaps;
+      texture.minFilter = shouldUseMipmaps
+        ? THREE.LinearMipmapLinearFilter
+        : THREE.LinearFilter;
+      texture.needsUpdate = true;
     },
     markDirty() {
       texture.needsUpdate = true;

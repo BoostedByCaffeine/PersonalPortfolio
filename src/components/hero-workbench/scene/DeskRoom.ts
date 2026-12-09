@@ -8,7 +8,7 @@ export const STUDIO_FLOOR_Y = -1.62;
  * Generates a realistic warm dark-oak wood plank floor texture with staggered seams
  * and natural tonal plank variation for the enclosed studio room.
  */
-function createWoodFloorTexture(): THREE.CanvasTexture {
+function createWoodFloorTexture(maxAnisotropy = 8): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
@@ -73,7 +73,10 @@ function createWoodFloorTexture(): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(4, 4);
-  tex.anisotropy = 4;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = Math.max(1, maxAnisotropy);
   tex.needsUpdate = true;
   return tex;
 }
@@ -88,6 +91,7 @@ export function buildStudioRoomArchitecture(
   wallBackdropMat: THREE.MeshStandardMaterial,
   trackers: DecorTrackers,
   enableShadows: boolean,
+  maxAnisotropy = 8,
 ): THREE.Group {
   const group = new THREE.Group();
 
@@ -131,7 +135,7 @@ export function buildStudioRoomArchitecture(
     }),
   );
 
-  const woodFloorTex = trackers.trackTex(createWoodFloorTexture());
+  const woodFloorTex = trackers.trackTex(createWoodFloorTexture(maxAnisotropy));
   const woodFloorMat = trackers.trackMat(
     new THREE.MeshStandardMaterial({
       map: woodFloorTex,

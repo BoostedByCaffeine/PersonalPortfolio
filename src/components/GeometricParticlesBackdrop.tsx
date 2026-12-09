@@ -8,6 +8,10 @@ import {
   type GeometricParticle,
   type ProjectedPoint,
 } from '../lib/particles';
+import {
+  WORKBENCH_ACTIVITY_EVENT,
+  type WorkbenchActivityDetail,
+} from '../lib/telemetry';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import { KONAMI_BURST_EVENT } from '../lib/witty';
 
@@ -62,6 +66,7 @@ export default function GeometricParticlesBackdrop() {
     let isDark = readDocumentDarkTheme();
     let isHidden = document.hidden;
     let isModalOpen = hasOpenDialogModal();
+    let isMobileArcadePlaying = false;
     let rafId: number | null = null;
     let scrollSyncRafId: number | null = null;
     let lastTime = performance.now();
@@ -303,7 +308,11 @@ export default function GeometricParticlesBackdrop() {
     };
 
     const canAnimate = () =>
-      !isHidden && !prefersReducedMotion && !isHeroCoveringViewport && !isModalOpen;
+      !isHidden &&
+      !prefersReducedMotion &&
+      !isHeroCoveringViewport &&
+      !isModalOpen &&
+      !isMobileArcadePlaying;
 
     const tick = (now: number) => {
       rafId = null;
@@ -426,11 +435,21 @@ export default function GeometricParticlesBackdrop() {
       syncLoop();
     };
 
+    const handleWorkbenchActivity = (event: Event) => {
+      const detail = (event as CustomEvent<WorkbenchActivityDetail>).detail;
+      const nextPaused = Boolean(detail?.playing && detail?.mobile);
+      if (nextPaused !== isMobileArcadePlaying) {
+        isMobileArcadePlaying = nextPaused;
+        syncLoop();
+      }
+    };
+
     window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerleave', handlePointerLeave, { passive: true });
     window.addEventListener('resize', handleResize, { passive: true });
     window.addEventListener(KONAMI_BURST_EVENT, handleKonamiBurst);
+    window.addEventListener(WORKBENCH_ACTIVITY_EVENT, handleWorkbenchActivity);
     document.addEventListener('visibilitychange', handleVisibility);
     canvas.addEventListener('contextlost', handleCanvasContextLost);
     canvas.addEventListener('contextrestored', handleCanvasContextRestored);
@@ -451,6 +470,7 @@ export default function GeometricParticlesBackdrop() {
       window.removeEventListener('pointerleave', handlePointerLeave);
       window.removeEventListener('resize', handleResize);
       window.removeEventListener(KONAMI_BURST_EVENT, handleKonamiBurst);
+      window.removeEventListener(WORKBENCH_ACTIVITY_EVENT, handleWorkbenchActivity);
       document.removeEventListener('visibilitychange', handleVisibility);
       canvas.removeEventListener('contextlost', handleCanvasContextLost);
       canvas.removeEventListener('contextrestored', handleCanvasContextRestored);

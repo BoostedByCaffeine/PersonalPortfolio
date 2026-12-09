@@ -3,8 +3,87 @@ export const SCROLL_RESET_TOP_THRESHOLD = 80;
 export const ROCKET_IGNITION_MS = 160;
 export const ROCKET_LAUNCH_MS = 680;
 export const ROCKET_TOTAL_LIFTOFF_MS = ROCKET_IGNITION_MS + ROCKET_LAUNCH_MS;
-export const ROCKET_MAX_TRIANGLE_BUDGET = 500;
-export const ROCKET_ESTIMATED_TRIANGLES = 498;
+export const ROCKET_MAX_TRIANGLE_BUDGET = 4000;
+export const ROCKET_ESTIMATED_TRIANGLES = 3368;
+export const ROCKET_ROLL_PERIOD_S = 12;
+export const ROCKET_ROLL_DURATION_S = 1.35;
+
+export interface RocketIdlePose {
+  posX: number;
+  posY: number;
+  rotX: number;
+  rotY: number;
+  rotZ: number;
+  hatSwayZ: number;
+  pilotGlow: number;
+  isRolling: boolean;
+}
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+/**
+ * Computes deterministic target pose for the 3D capsule rocket in idle zero-G hover
+ * or pre-flight hover arming:
+ * - Idle: organic figure-8 Lissajous float, front-preserving attitude sway (±21° yaw
+ *   so the circular glass porthole stays facing the viewer), smooth 360° telemetry roll
+ *   every 12s, soft Santa hat secondary sway, and breathing warm nozzle pilot core.
+ * - Hover: crisp upright launch lock, subtle high-frequency pre-ignition micro-rumble,
+ *   and elevated pilot thruster glow ready for liftoff.
+ */
+export function computeRocketIdlePose(
+  elapsedSec: number,
+  isHovered: boolean,
+): RocketIdlePose {
+  const t = Number.isFinite(elapsedSec) && elapsedSec >= 0 ? elapsedSec : 0;
+
+  if (isHovered) {
+    return {
+      posX: Math.sin(t * 58) * 0.009,
+      posY: 0.075 + Math.sin(t * 3.4) * 0.018,
+      rotX: 0.045,
+      rotY: 0,
+      rotZ: Math.cos(t * 46) * 0.012,
+      hatSwayZ: Math.sin(t * 14) * 0.04,
+      pilotGlow: 0.72 + Math.sin(t * 18) * 0.12,
+      isRolling: false,
+    };
+  }
+
+  const cycleTime = t % ROCKET_ROLL_PERIOD_S;
+  const rollStart = ROCKET_ROLL_PERIOD_S - ROCKET_ROLL_DURATION_S;
+  let rollYaw = 0;
+  let rollBank = 0;
+  let isRolling = false;
+
+  if (cycleTime >= rollStart) {
+    const u = Math.min(1, Math.max(0, (cycleTime - rollStart) / ROCKET_ROLL_DURATION_S));
+    rollYaw = easeInOutCubic(u) * Math.PI * 2;
+    rollBank = Math.sin(u * Math.PI) * 0.14;
+    isRolling = true;
+  }
+
+  const posX = Math.sin(t * 0.92) * 0.028;
+  const posY = 0.02 + Math.sin(t * 1.84) * 0.062;
+  const rotX = 0.08 + Math.cos(t * 1.25) * 0.055;
+  const baseYaw = Math.sin(t * 0.78) * 0.36;
+  const rotY = baseYaw + rollYaw;
+  const rotZ = -Math.cos(t * 0.92) * 0.055 + rollBank;
+  const hatSwayZ = Math.sin(t * 1.84 - 0.55) * 0.08 - rotZ * 0.45;
+  const pilotGlow = 0.22 + 0.14 * (0.5 + 0.5 * Math.sin(t * 2.6));
+
+  return {
+    posX,
+    posY,
+    rotX,
+    rotY,
+    rotZ,
+    hatSwayZ,
+    pilotGlow,
+    isRolling,
+  };
+}
 
 export type RocketScrollState =
   | 'hidden'

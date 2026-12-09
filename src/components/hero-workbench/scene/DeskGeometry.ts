@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { resolveAssetUrl } from '../../../lib/imageLoader';
 import {
   DISK_MANIFEST,
@@ -77,6 +78,8 @@ export interface DeskRig {
   diskEntries: Map<DiskId, DiskRigEntry>;
   wallFrames: WallFrameRigEntry[];
   interactiveMeshes: THREE.Object3D[];
+  /** Prop groups eligible for automatic camera-frustum culling in locked mobileMode */
+  mobileCullableObjects: THREE.Object3D[];
   dispose: () => void;
 }
 
@@ -122,12 +125,12 @@ function createFloppyLabelTexture(
   maxAnisotropy: number,
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 768;
+  canvas.height = 768;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    // Draw at 2x resolution over the exact 256×256 archival sticker layout
-    ctx.scale(2, 2);
+    // Draw at 3x resolution over the exact 256×256 archival sticker layout for crisp oblique typography
+    ctx.scale(3, 3);
 
     // Crisp matte monochrome paper sticker
     ctx.fillStyle = '#F7F7F8';
@@ -425,7 +428,7 @@ export function buildDeskRig(
 
   // Front machined chamfer strip
   const deskFrontEdge = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(6.8, 0.025, 0.03)),
+    trackGeo(new RoundedBoxGeometry(6.8, 0.025, 0.03, 2, 0.005)),
     deskTrimMat,
   );
   deskFrontEdge.position.set(0, -0.015, 1.375);
@@ -441,7 +444,7 @@ export function buildDeskRig(
 
   // Swivel pedestal base
   const standBase = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.46, 0.52, 0.05, 28)),
+    trackGeo(new THREE.CylinderGeometry(0.46, 0.52, 0.05, 36)),
     chassisMidMat,
   );
   standBase.position.set(0, 0.025, 0.02);
@@ -450,17 +453,17 @@ export function buildDeskRig(
   monitorGroup.add(standBase);
 
   const standNeck = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.44, 0.14, 0.36)),
+    trackGeo(new RoundedBoxGeometry(0.44, 0.14, 0.36, 2, 0.012)),
     bezelInnerMat,
   );
   standNeck.position.set(0, 0.11, -0.02);
   standNeck.castShadow = enableShadows;
   monitorGroup.add(standNeck);
 
-  // Main outer CRT casing
+  // Main outer CRT casing (chamfered studio silhouette eliminates 1px box jaggies)
   const bodyCenterY = 0.72;
   const outerCasing = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.42, 1.12, 0.64)),
+    trackGeo(new RoundedBoxGeometry(1.42, 1.12, 0.64, 3, 0.026)),
     chassisDarkMat,
   );
   outerCasing.position.set(0, bodyCenterY, -0.02);
@@ -470,42 +473,42 @@ export function buildDeskRig(
 
   // Tapered CRT rear tube housing
   const rearHousing = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.06, 0.84, 0.42)),
+    trackGeo(new RoundedBoxGeometry(1.06, 0.84, 0.42, 3, 0.022)),
     chassisMidMat,
   );
   rearHousing.position.set(0, bodyCenterY + 0.02, -0.52);
   rearHousing.castShadow = enableShadows;
   monitorGroup.add(rearHousing);
 
-  // Recessed front frame bezel surround (4 sharp bars around the 4:3 screen)
+  // Recessed front frame bezel surround (4 chamfered studio bars around the 4:3 screen)
   const screenW = 1.14;
   const screenH = 0.855; // exact 4:3 (1.14 / 0.855 = 1.3333)
   const screenCenterY = bodyCenterY + 0.025;
   const screenFrontZ = 0.305;
 
   const bezelTop = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.36, 0.12, 0.06)),
+    trackGeo(new RoundedBoxGeometry(1.36, 0.12, 0.06, 2, 0.009)),
     chassisMidMat,
   );
   bezelTop.position.set(0, screenCenterY + screenH / 2 + 0.055, screenFrontZ - 0.005);
   monitorGroup.add(bezelTop);
 
   const bezelBottom = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.36, 0.16, 0.06)),
+    trackGeo(new RoundedBoxGeometry(1.36, 0.16, 0.06, 2, 0.009)),
     chassisMidMat,
   );
   bezelBottom.position.set(0, screenCenterY - screenH / 2 - 0.075, screenFrontZ - 0.005);
   monitorGroup.add(bezelBottom);
 
   const bezelLeft = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.11, screenH + 0.02, 0.06)),
+    trackGeo(new RoundedBoxGeometry(0.11, screenH + 0.02, 0.06, 2, 0.009)),
     chassisMidMat,
   );
   bezelLeft.position.set(-(screenW / 2 + 0.055), screenCenterY, screenFrontZ - 0.005);
   monitorGroup.add(bezelLeft);
 
   const bezelRight = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.11, screenH + 0.02, 0.06)),
+    trackGeo(new RoundedBoxGeometry(0.11, screenH + 0.02, 0.06, 2, 0.009)),
     chassisMidMat,
   );
   bezelRight.position.set(screenW / 2 + 0.055, screenCenterY, screenFrontZ - 0.005);
@@ -531,7 +534,7 @@ export function buildDeskRig(
 
   // Brushed aluminum nameplate & subtle power LED on lower bezel
   const badgePlate = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.22, 0.026, 0.015)),
+    trackGeo(new RoundedBoxGeometry(0.22, 0.026, 0.015, 2, 0.003)),
     brushedAluminumMat,
   );
   badgePlate.position.set(0, screenCenterY - screenH / 2 - 0.078, screenFrontZ + 0.024);
@@ -581,7 +584,7 @@ export function buildDeskRig(
   driveGroup.rotation.y = -0.14;
 
   const driveBody = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.56, 0.30, 0.54)),
+    trackGeo(new RoundedBoxGeometry(0.56, 0.30, 0.54, 3, 0.016)),
     chassisDarkMat,
   );
   driveBody.position.set(0, 0.15, 0);
@@ -590,7 +593,7 @@ export function buildDeskRig(
   driveGroup.add(driveBody);
 
   const driveFaceplate = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.52, 0.24, 0.03)),
+    trackGeo(new RoundedBoxGeometry(0.52, 0.24, 0.03, 2, 0.006)),
     chassisMidMat,
   );
   driveFaceplate.position.set(0, 0.15, 0.265);
@@ -678,11 +681,11 @@ export function buildDeskRig(
   root.add(trayGroup);
   addContactShadow(1.65, 0.35, 0.64, 0.84);
 
-  // Shared floppy disk sub-geometries (low draw-call footprint)
-  const diskShellGeo = trackGeo(new THREE.BoxGeometry(0.36, 0.38, 0.024));
-  const diskShutterGeo = trackGeo(new THREE.BoxGeometry(0.17, 0.115, 0.028));
+  // Shared chamfered floppy disk sub-geometries (low draw-call footprint)
+  const diskShellGeo = trackGeo(new RoundedBoxGeometry(0.36, 0.38, 0.024, 2, 0.004));
+  const diskShutterGeo = trackGeo(new RoundedBoxGeometry(0.17, 0.115, 0.028, 2, 0.003));
   const diskLabelGeo = trackGeo(new THREE.PlaneGeometry(0.285, 0.215));
-  const diskEdgeStripGeo = trackGeo(new THREE.BoxGeometry(0.355, 0.018, 0.026));
+  const diskEdgeStripGeo = trackGeo(new RoundedBoxGeometry(0.355, 0.018, 0.026, 2, 0.003));
 
   const diskEntries = new Map<DiskId, DiskRigEntry>();
 
@@ -786,7 +789,15 @@ export function buildDeskRig(
       }),
     );
     const outerFrame = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(frame.width + 0.08, frame.height + 0.08, 0.045)),
+      trackGeo(
+        new RoundedBoxGeometry(
+          frame.width + 0.08,
+          frame.height + 0.08,
+          0.045,
+          2,
+          0.007,
+        ),
+      ),
       borderMat,
     );
     outerFrame.castShadow = enableShadows;
@@ -896,6 +907,7 @@ export function buildDeskRig(
       wallBackdropMat,
       propTrackers,
       enableShadows,
+      maxAnisotropy,
     ),
   );
 
@@ -986,37 +998,82 @@ export function buildDeskRig(
   // =========================================================================
   // 8. FLIP-TOP CASE, DESK MAT, INPUTS, SPEAKERS, SHELF BOOKS, DAISY, JJK WALL & STICKERS
   // =========================================================================
-  root.add(buildFlipTopFloppyCase(propMaterials, propTrackers, enableShadows));
-  root.add(buildStudioDeskMat(propTrackers, enableShadows));
-  root.add(buildFloatingWallShelf(propMaterials, propTrackers, enableShadows));
-  root.add(buildStudioSpeakers(propMaterials, propTrackers, enableShadows));
+  const flipTopCase = buildFlipTopFloppyCase(
+    propMaterials,
+    propTrackers,
+    enableShadows,
+  );
+  root.add(flipTopCase);
+
+  const deskMat = buildStudioDeskMat(propTrackers, enableShadows);
+  root.add(deskMat);
+
+  const wallShelf = buildFloatingWallShelf(
+    propMaterials,
+    propTrackers,
+    enableShadows,
+  );
+  root.add(wallShelf);
+
+  const studioSpeakers = buildStudioSpeakers(
+    propMaterials,
+    propTrackers,
+    enableShadows,
+  );
+  root.add(studioSpeakers);
+
   root.add(buildCrtStickyNotes(propTrackers, maxAnisotropy));
 
   const daisy = buildPottedDaisy(propTrackers, enableShadows);
   root.add(daisy.group);
 
-  root.add(
-    buildShelfBooks(
-      propMaterials,
-      propTrackers,
-      enableShadows,
-      basePath,
-      maxAnisotropy,
-    ),
+  const shelfBooks = buildShelfBooks(
+    propMaterials,
+    propTrackers,
+    enableShadows,
+    basePath,
+    maxAnisotropy,
   );
-  root.add(
-    buildJjkWallArt(propTrackers, enableShadows, basePath, maxAnisotropy),
-  );
-  root.add(buildBrandStickers(propTrackers, basePath, maxAnisotropy));
+  root.add(shelfBooks);
 
-  const keyboard = buildMechanicalKeyboard(propMaterials, propTrackers, enableShadows);
+  const jjkWallArt = buildJjkWallArt(
+    propTrackers,
+    enableShadows,
+    basePath,
+    maxAnisotropy,
+  );
+  root.add(jjkWallArt);
+
+  const brandStickers = buildBrandStickers(
+    propTrackers,
+    basePath,
+    maxAnisotropy,
+  );
+  root.add(brandStickers);
+
+  const keyboard = buildMechanicalKeyboard(
+    propMaterials,
+    propTrackers,
+    enableShadows,
+  );
   root.add(keyboard.group);
 
-  const joystick = buildMiniArcadeJoystick(propMaterials, propTrackers, enableShadows);
+  const joystick = buildMiniArcadeJoystick(
+    propMaterials,
+    propTrackers,
+    enableShadows,
+  );
   root.add(joystick.group);
 
-  root.add(buildCeramicMug(propTrackers, enableShadows));
-  root.add(buildStudioNotebook(propMaterials, propTrackers, enableShadows));
+  const ceramicMug = buildCeramicMug(propTrackers, enableShadows);
+  root.add(ceramicMug);
+
+  const studioNotebook = buildStudioNotebook(
+    propMaterials,
+    propTrackers,
+    enableShadows,
+  );
+  root.add(studioNotebook);
 
   const aquaFlask = buildAquaFlask(
     propMaterials,
@@ -1034,6 +1091,31 @@ export function buildDeskRig(
     new THREE.Vector3(-1.28, 0.942, -1.07),
   );
   root.add(usagiCollectible.group);
+
+  // Prop groups eligible for exact mobile camera-frustum culling (never hides CRT or visible props)
+  const mobileCullableObjects: THREE.Object3D[] = [
+    driveGroup,
+    trayGroup,
+    figurineGroup,
+    flipTopCase,
+    deskMat,
+    wallShelf,
+    studioSpeakers,
+    daisy.group,
+    shelfBooks,
+    jjkWallArt,
+    brandStickers,
+    keyboard.group,
+    joystick.group,
+    ceramicMug,
+    studioNotebook,
+    aquaFlask.group,
+    usagiCollectible.group,
+    lamp.group,
+    lamp.dustPoints,
+    ...wallFrames.map((f) => f.group),
+    ...Array.from(diskEntries.values()).map((d) => d.group),
+  ];
 
   const collectibles = new Map<CollectibleId, InspectableCollectible>();
 
@@ -1058,6 +1140,7 @@ export function buildDeskRig(
     diskEntries,
     wallFrames,
     interactiveMeshes,
+    mobileCullableObjects,
     dispose() {
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();

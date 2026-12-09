@@ -690,7 +690,7 @@ export default function HeroWorkbench() {
       {isMobile && mode === 'PLAYING' && activeDisk?.group === 'arcade' ? (
         <div
           aria-label="Arcade touch controls"
-          className="border-t border-[#27272A] bg-[#0F0F12] px-4 py-3"
+          className="touch-none select-none border-t border-[#27272A] bg-[#0F0F12] px-4 py-3"
         >
           <div className="mx-auto flex max-w-md items-center justify-between gap-4">
             <div className="grid grid-cols-3 gap-1.5">
@@ -700,12 +700,17 @@ export default function HeroWorkbench() {
                 aria-label="Move up"
                 onPointerDown={(e) => {
                   e.preventDefault();
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // Ignore capture errors on synthetic events
+                  }
                   handleTouchKey('down', 'ArrowUp');
                 }}
                 onPointerUp={() => handleTouchKey('up', 'ArrowUp')}
-                onPointerLeave={() => handleTouchKey('up', 'ArrowUp')}
                 onPointerCancel={() => handleTouchKey('up', 'ArrowUp')}
-                className="flex h-11 w-11 items-center justify-center rounded-sm border border-[#3F3F46] bg-[#18181B] text-[#FAFAFA] active:bg-[#FAFAFA] active:text-[#09090B]"
+                onLostPointerCapture={() => handleTouchKey('up', 'ArrowUp')}
+                className="flex h-11 w-11 touch-none select-none items-center justify-center rounded-sm border border-[#3F3F46] bg-[#18181B] text-[#FAFAFA] [-webkit-tap-highlight-color:transparent] active:bg-[#FAFAFA] active:text-[#09090B]"
               >
                 <ChevronUp className="h-5 w-5" strokeWidth={1.7} />
               </button>
@@ -715,12 +720,17 @@ export default function HeroWorkbench() {
                 aria-label="Move left"
                 onPointerDown={(e) => {
                   e.preventDefault();
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // Ignore capture errors on synthetic events
+                  }
                   handleTouchKey('down', 'ArrowLeft');
                 }}
                 onPointerUp={() => handleTouchKey('up', 'ArrowLeft')}
-                onPointerLeave={() => handleTouchKey('up', 'ArrowLeft')}
                 onPointerCancel={() => handleTouchKey('up', 'ArrowLeft')}
-                className="flex h-11 w-11 items-center justify-center rounded-sm border border-[#3F3F46] bg-[#18181B] text-[#FAFAFA] active:bg-[#FAFAFA] active:text-[#09090B]"
+                onLostPointerCapture={() => handleTouchKey('up', 'ArrowLeft')}
+                className="flex h-11 w-11 touch-none select-none items-center justify-center rounded-sm border border-[#3F3F46] bg-[#18181B] text-[#FAFAFA] [-webkit-tap-highlight-color:transparent] active:bg-[#FAFAFA] active:text-[#09090B]"
               >
                 <ChevronLeft className="h-5 w-5" strokeWidth={1.7} />
               </button>
@@ -729,12 +739,17 @@ export default function HeroWorkbench() {
                 aria-label="Move down"
                 onPointerDown={(e) => {
                   e.preventDefault();
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // Ignore capture errors on synthetic events
+                  }
                   handleTouchKey('down', 'ArrowDown');
                 }}
                 onPointerUp={() => handleTouchKey('up', 'ArrowDown')}
-                onPointerLeave={() => handleTouchKey('up', 'ArrowDown')}
                 onPointerCancel={() => handleTouchKey('up', 'ArrowDown')}
-                className="flex h-11 w-11 items-center justify-center rounded-sm border border-[#3F3F46] bg-[#18181B] text-[#FAFAFA] active:bg-[#FAFAFA] active:text-[#09090B]"
+                onLostPointerCapture={() => handleTouchKey('up', 'ArrowDown')}
+                className="flex h-11 w-11 touch-none select-none items-center justify-center rounded-sm border border-[#3F3F46] bg-[#18181B] text-[#FAFAFA] [-webkit-tap-highlight-color:transparent] active:bg-[#FAFAFA] active:text-[#09090B]"
               >
                 <ChevronDown className="h-5 w-5" strokeWidth={1.7} />
               </button>
@@ -743,12 +758,17 @@ export default function HeroWorkbench() {
                 aria-label="Move right"
                 onPointerDown={(e) => {
                   e.preventDefault();
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // Ignore capture errors on synthetic events
+                  }
                   handleTouchKey('down', 'ArrowRight');
                 }}
                 onPointerUp={() => handleTouchKey('up', 'ArrowRight')}
-                onPointerLeave={() => handleTouchKey('up', 'ArrowRight')}
                 onPointerCancel={() => handleTouchKey('up', 'ArrowRight')}
-                className="flex h-11 w-11 items-center justify-center rounded-sm border border-[#3F3F46] bg-[#18181B] text-[#FAFAFA] active:bg-[#FAFAFA] active:text-[#09090B]"
+                onLostPointerCapture={() => handleTouchKey('up', 'ArrowRight')}
+                className="flex h-11 w-11 touch-none select-none items-center justify-center rounded-sm border border-[#3F3F46] bg-[#18181B] text-[#FAFAFA] [-webkit-tap-highlight-color:transparent] active:bg-[#FAFAFA] active:text-[#09090B]"
               >
                 <ChevronRight className="h-5 w-5" strokeWidth={1.7} />
               </button>
@@ -759,12 +779,17 @@ export default function HeroWorkbench() {
               aria-label="Fire or start game"
               onPointerDown={(e) => {
                 e.preventDefault();
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  // Ignore capture errors on synthetic events
+                }
                 handleTouchKey('down', 'Space');
               }}
               onPointerUp={() => handleTouchKey('up', 'Space')}
-              onPointerLeave={() => handleTouchKey('up', 'Space')}
               onPointerCancel={() => handleTouchKey('up', 'Space')}
-              className="flex h-14 min-w-[104px] items-center justify-center rounded-sm border border-[#FAFAFA] bg-[#FAFAFA] px-5 font-mono text-xs font-semibold text-[#09090B] active:bg-[#D4D4D8]"
+              onLostPointerCapture={() => handleTouchKey('up', 'Space')}
+              className="flex h-14 min-w-[104px] touch-none select-none items-center justify-center rounded-sm border border-[#FAFAFA] bg-[#FAFAFA] px-5 font-mono text-xs font-semibold text-[#09090B] [-webkit-tap-highlight-color:transparent] active:bg-[#D4D4D8]"
             >
               Fire / Start
             </button>

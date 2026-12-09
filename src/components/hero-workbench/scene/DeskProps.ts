@@ -1,4 +1,71 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+
+/**
+ * Builds a subtly tapered sculpted PBT keycap geometry in unit X/Z [-0.5..0.5]
+ * and Y [-0.011..0.011] space so instanced keycaps catch natural top-rim specular
+ * highlights instead of looking like flat razor-edged cubes.
+ */
+function buildSculptedKeycapGeometry(): THREE.BufferGeometry {
+  const halfH = 0.011;
+  const topInset = 0.43; // 86% top dish footprint vs 100% base skirt
+  const baseHalf = 0.5;
+  const bevelY = halfH - 0.0024;
+  const topY = halfH;
+  const baseY = -halfH;
+
+  // 3 stacked rectangular rings (base skirt -> shoulder chamfer -> top cap)
+  const rings: ReadonlyArray<[number, number]> = [
+    [baseHalf, baseY],
+    [0.465, bevelY],
+    [topInset, topY],
+  ];
+
+  const positions: number[] = [];
+  const pushTri = (
+    ax: number, ay: number, az: number,
+    bx: number, by: number, bz: number,
+    cx: number, cy: number, cz: number,
+  ) => {
+    positions.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+  };
+  const pushQuad = (
+    ax: number, ay: number, az: number,
+    bx: number, by: number, bz: number,
+    cx: number, cy: number, cz: number,
+    dx: number, dy: number, dz: number,
+  ) => {
+    pushTri(ax, ay, az, bx, by, bz, cx, cy, cz);
+    pushTri(ax, ay, az, cx, cy, cz, dx, dy, dz);
+  };
+
+  // Side & chamfer skirts between consecutive rings (outward CCW winding)
+  for (let r = 0; r < rings.length - 1; r++) {
+    const [s0, y0] = rings[r];
+    const [s1, y1] = rings[r + 1];
+    // +Z front
+    pushQuad(-s0, y0, s0, s0, y0, s0, s1, y1, s1, -s1, y1, s1);
+    // +X right
+    pushQuad(s0, y0, s0, s0, y0, -s0, s1, y1, -s1, s1, y1, s1);
+    // -Z back
+    pushQuad(s0, y0, -s0, -s0, y0, -s0, -s1, y1, -s1, s1, y1, -s1);
+    // -X left
+    pushQuad(-s0, y0, -s0, -s0, y0, s0, -s1, y1, s1, -s1, y1, -s1);
+  }
+
+  // Flat top cap face (+Y)
+  pushQuad(
+    -topInset, topY, topInset,
+    topInset, topY, topInset,
+    topInset, topY, -topInset,
+    -topInset, topY, -topInset,
+  );
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
 
 export interface KeyboardKeyEntry {
   index: number;
@@ -67,7 +134,7 @@ export function buildMechanicalKeyboard(
   const caseH = 0.044;
 
   const baseBody = new THREE.Mesh(
-    trackers.trackGeo(new THREE.BoxGeometry(caseW, caseH, caseD)),
+    trackers.trackGeo(new RoundedBoxGeometry(caseW, caseH, caseD, 2, 0.008)),
     mats.chassisDarkMat,
   );
   baseBody.position.set(0, caseH / 2 + 0.006, 0);
@@ -78,7 +145,9 @@ export function buildMechanicalKeyboard(
 
   // Machined brushed-aluminum front accent bevel
   const frontBevel = new THREE.Mesh(
-    trackers.trackGeo(new THREE.BoxGeometry(caseW - 0.01, 0.014, 0.012)),
+    trackers.trackGeo(
+      new RoundedBoxGeometry(caseW - 0.01, 0.014, 0.012, 2, 0.003),
+    ),
     mats.brushedAluminumMat,
   );
   frontBevel.position.set(0, 0.022, caseD / 2 + 0.002);
@@ -190,7 +259,7 @@ export function buildMechanicalKeyboard(
   let totalKeys = 0;
   for (const row of rows) totalKeys += row.length;
 
-  const keyGeo = trackers.trackGeo(new THREE.BoxGeometry(1, 0.022, 1));
+  const keyGeo = trackers.trackGeo(buildSculptedKeycapGeometry());
   const keyMat = trackers.trackMat(
     new THREE.MeshStandardMaterial({
       color: '#FFFFFF',
@@ -302,7 +371,7 @@ export function buildMiniArcadeJoystick(
   const boxD = 0.31;
 
   const housing = new THREE.Mesh(
-    trackers.trackGeo(new THREE.BoxGeometry(boxW, boxH, boxD)),
+    trackers.trackGeo(new RoundedBoxGeometry(boxW, boxH, boxD, 3, 0.012)),
     mats.chassisDarkMat,
   );
   housing.position.set(0, boxH / 2 + 0.004, 0);
@@ -312,7 +381,9 @@ export function buildMiniArcadeJoystick(
 
   // Satin brushed aluminum top faceplate inlay
   const topPlate = new THREE.Mesh(
-    trackers.trackGeo(new THREE.BoxGeometry(boxW - 0.032, 0.008, boxD - 0.032)),
+    trackers.trackGeo(
+      new RoundedBoxGeometry(boxW - 0.032, 0.008, boxD - 0.032, 2, 0.003),
+    ),
     mats.chassisMidMat,
   );
   topPlate.position.set(0, boxH + 0.005, 0);
@@ -988,7 +1059,9 @@ export function buildFlipTopFloppyCase(
   group.add(rearRiser);
 
   // Side walls (left & right)
-  const sideWallGeo = trackers.trackGeo(new THREE.BoxGeometry(wallT, sideH, outerD));
+  const sideWallGeo = trackers.trackGeo(
+    new RoundedBoxGeometry(wallT, sideH, outerD, 2, 0.005),
+  );
   const leftWall = new THREE.Mesh(sideWallGeo, mats.chassisDarkMat);
   leftWall.position.set(-outerW / 2 + wallT / 2, sideH / 2 + 0.01, 0);
   leftWall.castShadow = enableShadows;
@@ -1003,7 +1076,7 @@ export function buildFlipTopFloppyCase(
 
   // Lower front lip + brushed aluminum thumb latch bar
   const frontWall = new THREE.Mesh(
-    trackers.trackGeo(new THREE.BoxGeometry(outerW, 0.105, wallT)),
+    trackers.trackGeo(new RoundedBoxGeometry(outerW, 0.105, wallT, 2, 0.005)),
     mats.chassisDarkMat,
   );
   frontWall.position.set(0, 0.062, outerD / 2 - wallT / 2);
@@ -1011,7 +1084,7 @@ export function buildFlipTopFloppyCase(
   group.add(frontWall);
 
   const frontClasp = new THREE.Mesh(
-    trackers.trackGeo(new THREE.BoxGeometry(0.11, 0.022, 0.012)),
+    trackers.trackGeo(new RoundedBoxGeometry(0.11, 0.022, 0.012, 2, 0.003)),
     mats.brushedAluminumMat,
   );
   frontClasp.position.set(0, 0.092, outerD / 2 + 0.004);
@@ -1019,7 +1092,7 @@ export function buildFlipTopFloppyCase(
 
   // Taller rear spine wall + brushed aluminum hinge pin
   const backWall = new THREE.Mesh(
-    trackers.trackGeo(new THREE.BoxGeometry(outerW, 0.20, wallT)),
+    trackers.trackGeo(new RoundedBoxGeometry(outerW, 0.20, wallT, 2, 0.005)),
     mats.chassisMidMat,
   );
   backWall.position.set(0, 0.11, -outerD / 2 + wallT / 2);
@@ -1360,6 +1433,9 @@ export function createWalnutDeskTexture(
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 1);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = Math.max(1, maxAnisotropy);
   tex.needsUpdate = true;
   return tex;

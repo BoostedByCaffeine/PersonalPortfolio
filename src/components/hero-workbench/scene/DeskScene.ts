@@ -25,10 +25,16 @@ import { buildDeskRig, type DeskRig, type DiskRigEntry } from './DeskGeometry';
 import { RaycastController, type HoverInfo } from './RaycastController';
 import { CHRISTMAS_CHANGE_EVENT } from '../../../lib/seasonal';
 import {
+  WORKBENCH_ACTIVITY_EVENT,
+  type WorkbenchActivityDetail,
+} from '../../../lib/telemetry';
+import {
   acquireResilientWebGLContext,
+  clearWebGLSafeTier,
   computeWorkbenchFrameDecision,
   computeWorkbenchQualityProfile,
-  WORKBENCH_SAFE_TIER_KEY,
+  recordWebGLContextLoss,
+  shouldUseSafeWebGLTier,
   type WorkbenchQualityProfile,
 } from './webglContext';
 
@@ -76,6 +82,9 @@ const ON_DEMAND_BIOS_POLL_MS = 500;
 
 // Module-scope reusable scratch objects (zero per-frame GC allocation)
 const _keyDummy = new THREE.Object3D();
+const _mobileFrustum = new THREE.Frustum();
+const _mobileProjScreenMatrix = new THREE.Matrix4();
+const _mobileCullBox = new THREE.Box3();
 
 async function loadDiskAppInstance(diskId: DiskId): Promise<DiskApp> {
   switch (diskId) {
@@ -193,6 +202,9 @@ export class DeskScene {
   private deferredEnvTimeoutId: number | null = null;
   private shadowBakeRafId: number | null = null;
   private shadowNeedsUpdate = false;
+  private forceNextRender = true;
+  private lastEmittedPlaying = false;
+  private lastEmittedMobile = false;
 
   // Scratch colors & dimmer targets for realistic 3-step architect lamp transitions
   private readonly bgColorCurrent = new THREE.Color('#2D2F36');
@@ -219,15 +231,10 @@ export class DeskScene {
     this.lightingMood = options.initialMood;
     this.mobileMode = options.mobileMode;
 
-    // Read safe-tier persistence if a previous WebGL context loss happened in this session
-    let safeTier = false;
-    try {
-      safeTier =
-        typeof window !== 'undefined' &&
-        window.sessionStorage.getItem(WORKBENCH_SAFE_TIER_KEY) === '1';
-    } catch {
-      safeTier = false;
-    }
+    // Read non-sticky safe-tier status (only activates after 2+ context losses in one session)
+    const storage =
+      typeof window !== 'undefined' ? window.sessionStorage : null;
+    const safeTier = shouldUseSafeWebGLTier(storage);
 
     // Acquire a resilient WebGL context on the single live canvas (no throwaway probe context)
     const canvas = document.createElement('canvas');
@@ -264,7 +271,7 @@ export class DeskScene {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.2;
     this.renderer.shadowMap.enabled = this.qualityProfile.enableShadows;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = false;
     this.renderer.setPixelRatio(this.qualityProfile.dprCap);
@@ -345,8 +352,11 @@ export class DeskScene {
         this.qualityProfile.shadowMapSize,
         this.qualityProfile.shadowMapSize,
       );
-      this.lampSpotLight.shadow.bias = -0.0004;
-      this.lampSpotLight.shadow.normalBias = 0.015;
+      this.lampSpotLight.shadow.camera.near = 0.25;
+      this.lampSpotLight.shadow.camera.far = 4.6;
+      this.lampSpotLight.shadow.bias = -0.00025;
+      this.lampSpotLight.shadow.normalBias = 0.012;
+      this.lampSpotLight.shadow.radius = 2.4;
     }
     this.scene.add(this.lampSpotLight);
     this.scene.add(this.lampSpotLight.target);
@@ -388,6 +398,9 @@ export class DeskScene {
       // On mobile (<768px), frame the CRT on the IDLE BIOS screen without auto-booting any game
       this.applyMobileCameraImmediate();
     }
+    this.crtHandle.setCloseUpMode(this.mobileMode);
+    this.syncMobileFrustumCulling();
+    this.emitWorkbenchActivity(true);
 
     // Raycast controller for hover, disk insert, wall frames, lamp, keyboard/joystick, AquaFlask & CRT
     this.raycaster = new RaycastController({
@@ -468,6 +481,9 @@ export class DeskScene {
     this.shadowBakeRafId = requestAnimationFrame(() => {
       this.shadowBakeRafId = null;
       if (this.disposed) return;
+      if (!safeTier && typeof window !== 'undefined') {
+        clearWebGLSafeTier(window.sessionStorage);
+      }
       this.callbacks.onFirstFrameReady?.();
 
       // Frame 2: bake static studio shadow map once asynchronously
@@ -476,7 +492,7 @@ export class DeskScene {
         this.wakeInteraction(120);
       }
 
-      // Deferred post-first-paint PMREM RoomEnvironment (desktop >=6 cores hardware WebGL2 only)
+      // Deferred post-first-paint PMREM RoomEnvironment for crisp PBR metallic reflections
       if (this.qualityProfile.useEnvironmentMap && !this.contextLost) {
         this.deferredEnvTimeoutId = window.setTimeout(() => {
           this.deferredEnvTimeoutId = null;
@@ -494,6 +510,7 @@ export class DeskScene {
             this.envRT = envTarget;
             this.scene.environment = envTarget.texture;
             this.scene.environmentIntensity = this.envIntensityTarget;
+            this.forceNextRender = true;
             this.wakeInteraction(120);
           } catch {
             this.envRT = null;
@@ -654,6 +671,69 @@ export class DeskScene {
       this.desiredCameraTarget.copy(IDLE_CAMERA_TARGET);
       this.cameraSettling = true;
     }
+    this.crtHandle.setCloseUpMode(mobile || this.mode === 'PLAYING');
+    this.syncMobileFrustumCulling();
+    this.emitWorkbenchActivity();
+    this.forceNextRender = true;
+    this.wakeInteraction(220);
+  }
+
+  /**
+   * Computes exact camera-frustum visibility once per mobile layout change so off-camera
+   * room props (daisy, shelf, keyboard, joystick, floppy trays, dust) are skipped on mobile
+   * with zero visual difference at any portrait or landscape aspect ratio.
+   */
+  private syncMobileFrustumCulling(): void {
+    const activeDiskGroup =
+      this.mode === 'PLAYING' && this.activeDiskId
+        ? this.rig.diskEntries.get(this.activeDiskId)?.group ?? null
+        : null;
+
+    if (!this.mobileMode) {
+      for (const obj of this.rig.mobileCullableObjects) {
+        obj.visible = obj !== activeDiskGroup;
+      }
+      return;
+    }
+
+    this.camera.updateMatrixWorld(true);
+    this.rig.root.updateMatrixWorld(true);
+    _mobileProjScreenMatrix.multiplyMatrices(
+      this.camera.projectionMatrix,
+      this.camera.matrixWorldInverse,
+    );
+    _mobileFrustum.setFromProjectionMatrix(_mobileProjScreenMatrix);
+
+    for (const obj of this.rig.mobileCullableObjects) {
+      if (obj === this.rig.lamp.dustPoints || obj === activeDiskGroup) {
+        obj.visible = false;
+        continue;
+      }
+      _mobileCullBox.setFromObject(obj);
+      if (_mobileCullBox.isEmpty()) {
+        obj.visible = false;
+        continue;
+      }
+      _mobileCullBox.expandByScalar(0.08);
+      obj.visible = _mobileFrustum.intersectsBox(_mobileCullBox);
+    }
+  }
+
+  private emitWorkbenchActivity(force = false): void {
+    if (typeof window === 'undefined') return;
+    const playing = !this.disposed && this.mode === 'PLAYING';
+    const mobile = this.mobileMode;
+    if (
+      !force &&
+      playing === this.lastEmittedPlaying &&
+      mobile === this.lastEmittedMobile
+    ) {
+      return;
+    }
+    this.lastEmittedPlaying = playing;
+    this.lastEmittedMobile = mobile;
+    const detail: WorkbenchActivityDetail = { playing, mobile };
+    window.dispatchEvent(new CustomEvent(WORKBENCH_ACTIVITY_EVENT, { detail }));
   }
 
   private computeAspectFittedCrtDistance(extraPadding = 1.18): number {
@@ -726,9 +806,12 @@ export class DeskScene {
       this.mountDiskAppAsync(diskId);
       this.crtHandle.setTint(meta.phosphorTint);
       this.crtHandle.setScanlineIntensity(0.085);
+      this.crtHandle.setCloseUpMode(true);
       this.rig.driveLedMat.emissiveIntensity = 1.4;
       this.callbacks.onPauseChange(false);
       this.callbacks.onModeChange('PLAYING', diskId);
+      this.emitWorkbenchActivity();
+      this.forceNextRender = true;
       this.wakeInteraction(350);
       return;
     }
@@ -798,6 +881,8 @@ export class DeskScene {
       this.rig.driveLedMat.emissiveIntensity = 0.15;
       this.screenBridge.forceRender();
       this.callbacks.onModeChange('IDLE', null);
+      this.emitWorkbenchActivity();
+      this.forceNextRender = true;
       this.wakeInteraction(220);
       return;
     }
@@ -940,6 +1025,7 @@ export class DeskScene {
   };
 
   private wakeInteraction(durationMs = INTERACTION_WAKE_MS): void {
+    this.forceNextRender = true;
     const target = performance.now() + durationMs;
     if (target > this.interactionAwakeUntil) {
       this.interactionAwakeUntil = target;
@@ -993,9 +1079,11 @@ export class DeskScene {
     this.raycaster.invalidateRect();
     if (this.mobileMode) {
       this.applyMobileCameraImmediate();
+      this.syncMobileFrustumCulling();
     } else if (this.mode === 'PLAYING' || this.mode === 'INSERTING') {
       this.desiredCameraPos.copy(this.getFittedFocusCameraPos(false));
     }
+    this.forceNextRender = true;
     this.wakeInteraction(350);
   }
 
@@ -1010,12 +1098,8 @@ export class DeskScene {
   private handleContextLost = (event: Event): void => {
     event.preventDefault();
     this.contextLost = true;
-    try {
-      if (typeof window !== 'undefined') {
-        window.sessionStorage.setItem(WORKBENCH_SAFE_TIER_KEY, '1');
-      }
-    } catch {
-      // Ignore storage restrictions
+    if (typeof window !== 'undefined') {
+      recordWebGLContextLoss(window.sessionStorage);
     }
     this.cancelScheduledFrame();
     this.callbacks.onContextLostChange?.(true);
@@ -1023,9 +1107,13 @@ export class DeskScene {
 
   private handleContextRestored = (): void => {
     this.contextLost = false;
+    if (typeof window !== 'undefined') {
+      clearWebGLSafeTier(window.sessionStorage);
+    }
     this.shadowNeedsUpdate = this.qualityProfile.enableShadows;
     this.crtHandle.markDirty();
     this.screenBridge.forceRender();
+    this.forceNextRender = true;
     this.callbacks.onContextLostChange?.(false);
     this.wakeInteraction();
   };
@@ -1310,7 +1398,7 @@ export class DeskScene {
       }
     }
 
-    if (!this.prefersReducedMotion) {
+    if (!this.prefersReducedMotion && !this.mobileMode) {
       this.rig.lamp.dustMaterial.uniforms.uTime.value = this.elapsedSeconds;
     }
 
@@ -1388,16 +1476,16 @@ export class DeskScene {
       this.rig.aquaFlask.group.rotation.y = this.aquaFlaskCurrentRotY;
     }
 
-    // Ultra-subtle potted daisy breeze sway (static under prefers-reduced-motion)
-    if (!this.prefersReducedMotion) {
+    // Ultra-subtle potted daisy breeze sway (static under prefers-reduced-motion or off-camera mobile)
+    if (!this.prefersReducedMotion && !this.mobileMode) {
       this.rig.daisy.stemsGroup.rotation.z =
         Math.sin(this.elapsedSeconds * 0.95) * 0.018;
       this.rig.daisy.stemsGroup.rotation.x =
         Math.cos(this.elapsedSeconds * 0.72) * 0.012;
     }
 
-    // 5. Live mechanical keyboard & mini arcade joystick animation
-    if (this.updateHardwareActuation(dt)) {
+    // 5. Live mechanical keyboard & mini arcade joystick animation (skip when culled off-camera on mobile)
+    if (!this.mobileMode && this.updateHardwareActuation(dt)) {
       hasActiveTransition = true;
     }
 
@@ -1428,10 +1516,12 @@ export class DeskScene {
           }
           this.crtHandle.setTint(diskMeta?.phosphorTint ?? IDLE_PHOSPHOR_TINT);
           this.crtHandle.setScanlineIntensity(0.085);
+          this.crtHandle.setCloseUpMode(true);
           this.mode = 'PLAYING';
           this.rig.driveLedMat.emissiveIntensity = 1.25;
           this.callbacks.onPauseChange(false);
           this.callbacks.onModeChange('PLAYING', this.activeDiskId);
+          this.emitWorkbenchActivity();
         } else if (completed.direction === 'eject') {
           this.diskLoadSeq += 1;
           this.pendingDiskPromise = null;
@@ -1439,11 +1529,13 @@ export class DeskScene {
           completed.entry.group.quaternion.copy(completed.entry.restQuaternion);
           this.activeDiskId = null;
           this.mode = 'IDLE';
+          this.crtHandle.setCloseUpMode(this.mobileMode);
           this.rig.driveLedMat.emissiveIntensity = 0.15;
           if (!this.mobileMode) {
             this.controls.enabled = true;
           }
           this.callbacks.onModeChange('IDLE', null);
+          this.emitWorkbenchActivity();
         }
       }
     }
@@ -1522,17 +1614,32 @@ export class DeskScene {
     }
 
     // Static studio shadow map baked once on init or context restore
-    if (this.qualityProfile.enableShadows && this.shadowNeedsUpdate) {
+    const didBakeShadow =
+      this.qualityProfile.enableShadows && this.shadowNeedsUpdate;
+    if (didBakeShadow) {
       this.renderer.shadowMap.needsUpdate = true;
       this.shadowNeedsUpdate = false;
     }
 
-    this.renderer.render(this.scene, this.camera);
+    // Dirty-frame WebGL gating: on locked mobile or settled PLAYING views (especially 90/120Hz phones),
+    // skip redundant full-scene WebGL redraws when neither CRT pixels nor 3D transitions changed
+    const canSkipRedundantDraw =
+      !crtDirty &&
+      !hasActiveTransition &&
+      !didBakeShadow &&
+      !this.forceNextRender &&
+      (this.mobileMode || this.mode === 'PLAYING');
+
+    if (!canSkipRedundantDraw) {
+      this.forceNextRender = false;
+      this.renderer.render(this.scene, this.camera);
+    }
     this.scheduleNextFrame(hasActiveTransition, crtDirty);
   };
 
   public dispose(): void {
     this.disposed = true;
+    this.emitWorkbenchActivity(true);
     this.cancelScheduledFrame();
     if (this.shadowBakeRafId !== null) {
       cancelAnimationFrame(this.shadowBakeRafId);

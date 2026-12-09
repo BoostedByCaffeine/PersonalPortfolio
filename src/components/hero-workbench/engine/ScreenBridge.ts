@@ -21,12 +21,12 @@ export interface DiskApp {
   destroy?(): void;
 }
 
-const DEFAULT_TARGET_FPS = 30;
+const DEFAULT_TARGET_FPS = 60;
 
 /**
  * Manages the fixed 640×480 offscreen 2D canvas streamed into the 3D CRT shader.
- * Updates active DiskApp at its calibrated cadence (30fps for games, 2fps for Idle BIOS)
- * and flags dirty frames only when pixels actually change.
+ * Updates active DiskApp at its calibrated cadence (60fps for interactive games/apps,
+ * 2fps for Idle BIOS) and flags dirty frames only when pixels actually change.
  */
 export class ScreenBridge {
   public readonly canvas: HTMLCanvasElement;
@@ -37,6 +37,7 @@ export class ScreenBridge {
   private activeApp: DiskApp | null = null;
   private accumulator = 0;
   private paused = false;
+  private pendingInputRender = false;
   private lastRenderSignature: string | null = null;
   private onFrameRendered?: () => void;
 
@@ -116,6 +117,7 @@ export class ScreenBridge {
     this.activeApp = app;
     this.paused = false;
     this.accumulator = 0;
+    this.pendingInputRender = false;
     this.lastRenderSignature = null;
     this.ctx.setTransform(
       this.canvas.width / CRT_CANVAS_WIDTH,
@@ -144,34 +146,62 @@ export class ScreenBridge {
 
   public step(dtSeconds: number): boolean {
     if (!this.activeApp || this.paused) return false;
-    const stepInterval = this.getStepIntervalSeconds();
+    const targetFps = Math.max(
+      1,
+      Math.min(60, this.activeApp.targetFps ?? DEFAULT_TARGET_FPS),
+    );
+    const stepInterval = 1 / targetFps;
+    // Allow slight jitter tolerance at 60fps so 59.94Hz/60Hz panels never beat-stutter
+    // while 90Hz/120Hz mobile displays still lock cleanly at 60fps and skip redundant draws
+    const stepThreshold = targetFps >= 60 ? 0.0145 : stepInterval;
     const clampedDt = Math.min(Math.max(dtSeconds, 0), 1);
     this.accumulator += clampedDt;
-    if (this.accumulator < stepInterval) {
-      return false;
+
+    const hadPendingInput = this.pendingInputRender;
+    if (this.accumulator < stepThreshold) {
+      if (!hadPendingInput) {
+        return false;
+      }
+      this.pendingInputRender = false;
+      return this.commitRender(true);
     }
 
-    const frameDt = Math.min(this.accumulator, Math.max(stepInterval * 2, 0.1));
-    this.accumulator = this.accumulator % stepInterval;
+    this.pendingInputRender = false;
+    const frameDt = Math.min(this.accumulator, Math.max(stepInterval * 2, 0.05));
+    if (targetFps >= 60) {
+      this.accumulator =
+        this.accumulator > stepInterval * 1.15
+          ? Math.min(this.accumulator - stepInterval, stepInterval)
+          : 0;
+    } else {
+      this.accumulator = this.accumulator % stepInterval;
+    }
 
     this.activeApp.update(frameDt);
-    return this.commitRender(false);
+    return this.commitRender(hadPendingInput);
   }
 
   public forceRender(): void {
+    this.pendingInputRender = false;
     this.commitRender(true);
   }
 
   public onPointer(type: 'down' | 'move' | 'up', x: number, y: number): void {
     if (!this.activeApp) return;
     this.activeApp.onPointer?.(type, x, y);
-    this.commitRender(true);
+    if (type === 'move') {
+      this.pendingInputRender = true;
+    } else {
+      this.commitRender(true);
+    }
   }
 
   public onKey(type: 'down' | 'up', code: string): void {
     if (!this.activeApp) return;
     this.activeApp.onKey?.(type, code);
-    this.commitRender(true);
+    // Coalesce rapid keyboard/touch D-pad presses into the next rAF tick instead of
+    // synchronously redrawing 1024×768 Canvas2D on the pointer event thread
+    this.pendingInputRender = true;
   }
 
   public dispose(): void {

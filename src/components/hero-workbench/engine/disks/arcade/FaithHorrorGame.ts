@@ -174,6 +174,8 @@ export class FaithHorrorGame implements DiskApp {
   private chapelKey: { x: number; y: number; collected: boolean } | null = null;
   private chapelDoor = { x: 320, y: ARENA_TOP + 6 };
   private blinkPhase = 0;
+  private cachedBeamCtx: CanvasRenderingContext2D | null = null;
+  private cachedBeamGrad: CanvasGradient | null = null;
 
   public init(_ctx: CanvasRenderingContext2D, audio: AudioSynth): void {
     this.audio = audio;
@@ -1209,11 +1211,15 @@ export class FaithHorrorGame implements DiskApp {
     px(ctx, 444, 184 + bob, 4, 2);
     px(ctx, 488, 184 + bob, 4, 2);
 
-    // Radiant golden crucifix light beam cutting from left priest toward the demon
-    const beamGrad = ctx.createLinearGradient(168, 252, 420, 200);
-    beamGrad.addColorStop(0, 'rgba(254, 240, 138, 0.34)');
-    beamGrad.addColorStop(1, 'rgba(254, 240, 138, 0.0)');
-    ctx.fillStyle = beamGrad;
+    // Radiant golden crucifix light beam cutting from left priest toward the demon (cached)
+    if (!this.cachedBeamGrad || this.cachedBeamCtx !== ctx) {
+      const beamGrad = ctx.createLinearGradient(168, 252, 420, 200);
+      beamGrad.addColorStop(0, 'rgba(254, 240, 138, 0.34)');
+      beamGrad.addColorStop(1, 'rgba(254, 240, 138, 0.0)');
+      this.cachedBeamCtx = ctx;
+      this.cachedBeamGrad = beamGrad;
+    }
+    ctx.fillStyle = this.cachedBeamGrad;
     ctx.beginPath();
     ctx.moveTo(168, 252);
     ctx.lineTo(430, 140);

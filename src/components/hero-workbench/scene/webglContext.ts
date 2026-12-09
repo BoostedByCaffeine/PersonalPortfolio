@@ -136,6 +136,69 @@ export interface MinimalCanvasLike {
 }
 
 export const WORKBENCH_SAFE_TIER_KEY = 'av-workbench-safe-tier';
+export const WORKBENCH_SAFE_TIER_LOSS_THRESHOLD = 2;
+
+export interface SafeTierStorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem?(key: string): void;
+}
+
+/**
+ * Reads how many WebGL context losses occurred in the current session.
+ * Single transient losses (e.g. tab sleep / display switch) no longer permanently
+ * lock the workbench into 1x DPR non-AA safe mode; safe mode activates only after
+ * 2+ losses in the same session.
+ */
+export function readWebGLContextLossCount(
+  storage?: SafeTierStorageLike | null,
+): number {
+  if (!storage) return 0;
+  try {
+    const raw = storage.getItem(WORKBENCH_SAFE_TIER_KEY);
+    if (!raw) return 0;
+    const parsed = Number.parseInt(raw, 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function shouldUseSafeWebGLTier(
+  storage?: SafeTierStorageLike | null,
+): boolean {
+  return (
+    readWebGLContextLossCount(storage) >= WORKBENCH_SAFE_TIER_LOSS_THRESHOLD
+  );
+}
+
+export function recordWebGLContextLoss(
+  storage?: SafeTierStorageLike | null,
+): number {
+  if (!storage) return 0;
+  const next = readWebGLContextLossCount(storage) + 1;
+  try {
+    storage.setItem(WORKBENCH_SAFE_TIER_KEY, String(next));
+  } catch {
+    // Ignore storage restrictions
+  }
+  return next;
+}
+
+export function clearWebGLSafeTier(
+  storage?: SafeTierStorageLike | null,
+): void {
+  if (!storage) return;
+  try {
+    if (typeof storage.removeItem === 'function') {
+      storage.removeItem(WORKBENCH_SAFE_TIER_KEY);
+    } else {
+      storage.setItem(WORKBENCH_SAFE_TIER_KEY, '0');
+    }
+  } catch {
+    // Ignore storage restrictions
+  }
+}
 
 export interface AcquireContextOptions {
   preferLowPower?: boolean;
@@ -204,13 +267,14 @@ export interface QualityProfileInput {
 export const CRT_HD_SUPERSAMPLE_SCALE = 1.6; // 640×480 logical -> 1024×768 HD CRT CanvasTexture
 
 /**
- * Computes balanced GPU cost limits per device class without removing scene objects
- * or sacrificing silhouette/lighting craft.
- * - Real-time shadow maps stay disabled globally so laptops remain cool while
- *   hardware MSAA, 1.75× desktop (1.5× mobile) DPR, 8× texture anisotropy, and
- *   1024×768 CRT phosphor rendering keep the workbench razor-sharp.
- * - Safe-tier (post-context-loss) disables MSAA and PMREM at 1× DPR.
- * - PMREM environment map is gated to desktop hardware WebGL2 with >= 6 cores.
+ * Computes balanced studio-grade GPU limits per device class without sacrificing
+ * silhouette bevels, PBR metallic reflections, or crisp anti-aliased edges.
+ * - Desktop hardware WebGL2 runs native MSAA at up to 2.0× DPR, 16× anisotropy,
+ *   deferred RoomEnvironment PBR reflections across all hardware core counts,
+ *   and a one-time static baked 2048×2048 PCFSoft shadow map (0ms/frame after bake).
+ * - Mobile hardware WebGL2 runs up to 1.75× DPR, 8× anisotropy, RoomEnvironment PBR
+ *   reflections, and 1024×768 HD CRT rendering while disabling shadow maps.
+ * - Safe-tier (after 2+ context losses in one session) drops to 1× DPR without MSAA/PMREM.
  * - Idle pacing defaults to strict on-demand (`idleTargetFps: 0`) for near-zero GPU load.
  */
 export function computeWorkbenchQualityProfile(
@@ -220,8 +284,6 @@ export function computeWorkbenchQualityProfile(
     1,
     Number.isFinite(input.devicePixelRatio) ? input.devicePixelRatio : 1,
   );
-  const cores = input.hardwareConcurrency ?? 8;
-  const isConstrainedHardware = cores <= 4 || input.mobileMode || !input.isWebGL2;
 
   if (input.safeTier) {
     return {
@@ -265,12 +327,12 @@ export function computeWorkbenchQualityProfile(
     };
   }
 
-  if (isConstrainedHardware) {
+  if (input.mobileMode) {
     return {
-      dprCap: Math.min(safeDpr, 1.5),
+      dprCap: Math.min(safeDpr, 1.75),
       enableShadows: false,
-      shadowMapSize: 512,
-      useEnvironmentMap: false,
+      shadowMapSize: 1024,
+      useEnvironmentMap: true,
       enableDamping: true,
       idleTargetFps: 0,
       activeSoftwareCooldownMs: 0,
@@ -280,14 +342,14 @@ export function computeWorkbenchQualityProfile(
   }
 
   return {
-    dprCap: Math.min(safeDpr, 1.75),
-    enableShadows: false,
-    shadowMapSize: 512,
-    useEnvironmentMap: input.isWebGL2 && !input.mobileMode && cores >= 6,
+    dprCap: Math.min(safeDpr, 2.0),
+    enableShadows: true,
+    shadowMapSize: 2048,
+    useEnvironmentMap: true,
     enableDamping: true,
     idleTargetFps: 0,
     activeSoftwareCooldownMs: 0,
-    maxAnisotropy: 8,
+    maxAnisotropy: 16,
     crtSupersampleScale: CRT_HD_SUPERSAMPLE_SCALE,
   };
 }

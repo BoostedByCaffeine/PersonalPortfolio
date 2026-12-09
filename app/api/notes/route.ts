@@ -6,6 +6,8 @@ import {
   type PublicVisitorNote,
 } from '@/src/lib/notesValidation';
 import {
+  classifySupabaseError,
+  getSupabaseKeyKind,
   getSupabaseServerClient,
   hashRequesterIp,
   isSupabaseConfigured,
@@ -132,6 +134,73 @@ export async function POST(req: NextRequest) {
   try {
     // Cold-start-safe 60-minute rate limit keyed by salted SHA-256 requester IP
     const ipHash = hashRequesterIp(req.headers);
+
+    // Primary path: single round-trip SECURITY DEFINER RPC (enforces validation & 2/hr rate limit
+    // inside PostgreSQL and works reliably with both service_role/sb_secret_* and anon/sb_publishable_* keys)
+    const { data: rpcData, error: rpcError } = await supabase.rpc(
+      'create_visitor_note',
+      {
+        p_author_name: validation.data.author_name,
+        p_author_role: validation.data.author_role,
+        p_message: validation.data.message,
+        p_ip_hash: ipHash,
+      },
+    );
+
+    if (!rpcError) {
+      const created = Array.isArray(rpcData)
+        ? (rpcData[0] as PublicVisitorNote | undefined)
+        : (rpcData as PublicVisitorNote | null);
+
+      if (created && typeof created.id === 'string') {
+        return NextResponse.json(
+          {
+            configured: true,
+            saved: true,
+            note: created,
+          },
+          { status: 201, headers: NO_STORE_HEADERS },
+        );
+      }
+    } else {
+      const rpcDiag = classifySupabaseError(rpcError, getSupabaseKeyKind());
+
+      if (rpcDiag === 'ERR_RATE_LIMIT') {
+        return NextResponse.json(
+          {
+            error:
+              'Rate limit reached — you can post up to 2 notes per hour. Thank you for visiting.',
+          },
+          { status: 429, headers: NO_STORE_HEADERS },
+        );
+      }
+
+      if (rpcError.code === '22023') {
+        return NextResponse.json(
+          { error: 'Please check your name, role, and note entry.' },
+          { status: 400, headers: NO_STORE_HEADERS },
+        );
+      }
+
+      // If create_visitor_note RPC has not yet been applied in Supabase (ERR_SCHEMA / PGRST202),
+      // fall through gracefully to direct table SELECT + INSERT for existing service_role setups.
+      if (rpcDiag !== 'ERR_SCHEMA') {
+        const code = logSupabaseError(
+          'api/notes',
+          'POST rpc create_visitor_note failed',
+          rpcError,
+        );
+        return NextResponse.json(
+          {
+            code,
+            error: 'Could not save your note right now. Please try again.',
+          },
+          { status: 500, headers: NO_STORE_HEADERS },
+        );
+      }
+    }
+
+    // Legacy fallback path (before updated supabase/schema.sql RPC is applied)
     const windowStartIso = new Date(
       Date.now() - NOTE_RATE_LIMIT_WINDOW_MS,
     ).toISOString();
@@ -185,6 +254,11 @@ export async function POST(req: NextRequest) {
         'POST insert visitor_notes failed',
         insertError ?? new Error('Insert succeeded without returning a row'),
       );
+      if (code === 'ERR_ANON_KEY_RLS') {
+        console.error(
+          '[api/notes] Hint: An anon/publishable Supabase key was detected without create_visitor_note() installed. Set SUPABASE_SERVICE_ROLE_KEY to your sb_secret_*/service_role key in Vercel or run supabase/schema.sql in Supabase SQL Editor.',
+        );
+      }
       return NextResponse.json(
         {
           code,
