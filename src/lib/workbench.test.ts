@@ -444,14 +444,26 @@ test('clampVelocitySkew bounds fast scroll velocities symmetrically and guards n
 });
 
 test('witty quips cover every skill, every DICT certificate, dynamic tab rotation, copy escalation, and colophon stamps', () => {
-  // Complete 11/11 skill + 4/4 tool quip coverage
+  // Complete 12/12 skill (including Supabase) + 6/6 tool (including Vercel & Hostinger) quip coverage
+  assert.equal(SKILL_ITEMS.length, 12);
+  const supabaseSkill = SKILL_ITEMS.find((s) => s.id === 'supabase');
+  assert.ok(supabaseSkill, 'Supabase must be registered in SKILL_ITEMS');
+  assert.equal(supabaseSkill.category, 'Backend');
   for (const skill of SKILL_ITEMS) {
     assert.ok(
       SKILL_QUIPS[skill.id] && SKILL_QUIPS[skill.id].length > 4,
       `Missing cheeky quip for skill "${skill.id}"`,
     );
   }
-  assert.equal(TOOL_ITEMS.length, 4);
+  assert.equal(TOOL_ITEMS.length, 6);
+  assert.ok(
+    TOOL_ITEMS.some((t) => t.id === 'tool-vercel'),
+    'Vercel must be registered in TOOL_ITEMS',
+  );
+  assert.ok(
+    TOOL_ITEMS.some((t) => t.id === 'tool-hostinger'),
+    'Hostinger must be registered in TOOL_ITEMS',
+  );
   for (const tool of TOOL_ITEMS) {
     assert.ok(
       SKILL_QUIPS[tool.id] && SKILL_QUIPS[tool.id].length > 4,
@@ -688,15 +700,15 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
     hardwareConcurrency: 8,
   });
   assert.equal(desktop.dprCap, 1.75);
-  assert.equal(desktop.enableShadows, true);
+  assert.equal(desktop.enableShadows, false);
   assert.equal(desktop.shadowMapSize, 512);
   assert.equal(desktop.useEnvironmentMap, true);
   assert.equal(desktop.idleTargetFps, 0);
   assert.equal(desktop.maxAnisotropy, 8);
-  assert.equal(desktop.crtSupersampleScale, 2);
+  assert.equal(desktop.crtSupersampleScale, 1.6);
   assert.equal(desktop.activeSoftwareCooldownMs, 0);
 
-  // Quad-core laptop disables PMREM while preserving crisp 1.5x DPR, 4x anisotropy & 2x CRT supersampling
+  // Quad-core laptop disables PMREM while preserving crisp 1.5x DPR, 8x anisotropy & 1024x768 CRT supersampling
   const quadCore = computeWorkbenchQualityProfile({
     isSoftwareGl: false,
     isWebGL2: true,
@@ -705,10 +717,11 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
     hardwareConcurrency: 4,
   });
   assert.equal(quadCore.dprCap, 1.5);
+  assert.equal(quadCore.enableShadows, false);
   assert.equal(quadCore.useEnvironmentMap, false);
   assert.equal(quadCore.idleTargetFps, 0);
-  assert.equal(quadCore.maxAnisotropy, 4);
-  assert.equal(quadCore.crtSupersampleScale, 2);
+  assert.equal(quadCore.maxAnisotropy, 8);
+  assert.equal(quadCore.crtSupersampleScale, 1.6);
 
   // WebGL1 fallback stays conservative (1x DPR, 1x CRT, no shadows) to protect NPOT compatibility
   const webgl1 = computeWorkbenchQualityProfile({
@@ -767,8 +780,8 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
   assert.equal(mobile.enableShadows, false);
   assert.equal(mobile.useEnvironmentMap, false);
   assert.equal(mobile.idleTargetFps, 0);
-  assert.equal(mobile.maxAnisotropy, 4);
-  assert.equal(mobile.crtSupersampleScale, 2);
+  assert.equal(mobile.maxAnisotropy, 8);
+  assert.equal(mobile.crtSupersampleScale, 1.6);
 
   const software = computeWorkbenchQualityProfile({
     isSoftwareGl: true,

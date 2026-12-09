@@ -8,6 +8,8 @@ import {
 import {
   getSupabaseServerClient,
   hashRequesterIp,
+  isSupabaseConfigured,
+  logSupabaseError,
 } from '@/src/lib/supabaseServer';
 
 export const dynamic = 'force-dynamic';
@@ -36,11 +38,16 @@ export async function GET() {
       .limit(MAX_PUBLIC_NOTES);
 
     if (error) {
-      console.error('[api/notes] Failed to read visitor_notes:', error.message);
+      const code = logSupabaseError(
+        'api/notes',
+        'GET visitor_notes failed',
+        error,
+      );
       return NextResponse.json(
         {
           notes: [] as PublicVisitorNote[],
           configured: true,
+          code,
           error: 'Unable to load notes right now.',
         },
         { status: 200, headers: NO_STORE_HEADERS },
@@ -55,9 +62,14 @@ export async function GET() {
       { status: 200, headers: NO_STORE_HEADERS },
     );
   } catch (err) {
-    console.error('[api/notes] Unexpected GET failure:', err);
+    const code = logSupabaseError('api/notes', 'Unexpected GET failure', err);
     return NextResponse.json(
-      { notes: [] as PublicVisitorNote[], configured: false },
+      {
+        notes: [] as PublicVisitorNote[],
+        configured: isSupabaseConfigured(),
+        code,
+        error: 'Unable to load notes right now.',
+      },
       { status: 200, headers: NO_STORE_HEADERS },
     );
   }
@@ -131,12 +143,16 @@ export async function POST(req: NextRequest) {
       .gte('created_at', windowStartIso);
 
     if (countError) {
-      console.error(
-        '[api/notes] Rate limit check failed:',
-        countError.message,
+      const code = logSupabaseError(
+        'api/notes',
+        'POST rate-limit check failed',
+        countError,
       );
       return NextResponse.json(
-        { error: 'Unable to verify posting limit. Please try again shortly.' },
+        {
+          code,
+          error: 'Unable to verify posting limit. Please try again shortly.',
+        },
         { status: 503, headers: NO_STORE_HEADERS },
       );
     }
@@ -164,12 +180,16 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (insertError || !data) {
-      console.error(
-        '[api/notes] Failed to insert visitor note:',
-        insertError?.message,
+      const code = logSupabaseError(
+        'api/notes',
+        'POST insert visitor_notes failed',
+        insertError ?? new Error('Insert succeeded without returning a row'),
       );
       return NextResponse.json(
-        { error: 'Could not save your note right now. Please try again.' },
+        {
+          code,
+          error: 'Could not save your note right now. Please try again.',
+        },
         { status: 500, headers: NO_STORE_HEADERS },
       );
     }
@@ -183,9 +203,12 @@ export async function POST(req: NextRequest) {
       { status: 201, headers: NO_STORE_HEADERS },
     );
   } catch (err) {
-    console.error('[api/notes] Unexpected POST failure:', err);
+    const code = logSupabaseError('api/notes', 'Unexpected POST failure', err);
     return NextResponse.json(
-      { error: 'Could not save your note right now. Please try again.' },
+      {
+        code,
+        error: 'Could not save your note right now. Please try again.',
+      },
       { status: 500, headers: NO_STORE_HEADERS },
     );
   }

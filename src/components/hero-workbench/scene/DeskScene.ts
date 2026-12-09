@@ -25,10 +25,6 @@ import { buildDeskRig, type DeskRig, type DiskRigEntry } from './DeskGeometry';
 import { RaycastController, type HoverInfo } from './RaycastController';
 import { CHRISTMAS_CHANGE_EVENT } from '../../../lib/seasonal';
 import {
-  clampCrtViewportRect,
-  type CrtViewportRect,
-} from '../../../lib/mobileBiosMenu';
-import {
   acquireResilientWebGLContext,
   computeWorkbenchFrameDecision,
   computeWorkbenchQualityProfile,
@@ -52,7 +48,6 @@ export interface DeskSceneCallbacks {
   onInspectChange: (item: InspectedCollectibleSummary | null) => void;
   onContextLostChange?: (lost: boolean) => void;
   onFirstFrameReady?: () => void;
-  onCrtRectChange?: (rect: CrtViewportRect | null) => void;
 }
 
 export interface DeskSceneOptions {
@@ -81,9 +76,6 @@ const ON_DEMAND_BIOS_POLL_MS = 500;
 
 // Module-scope reusable scratch objects (zero per-frame GC allocation)
 const _keyDummy = new THREE.Object3D();
-const _crtCornerScratch = new THREE.Vector3();
-const CRT_SCREEN_HALF_W = 1.14 / 2;
-const CRT_SCREEN_HALF_H = 0.855 / 2;
 
 async function loadDiskAppInstance(diskId: DiskId): Promise<DiskApp> {
   switch (diskId) {
@@ -270,10 +262,9 @@ export class DeskScene {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.2;
     this.renderer.shadowMap.enabled = this.qualityProfile.enableShadows;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    // Static studio shadow map baked on Frame 2 (never blocking Frame 1 or re-baking on hover)
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = false;
     this.renderer.setPixelRatio(this.qualityProfile.dprCap);
@@ -316,7 +307,12 @@ export class DeskScene {
       },
     );
 
-    this.idleBios = new IdleBiosApp();
+    this.idleBios = new IdleBiosApp({
+      mobileMode: this.mobileMode,
+      onMobileDiskBoot: (diskId) => {
+        this.insertDisk(diskId);
+      },
+    });
 
     // Build modular 3D workbench rig (including keyboard, mini joystick, AquaFlask, forward lamp)
     this.rig = buildDeskRig(
@@ -472,9 +468,6 @@ export class DeskScene {
     this.shadowBakeRafId = requestAnimationFrame(() => {
       this.shadowBakeRafId = null;
       if (this.disposed) return;
-      if (this.mobileMode) {
-        this.emitCrtRect();
-      }
       this.callbacks.onFirstFrameReady?.();
 
       // Frame 2: bake static studio shadow map once asynchronously
@@ -563,18 +556,18 @@ export class DeskScene {
 
   private applyLightingTargets(mood: LightingMood, immediate: boolean): void {
     if (mood === 'bright') {
-      // Bright: full studio overhead lighting + subtle warm architect beam
-      this.bgColorTarget.set('#2D2F36');
-      this.wallColorTarget.set('#3B3D46');
+      // Bright: crisp overhead studio fill + hemisphere separation + warm architect key
+      this.bgColorTarget.set('#2E3038');
+      this.wallColorTarget.set('#3E414B');
       this.lampColorTarget.set('#FFF2DC');
-      this.roomFillColorTarget.set('#F2F6FF');
+      this.roomFillColorTarget.set('#EEF4FF');
       this.hemiSkyTarget.set('#FFFFFF');
-      this.hemiGroundTarget.set('#46423E');
-      this.lampIntensityTarget = 12.5;
-      this.roomFillIntensityTarget = 4.6;
-      this.hemiIntensityTarget = 1.75;
-      this.rimIntensityTarget = 1.25;
-      this.envIntensityTarget = 0.88;
+      this.hemiGroundTarget.set('#504B46');
+      this.lampIntensityTarget = 12.8;
+      this.roomFillIntensityTarget = 5.2;
+      this.hemiIntensityTarget = 1.9;
+      this.rimIntensityTarget = 1.35;
+      this.envIntensityTarget = 0.92;
       this.bulbEmissiveTarget = 2.8;
       this.innerShadeEmissiveTarget = 1.4;
       this.beamOpacityTarget = 0.14;
@@ -582,18 +575,19 @@ export class DeskScene {
       this.rig.lamp.bulbMat.emissive.set('#FFE4B8');
       this.rig.lamp.innerShadeMat.emissive.set('#FFE0AD');
     } else if (mood === 'warm') {
-      // Warm Desk Pool: cozy low-key evening mood where the architect cone dramatically lights the desk
-      this.bgColorTarget.set('#111216');
-      this.wallColorTarget.set('#1A1B21');
-      this.lampColorTarget.set('#FFD08A');
-      this.roomFillColorTarget.set('#FFDFB5');
-      this.hemiSkyTarget.set('#B8BFD0');
-      this.hemiGroundTarget.set('#241D18');
+      // Warm Desk Pool: cozy warm architect cone balanced by cool overhead fill & lifted hemisphere
+      // so dark anodized hardware, walnut desk, floppy racks, and wall frames never crush to black
+      this.bgColorTarget.set('#15161C');
+      this.wallColorTarget.set('#22242D');
+      this.lampColorTarget.set('#FFD28E');
+      this.roomFillColorTarget.set('#DCE7FA');
+      this.hemiSkyTarget.set('#CBD5E8');
+      this.hemiGroundTarget.set('#342C26');
       this.lampIntensityTarget = 16.5;
-      this.roomFillIntensityTarget = 0.9;
-      this.hemiIntensityTarget = 0.56;
-      this.rimIntensityTarget = 0.42;
-      this.envIntensityTarget = 0.44;
+      this.roomFillIntensityTarget = 1.65;
+      this.hemiIntensityTarget = 0.92;
+      this.rimIntensityTarget = 0.68;
+      this.envIntensityTarget = 0.58;
       this.bulbEmissiveTarget = 3.2;
       this.innerShadeEmissiveTarget = 1.7;
       this.beamOpacityTarget = 0.24;
@@ -601,18 +595,18 @@ export class DeskScene {
       this.rig.lamp.bulbMat.emissive.set('#FFCA7A');
       this.rig.lamp.innerShadeMat.emissive.set('#FFC774');
     } else {
-      // Off: lamp completely unlit (no bulb glow, no volumetric cone), calm cool ambient + CRT glow
-      this.bgColorTarget.set('#0C0D11');
-      this.wallColorTarget.set('#15171F');
+      // Off: lamp completely unlit, crisp cool overhead studio ambient + CRT phosphor glow
+      this.bgColorTarget.set('#101218');
+      this.wallColorTarget.set('#1C1F2A');
       this.lampColorTarget.set('#FFD08A');
-      this.roomFillColorTarget.set('#B4C6E7');
-      this.hemiSkyTarget.set('#9BA8C2');
-      this.hemiGroundTarget.set('#161820');
+      this.roomFillColorTarget.set('#C8D9F5');
+      this.hemiSkyTarget.set('#B6C5E0');
+      this.hemiGroundTarget.set('#222630');
       this.lampIntensityTarget = 0.0;
-      this.roomFillIntensityTarget = 0.45;
-      this.hemiIntensityTarget = 0.52;
-      this.rimIntensityTarget = 0.36;
-      this.envIntensityTarget = 0.36;
+      this.roomFillIntensityTarget = 1.15;
+      this.hemiIntensityTarget = 0.82;
+      this.rimIntensityTarget = 0.55;
+      this.envIntensityTarget = 0.48;
       this.bulbEmissiveTarget = 0.0;
       this.innerShadeEmissiveTarget = 0.0;
       this.beamOpacityTarget = 0.0;
@@ -642,72 +636,24 @@ export class DeskScene {
   public setMobileMode(mobile: boolean): void {
     if (this.mobileMode === mobile) return;
     this.mobileMode = mobile;
+    const biosChanged = this.idleBios.setMobileMode(mobile);
+    if (
+      biosChanged &&
+      this.mode === 'IDLE' &&
+      this.screenBridge.getActiveApp() === this.idleBios
+    ) {
+      this.screenBridge.forceRender();
+      this.wakeInteraction(160);
+    }
     if (mobile) {
       this.raycaster.clearHover();
       this.applyMobileCameraImmediate();
-    } else {
-      this.callbacks.onCrtRectChange?.(null);
-      if (this.mode === 'IDLE') {
-        this.controls.enabled = true;
-        this.desiredCameraPos.copy(IDLE_CAMERA_POS);
-        this.desiredCameraTarget.copy(IDLE_CAMERA_TARGET);
-        this.cameraSettling = true;
-      }
+    } else if (this.mode === 'IDLE') {
+      this.controls.enabled = true;
+      this.desiredCameraPos.copy(IDLE_CAMERA_POS);
+      this.desiredCameraTarget.copy(IDLE_CAMERA_TARGET);
+      this.cameraSettling = true;
     }
-  }
-
-  public getCrtScreenViewportRect(): CrtViewportRect | null {
-    if (this.disposed) return null;
-    const width = this.container.clientWidth;
-    const height = this.container.clientHeight;
-    if (width <= 0 || height <= 0) return null;
-
-    this.rig.crtScreenMesh.updateWorldMatrix(true, false);
-    this.camera.updateMatrixWorld(true);
-
-    let minX = Number.POSITIVE_INFINITY;
-    let maxX = Number.NEGATIVE_INFINITY;
-    let minY = Number.POSITIVE_INFINITY;
-    let maxY = Number.NEGATIVE_INFINITY;
-
-    const corners: ReadonlyArray<[number, number]> = [
-      [-CRT_SCREEN_HALF_W, CRT_SCREEN_HALF_H],
-      [CRT_SCREEN_HALF_W, CRT_SCREEN_HALF_H],
-      [-CRT_SCREEN_HALF_W, -CRT_SCREEN_HALF_H],
-      [CRT_SCREEN_HALF_W, -CRT_SCREEN_HALF_H],
-    ];
-
-    for (const [lx, ly] of corners) {
-      _crtCornerScratch.set(lx, ly, 0);
-      _crtCornerScratch.applyMatrix4(this.rig.crtScreenMesh.matrixWorld);
-      _crtCornerScratch.project(this.camera);
-      const px = (_crtCornerScratch.x * 0.5 + 0.5) * width;
-      const py = (-_crtCornerScratch.y * 0.5 + 0.5) * height;
-      if (px < minX) minX = px;
-      if (px > maxX) maxX = px;
-      if (py < minY) minY = py;
-      if (py > maxY) maxY = py;
-    }
-
-    return clampCrtViewportRect(
-      {
-        left: minX,
-        top: minY,
-        width: maxX - minX,
-        height: maxY - minY,
-      },
-      width,
-      height,
-      2,
-    );
-  }
-
-  private emitCrtRect(): void {
-    if (!this.mobileMode) {
-      this.callbacks.onCrtRectChange?.(null);
-      return;
-    }
-    this.callbacks.onCrtRectChange?.(this.getCrtScreenViewportRect());
   }
 
   private computeAspectFittedCrtDistance(extraPadding = 1.18): number {
@@ -737,7 +683,6 @@ export class DeskScene {
     this.desiredCameraPos.copy(mobilePos);
     this.desiredCameraTarget.copy(this.rig.crtFocusTarget);
     this.cameraSettling = false;
-    this.emitCrtRect();
   }
 
   private mountDiskAppAsync(diskId: DiskId): void {
@@ -784,6 +729,7 @@ export class DeskScene {
       this.rig.driveLedMat.emissiveIntensity = 1.4;
       this.callbacks.onPauseChange(false);
       this.callbacks.onModeChange('PLAYING', diskId);
+      this.wakeInteraction(350);
       return;
     }
 
@@ -850,7 +796,9 @@ export class DeskScene {
       this.activeDiskId = null;
       this.mode = 'IDLE';
       this.rig.driveLedMat.emissiveIntensity = 0.15;
+      this.screenBridge.forceRender();
       this.callbacks.onModeChange('IDLE', null);
+      this.wakeInteraction(220);
       return;
     }
 

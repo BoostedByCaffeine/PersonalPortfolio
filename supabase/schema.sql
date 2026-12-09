@@ -65,7 +65,15 @@ create index if not exists idx_visitor_notes_ip_hash_created_at
   on public.visitor_notes (ip_hash, created_at desc)
   where ip_hash is not null;
 
--- 4. Row Level Security (RLS)
+-- 4. Explicit Schema, Table & Function Privileges
+-- Required on Supabase projects with tightened default privileges or modern sb_secret_* keys.
+grant usage on schema public to anon, authenticated, service_role;
+grant select on table public.site_metrics, public.visitor_notes to anon, authenticated;
+grant all on table public.site_metrics, public.visitor_notes to service_role;
+revoke all on function public.increment_site_visits() from public;
+grant execute on function public.increment_site_visits() to service_role;
+
+-- 5. Row Level Security (RLS)
 -- Public roles may only read safe metrics & visible notes; all writes occur via
 -- server-side Next.js Route Handlers authenticated with SUPABASE_SERVICE_ROLE_KEY.
 alter table public.site_metrics enable row level security;

@@ -474,7 +474,10 @@ function createBookCoverCanvas(spec: BookTextureSpec): HTMLCanvasElement {
   return canvas;
 }
 
-function createBookSpineTexture(spec: BookTextureSpec): THREE.CanvasTexture {
+function createBookSpineTexture(
+  spec: BookTextureSpec,
+  maxAnisotropy: number,
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 512;
@@ -528,7 +531,7 @@ function createBookSpineTexture(spec: BookTextureSpec): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = Math.max(1, maxAnisotropy);
   tex.needsUpdate = true;
   return tex;
 }
@@ -557,6 +560,7 @@ export function buildShelfBooks(
   trackers: DecorTrackers,
   enableShadows: boolean,
   basePath: string,
+  maxAnisotropy = 8,
 ): THREE.Group {
   const group = new THREE.Group();
   // Floating shelf top surface sits at y = 0.942, centered at (-1.66, 0.92, -1.10)
@@ -701,7 +705,7 @@ export function buildShelfBooks(
     const coverCanvas = createBookCoverCanvas(b);
     const coverTex = trackers.trackTex(new THREE.CanvasTexture(coverCanvas));
     coverTex.colorSpace = THREE.SRGBColorSpace;
-    coverTex.anisotropy = 4;
+    coverTex.anisotropy = Math.max(1, maxAnisotropy);
     coverTex.needsUpdate = true;
 
     if (b.coverImageSrc && b.coverCrop && typeof window !== 'undefined') {
@@ -727,7 +731,7 @@ export function buildShelfBooks(
       };
     }
 
-    const spineTex = trackers.trackTex(createBookSpineTexture(b));
+    const spineTex = trackers.trackTex(createBookSpineTexture(b, maxAnisotropy));
 
     const coverMat = trackers.trackMat(
       new THREE.MeshStandardMaterial({
@@ -866,6 +870,7 @@ export function buildJjkWallArt(
   trackers: DecorTrackers,
   enableShadows: boolean,
   basePath: string,
+  maxAnisotropy = 8,
 ): THREE.Group {
   const group = new THREE.Group();
   const wallZ = -1.304;
@@ -952,7 +957,7 @@ export function buildJjkWallArt(
     const canvas = createWallPrintFallbackCanvas(p);
     const tex = trackers.trackTex(new THREE.CanvasTexture(canvas));
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
+    tex.anisotropy = Math.max(1, maxAnisotropy);
     tex.needsUpdate = true;
 
     if (typeof window !== 'undefined') {
@@ -1130,6 +1135,7 @@ function createStickerCanvas(spec: StickerDecalSpec): HTMLCanvasElement {
 export function buildBrandStickers(
   trackers: DecorTrackers,
   basePath: string,
+  maxAnisotropy = 8,
 ): THREE.Group {
   const group = new THREE.Group();
 
@@ -1312,7 +1318,7 @@ export function buildBrandStickers(
     const canvas = createStickerCanvas(s);
     const tex = trackers.trackTex(new THREE.CanvasTexture(canvas));
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
+    tex.anisotropy = Math.max(1, maxAnisotropy);
     tex.needsUpdate = true;
 
     if (typeof window !== 'undefined') {

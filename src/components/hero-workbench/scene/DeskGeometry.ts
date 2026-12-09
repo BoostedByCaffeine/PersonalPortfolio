@@ -187,7 +187,10 @@ function createFloppyLabelTexture(
   return texture;
 }
 
-function createFrameFallbackTexture(frame: WallFrameManifestItem): THREE.CanvasTexture {
+function createFrameFallbackTexture(
+  frame: WallFrameManifestItem,
+  maxAnisotropy: number,
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
@@ -209,6 +212,7 @@ function createFrameFallbackTexture(frame: WallFrameManifestItem): THREE.CanvasT
   tex.generateMipmaps = false;
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = Math.max(1, maxAnisotropy);
   tex.needsUpdate = true;
   return tex;
 }
@@ -307,8 +311,7 @@ export function buildDeskRig(
   );
 
   // Shared calibrated studio materials + dark stained walnut desk surface
-  const walnutTex = trackTex(createWalnutDeskTexture());
-  walnutTex.anisotropy = maxAnisotropy;
+  const walnutTex = trackTex(createWalnutDeskTexture(maxAnisotropy));
   const deskSurfaceMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: walnutTex,
@@ -805,7 +808,9 @@ export function buildDeskRig(
     group.add(matBoard);
 
     // Artwork print surface with immediate crisp fallback & async real image load
-    const fallbackTex = trackTex(createFrameFallbackTexture(frame));
+    const fallbackTex = trackTex(
+      createFrameFallbackTexture(frame, maxAnisotropy),
+    );
     const artMat = trackMat(
       new THREE.MeshStandardMaterial({
         map: fallbackTex,
@@ -990,9 +995,19 @@ export function buildDeskRig(
   const daisy = buildPottedDaisy(propTrackers, enableShadows);
   root.add(daisy.group);
 
-  root.add(buildShelfBooks(propMaterials, propTrackers, enableShadows, basePath));
-  root.add(buildJjkWallArt(propTrackers, enableShadows, basePath));
-  root.add(buildBrandStickers(propTrackers, basePath));
+  root.add(
+    buildShelfBooks(
+      propMaterials,
+      propTrackers,
+      enableShadows,
+      basePath,
+      maxAnisotropy,
+    ),
+  );
+  root.add(
+    buildJjkWallArt(propTrackers, enableShadows, basePath, maxAnisotropy),
+  );
+  root.add(buildBrandStickers(propTrackers, basePath, maxAnisotropy));
 
   const keyboard = buildMechanicalKeyboard(propMaterials, propTrackers, enableShadows);
   root.add(keyboard.group);
@@ -1003,7 +1018,12 @@ export function buildDeskRig(
   root.add(buildCeramicMug(propTrackers, enableShadows));
   root.add(buildStudioNotebook(propMaterials, propTrackers, enableShadows));
 
-  const aquaFlask = buildAquaFlask(propMaterials, propTrackers, enableShadows);
+  const aquaFlask = buildAquaFlask(
+    propMaterials,
+    propTrackers,
+    enableShadows,
+    maxAnisotropy,
+  );
   root.add(aquaFlask.group);
 
   // Decorative McDonald's Crew Usagi seated on its Happy Meal box on the floating shelf (inspect disabled)

@@ -4,7 +4,7 @@ export const ROCKET_IGNITION_MS = 160;
 export const ROCKET_LAUNCH_MS = 680;
 export const ROCKET_TOTAL_LIFTOFF_MS = ROCKET_IGNITION_MS + ROCKET_LAUNCH_MS;
 export const ROCKET_MAX_TRIANGLE_BUDGET = 500;
-export const ROCKET_ESTIMATED_TRIANGLES = 462;
+export const ROCKET_ESTIMATED_TRIANGLES = 498;
 
 export type RocketScrollState =
   | 'hidden'

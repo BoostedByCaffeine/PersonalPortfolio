@@ -122,10 +122,13 @@ export const SKILL_QUIPS: Readonly<Record<string, string>> = {
   threejs: 'Yes, there is a CRT upstairs',
   webgl2: 'Shaders & WebGPU exploration before morning coffee',
   phpmysql: 'Transactions over chaos',
+  supabase: 'Postgres, RLS & atomic RPCs without backend bloat',
   'tool-figma': 'Component systems & interactive Smart Animate flows',
   'tool-google-ai-studio': 'Rapid agentic prototyping & 3D scene iteration',
   'tool-antigravity': 'Multi-file agentic orchestration & QA verification',
   'tool-vscode': 'Schema inspection, diffs & final hands-on review',
+  'tool-vercel': 'Push to main, live at the edge in seconds',
+  'tool-hostinger': 'Production web hosting & live client domains',
 };
 
 export const CERTIFICATE_QUIPS: Readonly<Record<string, string>> = {

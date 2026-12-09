@@ -39,8 +39,9 @@ interface CapsuleRocketSceneHandle {
   flameOuterMat: THREE.MeshBasicMaterial;
   flameInnerMat: THREE.MeshBasicMaterial;
   flameGroup: THREE.Group;
-  snowCapMesh: THREE.Mesh;
-  snowCapMat: THREE.MeshStandardMaterial;
+  santaHatGroup: THREE.Group;
+  santaHatTrimMat: THREE.MeshStandardMaterial;
+  santaHatCapMat: THREE.MeshStandardMaterial;
   puffMat: THREE.MeshBasicMaterial;
   puffs: LaunchPuff[];
   hemiLight: THREE.HemisphereLight;
@@ -155,8 +156,8 @@ function createCapsuleRocketScene(
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, 68 / 96, 0.1, 20);
-  camera.position.set(0, 0.05, 4.3);
-  camera.lookAt(0, -0.04, 0);
+  camera.position.set(0, 0.1, 4.48);
+  camera.lookAt(0, 0.02, 0);
 
   // Studio neutral key + cool rim + balanced hemisphere fill
   const hemiLight = new THREE.HemisphereLight('#FFFFFF', '#3F3F46', 1.4);
@@ -180,7 +181,7 @@ function createCapsuleRocketScene(
   const rocketGroup = new THREE.Group();
   scene.add(rocketGroup);
 
-  // 1. Rounded retro-modern capsule fuselage (10 radial x 8 bands = 160 tris)
+  // 1. Rounded retro-modern capsule fuselage (9 radial x 8 bands = 144 tris)
   const hullProfile = [
     new THREE.Vector2(0.001, 0.76),
     new THREE.Vector2(0.11, 0.74),
@@ -192,7 +193,7 @@ function createCapsuleRocketScene(
     new THREE.Vector2(0.24, -0.48),
     new THREE.Vector2(0.16, -0.52),
   ];
-  const hullGeo = new THREE.LatheGeometry(hullProfile, 10);
+  const hullGeo = new THREE.LatheGeometry(hullProfile, 9);
   hullGeo.computeVertexNormals();
   geometries.push(hullGeo);
 
@@ -204,13 +205,13 @@ function createCapsuleRocketScene(
   materials.push(hullMat);
   rocketGroup.add(new THREE.Mesh(hullGeo, hullMat));
 
-  // 2. Crisp dark anodized waist/collar ring (10 radial x 2 bands = 40 tris)
+  // 2. Crisp dark anodized waist/collar ring (9 radial x 2 bands = 36 tris)
   const collarProfile = [
     new THREE.Vector2(0.342, -0.255),
     new THREE.Vector2(0.376, -0.205),
     new THREE.Vector2(0.356, -0.155),
   ];
-  const collarGeo = new THREE.LatheGeometry(collarProfile, 10);
+  const collarGeo = new THREE.LatheGeometry(collarProfile, 9);
   collarGeo.computeVertexNormals();
   geometries.push(collarGeo);
 
@@ -350,32 +351,60 @@ function createCapsuleRocketScene(
   materials.push(flameInnerMat);
   flameGroup.add(new THREE.Mesh(flameInnerGeo, flameInnerMat));
 
-  // 7. Winter Mode contoured dome snow cap (8 radial x 3 bands = 48 tris)
-  const snowProfile = [
-    new THREE.Vector2(0.001, 0.785),
-    new THREE.Vector2(0.132, 0.76),
-    new THREE.Vector2(0.255, 0.665),
-    new THREE.Vector2(0.326, 0.485),
-  ];
-  const snowCapGeo = new THREE.LatheGeometry(snowProfile, 8);
-  snowCapGeo.computeVertexNormals();
-  geometries.push(snowCapGeo);
+  // 7. Winter Mode procedural low-poly 3D Santa hat parented directly to the nosecone dome
+  // Cuff (56) + lower crimson cap (14) + drooped tip (14) + white pom-pom (20) = 104 tris
+  const santaHatGroup = new THREE.Group();
+  santaHatGroup.position.set(0.015, 0.65, 0.01);
+  santaHatGroup.rotation.set(0.06, 0, -0.21); // ~12° jaunty studio tilt
+  santaHatGroup.visible = false;
+  rocketGroup.add(santaHatGroup);
 
-  const snowCapMat = new THREE.MeshStandardMaterial({
+  const santaHatTrimMat = new THREE.MeshStandardMaterial({
     color: '#F8FAFC',
     metalness: 0.02,
-    roughness: 0.9,
+    roughness: 0.92,
     emissive: '#E2E8F0',
-    emissiveIntensity: 0.14,
+    emissiveIntensity: 0.12,
   });
-  materials.push(snowCapMat);
+  const santaHatCapMat = new THREE.MeshStandardMaterial({
+    color: '#991B1B',
+    metalness: 0.04,
+    roughness: 0.78,
+  });
+  materials.push(santaHatTrimMat, santaHatCapMat);
 
-  const snowCapMesh = new THREE.Mesh(snowCapGeo, snowCapMat);
-  snowCapMesh.visible = false;
-  rocketGroup.add(snowCapMesh);
+  // Fluffy matte-white fur cuff hugging the rounded capsule dome
+  const hatCuffGeo = new THREE.TorusGeometry(0.205, 0.054, 4, 7);
+  geometries.push(hatCuffGeo);
+  const hatCuff = new THREE.Mesh(hatCuffGeo, santaHatTrimMat);
+  hatCuff.rotation.x = Math.PI / 2;
+  santaHatGroup.add(hatCuff);
+
+  // Lower crimson cap segment rising out of the fur cuff
+  const hatBaseGeo = new THREE.CylinderGeometry(0.086, 0.205, 0.24, 7, 1, true);
+  geometries.push(hatBaseGeo);
+  const hatBase = new THREE.Mesh(hatBaseGeo, santaHatCapMat);
+  hatBase.position.set(0.015, 0.13, 0);
+  hatBase.rotation.z = -0.14;
+  santaHatGroup.add(hatBase);
+
+  // Upper drooped crimson cap tip curving playfully to the right
+  const hatTipGeo = new THREE.ConeGeometry(0.09, 0.22, 7, 1);
+  geometries.push(hatTipGeo);
+  const hatTip = new THREE.Mesh(hatTipGeo, santaHatCapMat);
+  hatTip.position.set(0.11, 0.255, 0);
+  hatTip.rotation.z = -1.02;
+  santaHatGroup.add(hatTip);
+
+  // Matte-white pom-pom perched at the drooped tip
+  const hatPomGeo = new THREE.IcosahedronGeometry(0.058, 0);
+  geometries.push(hatPomGeo);
+  const hatPom = new THREE.Mesh(hatPomGeo, santaHatTrimMat);
+  hatPom.position.set(0.215, 0.215, 0);
+  santaHatGroup.add(hatPom);
 
   // 8. Miniature launch exhaust / Winter frost puffs (6 tetrahedra = 24 tris; zero dots when idle!)
-  // Total scene geometry: 160 + 40 + 60 + 72 + 24 + 34 + 48 + 24 = 462 triangles (< 500 budget)
+  // Total scene geometry: 144 + 36 + 60 + 72 + 24 + 34 + 104 + 24 = 498 triangles (< 500 budget)
   const puffGeo = new THREE.TetrahedronGeometry(0.038, 0);
   geometries.push(puffGeo);
 
@@ -418,8 +447,9 @@ function createCapsuleRocketScene(
     flameOuterMat,
     flameInnerMat,
     flameGroup,
-    snowCapMesh,
-    snowCapMat,
+    santaHatGroup,
+    santaHatTrimMat,
+    santaHatCapMat,
     puffMat,
     puffs,
     hemiLight,
@@ -445,8 +475,9 @@ function applyThemeToCapsuleRocket(
     handle.portholeRimMat.color.set('#FAFAFA');
     handle.portholeGlassMat.color.set('#28364A');
     handle.nozzleMat.color.set('#27272A');
-    handle.snowCapMat.color.set('#FFFFFF');
-    handle.snowCapMat.emissiveIntensity = 0.14;
+    handle.santaHatTrimMat.color.set('#FFFFFF');
+    handle.santaHatTrimMat.emissiveIntensity = 0.14;
+    handle.santaHatCapMat.color.set('#991B1B');
     handle.hemiLight.intensity = 1.45;
     handle.keyLight.intensity = 2.15;
     handle.rimLight.intensity = 1.75;
@@ -460,8 +491,9 @@ function applyThemeToCapsuleRocket(
     handle.portholeRimMat.color.set('#F4F4F5');
     handle.portholeGlassMat.color.set('#1F2C3D');
     handle.nozzleMat.color.set('#18181B');
-    handle.snowCapMat.color.set('#FFFFFF');
-    handle.snowCapMat.emissiveIntensity = 0.06;
+    handle.santaHatTrimMat.color.set('#FAFAFA');
+    handle.santaHatTrimMat.emissiveIntensity = 0.05;
+    handle.santaHatCapMat.color.set('#881318');
     handle.hemiLight.intensity = 1.38;
     handle.keyLight.intensity = 2.05;
     handle.rimLight.intensity = 1.85;
@@ -477,7 +509,7 @@ function resetCapsuleRocketInternalPose(
   handle.rocketGroup.rotation.set(0.08, 0, 0);
   handle.flameGroup.visible = false;
   handle.flameGroup.scale.set(1, 1, 1);
-  handle.snowCapMesh.visible = isWinter;
+  handle.santaHatGroup.visible = isWinter;
   handle.nozzleCoreMat.opacity = isHovered ? 0.48 : 0;
   handle.thrusterLight.intensity = isHovered ? 0.9 : 0;
   for (let i = 0; i < handle.puffs.length; i++) {
@@ -725,7 +757,7 @@ export default function RocketScrollTop() {
     const handle = sceneHandleRef.current;
     if (!handle) return;
     applyThemeToCapsuleRocket(handle, isDark);
-    handle.snowCapMesh.visible = isChristmasEnabled;
+    handle.santaHatGroup.visible = isChristmasEnabled;
     if (presentation.shouldRenderLoop) {
       handle.renderer.render(handle.scene, handle.camera);
     }
@@ -757,7 +789,7 @@ export default function RocketScrollTop() {
       const isHovered = hoveredRef.current;
       const isWinter = winterRef.current;
 
-      handle.snowCapMesh.visible = isWinter;
+      handle.santaHatGroup.visible = isWinter;
 
       if (currentState === 'igniting') {
         const jitterX = Math.sin(elapsed * 72) * 0.026;
@@ -949,6 +981,7 @@ export default function RocketScrollTop() {
         data-testid="scroll-to-top-button"
         data-rocket-phase={rocketState}
         data-winter-mode={isChristmasEnabled ? 'on' : 'off'}
+        data-winter-hat={isChristmasEnabled ? 'santa-3d' : 'none'}
         data-rocket-renderer={webglFailed ? 'fallback' : 'webgl'}
         className="relative flex h-[82px] w-[58px] cursor-pointer items-center justify-center border-0 bg-transparent p-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] sm:h-[96px] sm:w-[68px]"
       >

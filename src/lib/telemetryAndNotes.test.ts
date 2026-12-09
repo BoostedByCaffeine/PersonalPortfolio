@@ -3,12 +3,19 @@ import test from 'node:test';
 import { getDisksByGroup } from '../components/hero-workbench/data/diskManifest';
 import { IdleBiosApp } from '../components/hero-workbench/engine/disks/IdleBiosApp';
 import {
-  clampCrtViewportRect,
   DEFAULT_MOBILE_BIOS_TAB,
   formatBiosTwoDigit,
+  getMobileBiosCanvasLayout,
   getMobileBiosCounts,
   getMobileBiosHeaderStatus,
+  getMobileBiosPageSlice,
   getMobileBiosRowView,
+  hitTestMobileBiosCanvas,
+  MOBILE_BIOS_ARCADE_TAB_RECT,
+  MOBILE_BIOS_NEXT_RECT,
+  MOBILE_BIOS_PREV_RECT,
+  MOBILE_BIOS_ROWS_PER_PAGE,
+  MOBILE_BIOS_WORK_TAB_RECT,
   selectMobileBiosDisks,
 } from './mobileBiosMenu';
 import {
@@ -38,6 +45,7 @@ import {
   VISIT_SESSION_STORAGE_KEY,
 } from './telemetry';
 import {
+  classifySupabaseError,
   getSupabaseServerClient,
   parseSupabaseConfig,
 } from './supabaseServer';
@@ -198,11 +206,12 @@ test('telemetry formats editorial visit counts, BIOS session tags, bot detection
   assert.equal(shouldLogVisitForSession(mockStorage), false);
 });
 
-test('mobileBiosMenu derives live counts, Arcade-first default, compact in-CRT labels, and CRT rect clamping accurately', () => {
+test('mobileBiosMenu derives live counts, Arcade-first default, 4-row pagination, and deterministic CRT canvas hit-testing', () => {
   const workDisks = getDisksByGroup('work');
   const arcadeDisks = getDisksByGroup('arcade');
 
   assert.equal(DEFAULT_MOBILE_BIOS_TAB, 'arcade');
+  assert.equal(MOBILE_BIOS_ROWS_PER_PAGE, 4);
   assert.equal(formatBiosTwoDigit(4), '04');
   assert.equal(formatBiosTwoDigit(11), '11');
 
@@ -247,16 +256,94 @@ test('mobileBiosMenu derives live counts, Arcade-first default, compact in-CRT l
   assert.equal(runningRow.isRunning, true);
   assert.equal(runningRow.actionLabel, '> RUNNING');
 
-  // CRT viewport projection clamping
+  // Pagination: Arcade (7 disks) splits cleanly into PAGE 1/2 (4 rows) and PAGE 2/2 (3 rows)
+  const arcadePage1 = getMobileBiosPageSlice('arcade', 0, workDisks, arcadeDisks);
+  assert.equal(arcadePage1.disks.length, 4);
+  assert.equal(arcadePage1.totalPages, 2);
+  assert.equal(arcadePage1.hasPrev, false);
+  assert.equal(arcadePage1.hasNext, true);
+  assert.equal(arcadePage1.pageReadout, 'PAGE 1/2');
+
+  const arcadePage2 = getMobileBiosPageSlice('arcade', 99, workDisks, arcadeDisks);
+  assert.equal(arcadePage2.pageIndex, 1);
+  assert.equal(arcadePage2.disks.length, 3);
+  assert.equal(arcadePage2.hasPrev, true);
+  assert.equal(arcadePage2.hasNext, false);
+  assert.equal(arcadePage2.pageReadout, 'PAGE 2/2');
+
+  // Work (4 disks) stays on a single page with no prev/next active
+  const workPage = getMobileBiosPageSlice('work', 0, workDisks, arcadeDisks);
+  assert.equal(workPage.totalPages, 1);
+  assert.equal(workPage.disks.length, 4);
+  assert.equal(workPage.hasPrev, false);
+  assert.equal(workPage.hasNext, false);
+  assert.equal(workPage.pageReadout, 'PAGE 1/1');
+
+  // Native CRT canvas hit-testing (640x480 logical space)
+  const layoutP1 = getMobileBiosCanvasLayout('arcade', 0, workDisks, arcadeDisks);
   assert.deepEqual(
-    clampCrtViewportRect({ left: 18, top: 60, width: 354, height: 266 }, 390, 388, 2),
-    { left: 20, top: 62, width: 350, height: 262 },
+    hitTestMobileBiosCanvas(
+      MOBILE_BIOS_WORK_TAB_RECT.x + 12,
+      MOBILE_BIOS_WORK_TAB_RECT.y + 12,
+      layoutP1,
+    ),
+    { kind: 'tab', tab: 'work' },
   );
+  assert.deepEqual(
+    hitTestMobileBiosCanvas(
+      MOBILE_BIOS_ARCADE_TAB_RECT.x + 12,
+      MOBILE_BIOS_ARCADE_TAB_RECT.y + 12,
+      layoutP1,
+    ),
+    { kind: 'tab', tab: 'arcade' },
+  );
+  const firstRow = layoutP1.rows[0];
+  assert.deepEqual(
+    hitTestMobileBiosCanvas(
+      firstRow.rect.x + 40,
+      firstRow.rect.y + 20,
+      layoutP1,
+    ),
+    { kind: 'disk', diskId: firstRow.disk.id, rowIndex: 0 },
+  );
+  // Prev inactive on Page 1, Next active on Page 1
   assert.equal(
-    clampCrtViewportRect({ left: 0, top: 0, width: 80, height: 60 }, 390, 388, 2),
+    hitTestMobileBiosCanvas(
+      MOBILE_BIOS_PREV_RECT.x + 20,
+      MOBILE_BIOS_PREV_RECT.y + 16,
+      layoutP1,
+    ),
     null,
   );
-  assert.equal(clampCrtViewportRect(null, 390, 388), null);
+  assert.deepEqual(
+    hitTestMobileBiosCanvas(
+      MOBILE_BIOS_NEXT_RECT.x + 20,
+      MOBILE_BIOS_NEXT_RECT.y + 16,
+      layoutP1,
+    ),
+    { kind: 'next' },
+  );
+
+  // Page 2 enables Prev and disables Next
+  const layoutP2 = getMobileBiosCanvasLayout('arcade', 1, workDisks, arcadeDisks);
+  assert.deepEqual(
+    hitTestMobileBiosCanvas(
+      MOBILE_BIOS_PREV_RECT.x + 20,
+      MOBILE_BIOS_PREV_RECT.y + 16,
+      layoutP2,
+    ),
+    { kind: 'prev' },
+  );
+  assert.equal(
+    hitTestMobileBiosCanvas(
+      MOBILE_BIOS_NEXT_RECT.x + 20,
+      MOBILE_BIOS_NEXT_RECT.y + 16,
+      layoutP2,
+    ),
+    null,
+  );
+  assert.equal(hitTestMobileBiosCanvas(4, 4, layoutP1), null);
+  assert.equal(hitTestMobileBiosCanvas(Number.NaN, 100, layoutP1), null);
 });
 
 test('IdleBiosApp invalidates render signature cleanly when telemetry visits or latest dispatch updates', () => {
@@ -289,7 +376,7 @@ test('rocketScroll constants match reveal threshold, top reset threshold, timing
   assert.ok(ROCKET_ESTIMATED_TRIANGLES < ROCKET_MAX_TRIANGLE_BUDGET);
 });
 
-test('parseSupabaseConfig and getSupabaseServerClient reject invalid, quoted-empty, and placeholder URLs safely', () => {
+test('parseSupabaseConfig, getSupabaseServerClient, and classifySupabaseError handle keys and diagnostic codes safely', () => {
   assert.equal(parseSupabaseConfig('', 'secret-key'), null);
   assert.equal(parseSupabaseConfig('""', '""'), null);
   assert.equal(parseSupabaseConfig('MY_SUPABASE_URL', 'secret-key'), null);
@@ -314,20 +401,61 @@ test('parseSupabaseConfig and getSupabaseServerClient reject invalid, quoted-emp
     null,
   );
 
-  // Accepts valid HTTPS URLs, strips wrapping quotes & trailing slash, and normalizes bare *.supabase.co hosts
+  // Accepts modern sb_secret_* keys and legacy JWT service_role keys, stripping quotes & trailing slash
   assert.deepEqual(
-    parseSupabaseConfig('"https://proj123.supabase.co/"', '"live-service-key"'),
+    parseSupabaseConfig(
+      '"https://proj123.supabase.co/"',
+      '"sb_secret_live_example_key_12345"',
+    ),
     {
       url: 'https://proj123.supabase.co',
-      serviceRoleKey: 'live-service-key',
+      serviceRoleKey: 'sb_secret_live_example_key_12345',
     },
   );
   assert.deepEqual(
-    parseSupabaseConfig('proj123.supabase.co', 'live-service-key'),
+    parseSupabaseConfig(
+      'proj123.supabase.co',
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.payload.sig',
+    ),
     {
       url: 'https://proj123.supabase.co',
-      serviceRoleKey: 'live-service-key',
+      serviceRoleKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.payload.sig',
     },
+  );
+
+  // Diagnostic error classification never leaks secrets and distinguishes root causes
+  assert.equal(
+    classifySupabaseError({ status: 401, message: 'Invalid API key' }),
+    'ERR_AUTH_KEY',
+  );
+  assert.equal(
+    classifySupabaseError({ code: 'PGRST301', message: 'JWT expired' }),
+    'ERR_AUTH_KEY',
+  );
+  assert.equal(
+    classifySupabaseError({
+      code: '42501',
+      message: 'permission denied for table visitor_notes',
+    }),
+    'ERR_RLS_PERMISSION',
+  );
+  assert.equal(
+    classifySupabaseError({
+      code: 'PGRST202',
+      message: 'Could not find the function public.increment_site_visits in the schema cache',
+    }),
+    'ERR_SCHEMA',
+  );
+  assert.equal(
+    classifySupabaseError({
+      code: '42P01',
+      message: 'relation "public.visitor_notes" does not exist',
+    }),
+    'ERR_SCHEMA',
+  );
+  assert.equal(
+    classifySupabaseError({ code: '57014', message: 'statement timeout' }),
+    'ERR_DB',
   );
 
   // Runtime guard: invalid env values must return null instead of throwing "Invalid supabaseUrl"

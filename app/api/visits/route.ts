@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseServerClient } from '@/src/lib/supabaseServer';
+import {
+  getSupabaseServerClient,
+  isSupabaseConfigured,
+  logSupabaseError,
+  type SupabaseDiagnosticCode,
+} from '@/src/lib/supabaseServer';
 import { isLikelyBotUserAgent } from '@/src/lib/telemetry';
 
 export const dynamic = 'force-dynamic';
@@ -8,9 +13,29 @@ const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, max-age=0',
 };
 
+function parseVisitCount(raw: unknown): number | null {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : null;
+  }
+  if (typeof raw === 'string' && raw.trim().length > 0) {
+    const parsed = Number.parseInt(raw.trim(), 10);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  }
+  if (Array.isArray(raw) && raw.length > 0) {
+    const first = raw[0];
+    if (first && typeof first === 'object') {
+      const obj = first as Record<string, unknown>;
+      return parseVisitCount(obj.increment_site_visits ?? obj.count);
+    }
+    return parseVisitCount(first);
+  }
+  return null;
+}
+
 async function readCurrentVisits(): Promise<{
   visits: number | null;
   configured: boolean;
+  code?: SupabaseDiagnosticCode;
 }> {
   const supabase = getSupabaseServerClient();
   if (!supabase) {
@@ -24,19 +49,21 @@ async function readCurrentVisits(): Promise<{
     .maybeSingle();
 
   if (error) {
-    console.error('[api/visits] Failed to fetch site_metrics:', error.message);
-    return { visits: null, configured: true };
+    const code = logSupabaseError(
+      'api/visits',
+      'GET site_metrics failed',
+      error,
+    );
+    return { visits: null, configured: true, code };
   }
 
-  const parsed =
-    typeof data?.count === 'number'
-      ? data.count
-      : typeof data?.count === 'string'
-        ? Number.parseInt(data.count, 10)
-        : 0;
+  if (!data) {
+    return { visits: 0, configured: true };
+  }
 
+  const parsed = parseVisitCount(data.count);
   return {
-    visits: Number.isFinite(parsed) && parsed >= 0 ? parsed : 0,
+    visits: parsed ?? 0,
     configured: true,
   };
 }
@@ -49,9 +76,9 @@ export async function GET() {
       headers: NO_STORE_HEADERS,
     });
   } catch (err) {
-    console.error('[api/visits] Unexpected GET failure:', err);
+    const code = logSupabaseError('api/visits', 'Unexpected GET failure', err);
     return NextResponse.json(
-      { visits: null, configured: false },
+      { visits: null, configured: isSupabaseConfigured(), code },
       { status: 200, headers: NO_STORE_HEADERS },
     );
   }
@@ -62,7 +89,7 @@ export async function POST(req: NextRequest) {
     const supabase = getSupabaseServerClient();
     if (!supabase) {
       return NextResponse.json(
-        { visits: null, configured: false },
+        { visits: null, configured: false, incremented: false },
         { status: 200, headers: NO_STORE_HEADERS },
       );
     }
@@ -71,43 +98,73 @@ export async function POST(req: NextRequest) {
     const userAgent = req.headers.get('user-agent');
     if (isLikelyBotUserAgent(userAgent)) {
       const current = await readCurrentVisits();
-      return NextResponse.json(current, {
-        status: 200,
-        headers: NO_STORE_HEADERS,
-      });
+      return NextResponse.json(
+        { ...current, incremented: false },
+        {
+          status: 200,
+          headers: NO_STORE_HEADERS,
+        },
+      );
     }
 
     const { data, error } = await supabase.rpc('increment_site_visits');
     if (error) {
-      console.error(
-        '[api/visits] Failed to invoke increment_site_visits:',
-        error.message,
+      const code = logSupabaseError(
+        'api/visits',
+        'POST rpc increment_site_visits failed',
+        error,
       );
       const fallback = await readCurrentVisits();
-      return NextResponse.json(fallback, {
-        status: 200,
-        headers: NO_STORE_HEADERS,
-      });
+      return NextResponse.json(
+        {
+          visits: fallback.visits,
+          configured: true,
+          incremented: false,
+          code,
+        },
+        {
+          status: 200,
+          headers: NO_STORE_HEADERS,
+        },
+      );
     }
 
-    const parsed =
-      typeof data === 'number'
-        ? data
-        : typeof data === 'string'
-          ? Number.parseInt(data, 10)
-          : 0;
+    const parsed = parseVisitCount(data);
+    if (parsed === null) {
+      const code = logSupabaseError(
+        'api/visits',
+        'POST rpc increment_site_visits returned non-numeric payload',
+        new Error(`Unexpected RPC payload type: ${typeof data}`),
+      );
+      const fallback = await readCurrentVisits();
+      return NextResponse.json(
+        {
+          visits: fallback.visits,
+          configured: true,
+          incremented: false,
+          code,
+        },
+        { status: 200, headers: NO_STORE_HEADERS },
+      );
+    }
 
     return NextResponse.json(
       {
-        visits: Number.isFinite(parsed) && parsed >= 0 ? parsed : 0,
+        visits: parsed,
         configured: true,
+        incremented: true,
       },
       { status: 200, headers: NO_STORE_HEADERS },
     );
   } catch (err) {
-    console.error('[api/visits] Unexpected POST failure:', err);
+    const code = logSupabaseError('api/visits', 'Unexpected POST failure', err);
     return NextResponse.json(
-      { visits: null, configured: false },
+      {
+        visits: null,
+        configured: isSupabaseConfigured(),
+        incremented: false,
+        code,
+      },
       { status: 200, headers: NO_STORE_HEADERS },
     );
   }

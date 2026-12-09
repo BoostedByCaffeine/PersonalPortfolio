@@ -66,7 +66,7 @@ test('getTotalTrainingHours, formatCertificateMetaLine, and resolveCertificatePd
   );
 });
 
-test('PROFILE, SKILL_ITEMS (11 skills), TOOL_ITEMS (4 tools), and CONTACT_LINKS reflect requested bio, stack, tools, and channels', () => {
+test('PROFILE, SKILL_ITEMS (12 skills), TOOL_ITEMS (6 tools), and CONTACT_LINKS reflect requested bio, stack, tools, and channels', () => {
   assert.equal(PROFILE.fullName, 'Dominique Anton E. Valois');
   assert.equal(PROFILE.age, 21);
   assert.equal(PROFILE.degreeShort, '4th-Year BSIT');
@@ -78,7 +78,7 @@ test('PROFILE, SKILL_ITEMS (11 skills), TOOL_ITEMS (4 tools), and CONTACT_LINKS 
   assert.ok(PROFILE.bio.includes('agentic builder'));
   assert.equal(PROFILE.email, '2nioqty@gmail.com');
 
-  assert.equal(SKILL_ITEMS.length, 11);
+  assert.equal(SKILL_ITEMS.length, 12);
   const labels = SKILL_ITEMS.map((s) => s.label);
   for (const required of [
     'HTML',
@@ -92,13 +92,14 @@ test('PROFILE, SKILL_ITEMS (11 skills), TOOL_ITEMS (4 tools), and CONTACT_LINKS 
     'Three.js',
     'WebGL2 / WebGPU Exploration',
     'PHP/MySQL',
+    'Supabase',
   ]) {
     assert.ok(labels.includes(required), `Missing skill: ${required}`);
   }
 
   assert.deepEqual(
     TOOL_ITEMS.map((t) => t.label),
-    ['Figma', 'Google AI Studio', 'Antigravity', 'VS Code'],
+    ['Figma', 'Google AI Studio', 'Antigravity', 'VS Code', 'Vercel', 'Hostinger'],
   );
 
   assert.deepEqual(

@@ -86,7 +86,8 @@ export function isSupabaseConfigured(): boolean {
 }
 
 /**
- * Returns a server-only Supabase admin client using SUPABASE_SERVICE_ROLE_KEY.
+ * Returns a server-only Supabase admin client using SUPABASE_SERVICE_ROLE_KEY
+ * (supports both modern `sb_secret_...` secret keys and legacy JWT `service_role` keys).
  * Returns null gracefully when environment variables are missing or invalid so
  * local dev and preview environments never crash.
  */
@@ -122,6 +123,128 @@ export function getSupabaseServerClient(): SupabaseClient | null {
     cachedConfigKey = '';
     return null;
   }
+}
+
+export type SupabaseDiagnosticCode =
+  | 'ERR_AUTH_KEY'
+  | 'ERR_RLS_PERMISSION'
+  | 'ERR_SCHEMA'
+  | 'ERR_DB';
+
+export interface SupabaseErrorLike {
+  code?: string | null;
+  message?: string | null;
+  details?: string | null;
+  hint?: string | null;
+  status?: number | null;
+}
+
+function extractSupabaseErrorMeta(error: unknown): {
+  code: string | null;
+  message: string;
+  details: string | null;
+  hint: string | null;
+  status: number | null;
+} {
+  if (error instanceof Error) {
+    const withFields = error as Error & SupabaseErrorLike;
+    return {
+      code: typeof withFields.code === 'string' ? withFields.code : null,
+      message: error.message || 'Unknown error',
+      details: typeof withFields.details === 'string' ? withFields.details : null,
+      hint: typeof withFields.hint === 'string' ? withFields.hint : null,
+      status: typeof withFields.status === 'number' ? withFields.status : null,
+    };
+  }
+  if (error && typeof error === 'object') {
+    const record = error as SupabaseErrorLike;
+    return {
+      code: typeof record.code === 'string' ? record.code : null,
+      message:
+        typeof record.message === 'string' && record.message.trim().length > 0
+          ? record.message
+          : 'Unknown database error',
+      details: typeof record.details === 'string' ? record.details : null,
+      hint: typeof record.hint === 'string' ? record.hint : null,
+      status: typeof record.status === 'number' ? record.status : null,
+    };
+  }
+  return {
+    code: null,
+    message: typeof error === 'string' && error.trim().length > 0 ? error : 'Unknown error',
+    details: null,
+    hint: null,
+    status: null,
+  };
+}
+
+/**
+ * Maps PostgREST / PostgreSQL / Supabase client errors into safe diagnostic codes
+ * so server logs capture root cause while client payloads never leak schema or secrets.
+ */
+export function classifySupabaseError(error: unknown): SupabaseDiagnosticCode {
+  const meta = extractSupabaseErrorMeta(error);
+  const code = (meta.code ?? '').toUpperCase();
+  const combined = `${meta.message} ${meta.details ?? ''} ${meta.hint ?? ''}`.toLowerCase();
+
+  if (
+    meta.status === 401 ||
+    code === 'PGRST301' ||
+    code === 'PGRST302' ||
+    code === '28P01' ||
+    /invalid api key|no api key|jwt|unauthorized|invalid.*secret.*key|invalid.*service_role/i.test(
+      combined,
+    )
+  ) {
+    return 'ERR_AUTH_KEY';
+  }
+
+  if (
+    meta.status === 403 ||
+    code === '42501' ||
+    /permission denied|row-level security|insufficient privilege|not allowed|must be owner/i.test(
+      combined,
+    )
+  ) {
+    return 'ERR_RLS_PERMISSION';
+  }
+
+  if (
+    code === '42P01' ||
+    code === '42703' ||
+    code === '42883' ||
+    code === 'PGRST202' ||
+    code === 'PGRST204' ||
+    code === 'PGRST205' ||
+    /does not exist|schema cache|could not find the (table|function)|undefined_table|undefined_function/i.test(
+      combined,
+    )
+  ) {
+    return 'ERR_SCHEMA';
+  }
+
+  return 'ERR_DB';
+}
+
+/**
+ * Logs structured Supabase error fields to server logs (never logging env keys or URLs)
+ * and returns a safe diagnostic code for API responses.
+ */
+export function logSupabaseError(
+  route: string,
+  action: string,
+  error: unknown,
+): SupabaseDiagnosticCode {
+  const meta = extractSupabaseErrorMeta(error);
+  const diagnosticCode = classifySupabaseError(error);
+  console.error(`[${route}] ${action} (${diagnosticCode}):`, {
+    code: meta.code,
+    message: meta.message,
+    details: meta.details,
+    hint: meta.hint,
+    status: meta.status,
+  });
+  return diagnosticCode;
 }
 
 function getNotesIpSalt(): string {

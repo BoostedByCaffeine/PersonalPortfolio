@@ -37,10 +37,8 @@ import {
   type InspectedCollectibleSummary,
 } from './scene/DeskScene';
 import { formatLatestDispatchLine } from '../../lib/notesValidation';
-import type { CrtViewportRect } from '../../lib/mobileBiosMenu';
 import { usePortfolioTelemetry } from '../PortfolioTelemetryProvider';
 import type { HoverInfo } from './scene/RaycastController';
-import MobileBiosBootMenu from './MobileBiosBootMenu';
 import WorkbenchBootOverlay from './WorkbenchBootOverlay';
 
 const MOBILE_BREAKPOINT_PX = 768;
@@ -75,10 +73,8 @@ export default function HeroWorkbench() {
       ? window.innerWidth < MOBILE_BREAKPOINT_PX
       : false,
   );
-  const [crtRect, setCrtRect] = useState<CrtViewportRect | null>(null);
 
   const workDisks = useMemo(() => getDisksByGroup('work'), []);
-  const arcadeDisks = useMemo(() => getDisksByGroup('arcade'), []);
   const activeDisk = useMemo(() => getDiskById(activeDiskId), [activeDiskId]);
 
   const { visits, latestNote } = usePortfolioTelemetry();
@@ -146,9 +142,6 @@ export default function HeroWorkbench() {
             bootTimerId = window.setTimeout(() => {
               setSceneReady(true);
             }, settleMs);
-          },
-          onCrtRectChange: (nextRect) => {
-            setCrtRect(nextRect);
           },
         },
       });
@@ -320,27 +313,6 @@ export default function HeroWorkbench() {
   const handleExitInspect = useCallback(() => {
     sceneRef.current?.exitInspect();
   }, []);
-
-  const handleSelectDisk = useCallback(
-    (diskId: DiskId) => {
-      const scene = sceneRef.current;
-      if (!scene) return;
-      if (activeDiskId === diskId && mode === 'PLAYING') {
-        scene.ejectDisk();
-        return;
-      }
-      if (mode === 'IDLE' || isMobile) {
-        scene.insertDisk(diskId);
-        if (isMobile && stageRef.current) {
-          stageRef.current.scrollIntoView({
-            behavior: reducedMotionRef.current ? 'auto' : 'smooth',
-            block: 'start',
-          });
-        }
-      }
-    },
-    [activeDiskId, isMobile, mode],
-  );
 
   const handleTouchKey = useCallback(
     (type: 'down' | 'up', code: string) => {
@@ -532,18 +504,6 @@ export default function HeroWorkbench() {
           className="h-full w-full"
           aria-label="Interactive 3D AV-Workbench with playable 4:3 CRT monitor, eleven floppy disks in a flip-top case and portfolio tray, mechanical keyboard, mini arcade joystick, AquaFlask, clickable McDonald's Usagi replica, editorial wall frames, and architectural desk lamp"
         />
-
-        {/* Mobile-only (<768px) In-CRT BIOS Boot Menu aligned strictly inside the projected CRT glass */}
-        {isMobile && mode === 'IDLE' && sceneReady && !contextLost ? (
-          <MobileBiosBootMenu
-            workDisks={workDisks}
-            arcadeDisks={arcadeDisks}
-            activeDiskId={activeDiskId}
-            mode={mode}
-            crtRect={crtRect}
-            onSelectDisk={handleSelectDisk}
-          />
-        ) : null}
 
         {/* Desktop-only top-left perimeter studio controls (solid monochrome surfaces, zero backdrop-blur) */}
         <div className="pointer-events-auto absolute top-4 left-4 z-10 hidden items-center gap-2 sm:top-5 sm:left-6 md:flex">

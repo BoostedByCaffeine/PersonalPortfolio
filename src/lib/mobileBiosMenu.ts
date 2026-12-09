@@ -8,12 +8,13 @@ import type {
 export type MobileBiosStatus = 'READY' | 'BOOTING';
 
 export const DEFAULT_MOBILE_BIOS_TAB: DiskGroup = 'arcade';
+export const MOBILE_BIOS_ROWS_PER_PAGE = 4;
 
-export interface CrtViewportRect {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
+export interface CanvasHitRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 export interface MobileBiosTabCounts {
@@ -29,6 +30,67 @@ export interface MobileBiosRowView {
   isBooting: boolean;
   actionLabel: '[BOOT]' | 'BOOTING...' | '> RUNNING';
 }
+
+export interface MobileBiosPageSlice {
+  tab: DiskGroup;
+  pageIndex: number;
+  totalPages: number;
+  startIndex: number;
+  disks: readonly DiskManifestItem[];
+  hasPrev: boolean;
+  hasNext: boolean;
+  pageReadout: string;
+}
+
+export interface MobileBiosCanvasRowBox {
+  disk: DiskManifestItem;
+  globalIndex: number;
+  indexLabel: string;
+  rect: CanvasHitRect;
+}
+
+export interface MobileBiosCanvasLayout {
+  workTabRect: CanvasHitRect;
+  arcadeTabRect: CanvasHitRect;
+  rows: readonly MobileBiosCanvasRowBox[];
+  prevRect: CanvasHitRect;
+  nextRect: CanvasHitRect;
+  slice: MobileBiosPageSlice;
+}
+
+export type MobileBiosHitTarget =
+  | { kind: 'tab'; tab: DiskGroup }
+  | { kind: 'disk'; diskId: DiskId; rowIndex: number }
+  | { kind: 'prev' }
+  | { kind: 'next' };
+
+export const MOBILE_BIOS_WORK_TAB_RECT: CanvasHitRect = {
+  x: 334,
+  y: 26,
+  w: 128,
+  h: 42,
+};
+
+export const MOBILE_BIOS_ARCADE_TAB_RECT: CanvasHitRect = {
+  x: 468,
+  y: 26,
+  w: 142,
+  h: 42,
+};
+
+export const MOBILE_BIOS_PREV_RECT: CanvasHitRect = {
+  x: 30,
+  y: 404,
+  w: 158,
+  h: 44,
+};
+
+export const MOBILE_BIOS_NEXT_RECT: CanvasHitRect = {
+  x: 452,
+  y: 404,
+  w: 158,
+  h: 44,
+};
 
 /**
  * Formats a two-digit zero-padded BIOS directory count or row index (e.g. "04", "07").
@@ -56,7 +118,7 @@ export function getMobileBiosCounts(
 }
 
 /**
- * Returns the active group's disk list for the in-CRT Mobile BIOS Boot Menu.
+ * Returns the active group's disk list for the native in-CRT Mobile BIOS menu.
  */
 export function selectMobileBiosDisks(
   tab: DiskGroup,
@@ -64,6 +126,119 @@ export function selectMobileBiosDisks(
   arcadeDisks: readonly DiskManifestItem[],
 ): readonly DiskManifestItem[] {
   return tab === 'work' ? workDisks : arcadeDisks;
+}
+
+/**
+ * Computes a clamped page slice of 4 spacious rows for native CRT canvas rendering.
+ */
+export function getMobileBiosPageSlice(
+  tab: DiskGroup,
+  requestedPageIndex: number,
+  workDisks: readonly DiskManifestItem[],
+  arcadeDisks: readonly DiskManifestItem[],
+  rowsPerPage = MOBILE_BIOS_ROWS_PER_PAGE,
+): MobileBiosPageSlice {
+  const all = selectMobileBiosDisks(tab, workDisks, arcadeDisks);
+  const safeRows = Math.max(1, Math.floor(rowsPerPage));
+  const totalPages = Math.max(1, Math.ceil(all.length / safeRows));
+  const clampedPage = Number.isFinite(requestedPageIndex)
+    ? Math.max(0, Math.min(totalPages - 1, Math.floor(requestedPageIndex)))
+    : 0;
+  const startIndex = clampedPage * safeRows;
+  const disks = all.slice(startIndex, startIndex + safeRows);
+
+  return {
+    tab,
+    pageIndex: clampedPage,
+    totalPages,
+    startIndex,
+    disks,
+    hasPrev: clampedPage > 0,
+    hasNext: clampedPage < totalPages - 1,
+    pageReadout: `PAGE ${clampedPage + 1}/${totalPages}`,
+  };
+}
+
+/**
+ * Computes the complete logical 640×480 CRT canvas hitbox layout for the mobile BIOS.
+ */
+export function getMobileBiosCanvasLayout(
+  tab: DiskGroup,
+  pageIndex: number,
+  workDisks: readonly DiskManifestItem[],
+  arcadeDisks: readonly DiskManifestItem[],
+): MobileBiosCanvasLayout {
+  const slice = getMobileBiosPageSlice(tab, pageIndex, workDisks, arcadeDisks);
+  const rowStartY = 122;
+  const rowHeight = 61;
+  const rowStep = 67;
+
+  const rows: MobileBiosCanvasRowBox[] = slice.disks.map((disk, idx) => ({
+    disk,
+    globalIndex: slice.startIndex + idx,
+    indexLabel: formatBiosTwoDigit(slice.startIndex + idx + 1),
+    rect: {
+      x: 30,
+      y: rowStartY + idx * rowStep,
+      w: 580,
+      h: rowHeight,
+    },
+  }));
+
+  return {
+    workTabRect: MOBILE_BIOS_WORK_TAB_RECT,
+    arcadeTabRect: MOBILE_BIOS_ARCADE_TAB_RECT,
+    rows,
+    prevRect: MOBILE_BIOS_PREV_RECT,
+    nextRect: MOBILE_BIOS_NEXT_RECT,
+    slice,
+  };
+}
+
+function pointInRect(x: number, y: number, rect: CanvasHitRect): boolean {
+  return (
+    x >= rect.x &&
+    x <= rect.x + rect.w &&
+    y >= rect.y &&
+    y <= rect.y + rect.h
+  );
+}
+
+/**
+ * Pure deterministic hit-tester mapping CRT canvas coordinates (640×480) to tabs,
+ * disk rows, or pagination controls.
+ */
+export function hitTestMobileBiosCanvas(
+  x: number,
+  y: number,
+  layout: MobileBiosCanvasLayout,
+): MobileBiosHitTarget | null {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+
+  if (pointInRect(x, y, layout.workTabRect)) {
+    return { kind: 'tab', tab: 'work' };
+  }
+  if (pointInRect(x, y, layout.arcadeTabRect)) {
+    return { kind: 'tab', tab: 'arcade' };
+  }
+
+  for (let i = 0; i < layout.rows.length; i++) {
+    const row = layout.rows[i];
+    if (pointInRect(x, y, row.rect)) {
+      return { kind: 'disk', diskId: row.disk.id, rowIndex: i };
+    }
+  }
+
+  if (layout.slice.totalPages > 1) {
+    if (layout.slice.hasPrev && pointInRect(x, y, layout.prevRect)) {
+      return { kind: 'prev' };
+    }
+    if (layout.slice.hasNext && pointInRect(x, y, layout.nextRect)) {
+      return { kind: 'next' };
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -103,55 +278,5 @@ export function getMobileBiosRowView(
       : isRunning
         ? '> RUNNING'
         : '[BOOT]',
-  };
-}
-
-/**
- * Clamps a 3D-projected CRT glass rectangle safely inside the WebGL container bounds
- * with a crisp inner bezel recess so the in-CRT overlay never bleeds onto the outer casing.
- */
-export function clampCrtViewportRect(
-  raw: CrtViewportRect | null,
-  containerWidth: number,
-  containerHeight: number,
-  insetPx = 2,
-): CrtViewportRect | null {
-  if (
-    !raw ||
-    !Number.isFinite(raw.left) ||
-    !Number.isFinite(raw.top) ||
-    !Number.isFinite(raw.width) ||
-    !Number.isFinite(raw.height) ||
-    !Number.isFinite(containerWidth) ||
-    !Number.isFinite(containerHeight) ||
-    containerWidth <= 0 ||
-    containerHeight <= 0
-  ) {
-    return null;
-  }
-
-  const safeInset = Math.max(0, insetPx);
-  const minLeft = Math.max(0, Math.round(raw.left + safeInset));
-  const minTop = Math.max(0, Math.round(raw.top + safeInset));
-  const maxRight = Math.min(
-    Math.round(containerWidth),
-    Math.round(raw.left + raw.width - safeInset),
-  );
-  const maxBottom = Math.min(
-    Math.round(containerHeight),
-    Math.round(raw.top + raw.height - safeInset),
-  );
-
-  const width = maxRight - minLeft;
-  const height = maxBottom - minTop;
-  if (width < 120 || height < 90) {
-    return null;
-  }
-
-  return {
-    left: minLeft,
-    top: minTop,
-    width,
-    height,
   };
 }

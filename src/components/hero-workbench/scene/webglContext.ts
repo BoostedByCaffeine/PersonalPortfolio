@@ -19,7 +19,7 @@ export interface WorkbenchQualityProfile {
   idleTargetFps: number;
   activeSoftwareCooldownMs: number;
   maxAnisotropy: number;
-  crtSupersampleScale: 1 | 2;
+  crtSupersampleScale: number;
 }
 
 export interface WorkbenchActivityState {
@@ -201,10 +201,15 @@ export interface QualityProfileInput {
   safeTier?: boolean;
 }
 
+export const CRT_HD_SUPERSAMPLE_SCALE = 1.6; // 640×480 logical -> 1024×768 HD CRT CanvasTexture
+
 /**
  * Computes balanced GPU cost limits per device class without removing scene objects
  * or sacrificing silhouette/lighting craft.
- * - Safe-tier (post-context-loss) disables MSAA, PMREM, and shadows at 1× DPR.
+ * - Real-time shadow maps stay disabled globally so laptops remain cool while
+ *   hardware MSAA, 1.75× desktop (1.5× mobile) DPR, 8× texture anisotropy, and
+ *   1024×768 CRT phosphor rendering keep the workbench razor-sharp.
+ * - Safe-tier (post-context-loss) disables MSAA and PMREM at 1× DPR.
  * - PMREM environment map is gated to desktop hardware WebGL2 with >= 6 cores.
  * - Idle pacing defaults to strict on-demand (`idleTargetFps: 0`) for near-zero GPU load.
  */
@@ -263,27 +268,27 @@ export function computeWorkbenchQualityProfile(
   if (isConstrainedHardware) {
     return {
       dprCap: Math.min(safeDpr, 1.5),
-      enableShadows: !input.mobileMode,
+      enableShadows: false,
       shadowMapSize: 512,
       useEnvironmentMap: false,
       enableDamping: true,
       idleTargetFps: 0,
       activeSoftwareCooldownMs: 0,
-      maxAnisotropy: 4,
-      crtSupersampleScale: 2,
+      maxAnisotropy: 8,
+      crtSupersampleScale: CRT_HD_SUPERSAMPLE_SCALE,
     };
   }
 
   return {
     dprCap: Math.min(safeDpr, 1.75),
-    enableShadows: true,
+    enableShadows: false,
     shadowMapSize: 512,
     useEnvironmentMap: input.isWebGL2 && !input.mobileMode && cores >= 6,
     enableDamping: true,
     idleTargetFps: 0,
     activeSoftwareCooldownMs: 0,
     maxAnisotropy: 8,
-    crtSupersampleScale: 2,
+    crtSupersampleScale: CRT_HD_SUPERSAMPLE_SCALE,
   };
 }
 

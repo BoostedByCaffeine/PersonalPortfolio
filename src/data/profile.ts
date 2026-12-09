@@ -9,7 +9,8 @@ export type SkillIconKey =
   | 'nextjs'
   | 'threejs'
   | 'webgl2'
-  | 'phpmysql';
+  | 'phpmysql'
+  | 'supabase';
 
 export interface SkillItem {
   id: string;
@@ -18,7 +19,13 @@ export interface SkillItem {
   category: 'Web Foundations' | 'Styling' | 'Design' | 'Frameworks & 3D' | 'Backend';
 }
 
-export type ToolIconKey = 'figma' | 'google-ai-studio' | 'antigravity' | 'vscode';
+export type ToolIconKey =
+  | 'figma'
+  | 'google-ai-studio'
+  | 'antigravity'
+  | 'vscode'
+  | 'vercel'
+  | 'hostinger';
 
 export interface ToolItem {
   id: string;
@@ -126,6 +133,12 @@ export const SKILL_ITEMS: readonly SkillItem[] = [
     iconKey: 'phpmysql',
     category: 'Backend',
   },
+  {
+    id: 'supabase',
+    label: 'Supabase',
+    iconKey: 'supabase',
+    category: 'Backend',
+  },
 ] as const;
 
 export const TOOL_ITEMS: readonly ToolItem[] = [
@@ -152,6 +165,18 @@ export const TOOL_ITEMS: readonly ToolItem[] = [
     label: 'VS Code',
     iconKey: 'vscode',
     role: 'Architecture & QA Review',
+  },
+  {
+    id: 'tool-vercel',
+    label: 'Vercel',
+    iconKey: 'vercel',
+    role: 'Edge Hosting & CI/CD',
+  },
+  {
+    id: 'tool-hostinger',
+    label: 'Hostinger',
+    iconKey: 'hostinger',
+    role: 'Web Hosting & Domains',
   },
 ] as const;
 

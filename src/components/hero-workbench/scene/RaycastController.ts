@@ -138,8 +138,28 @@ export class RaycastController {
       return;
     }
 
-    if (mode !== 'IDLE' || this.opts.isMobileMode()) {
+    if (mode !== 'IDLE') {
       this.opts.domElement.style.cursor = 'default';
+      if (this.currentHoverKey !== null) {
+        this.currentHoverKey = null;
+        this.opts.onHoverChange(null);
+      }
+      return;
+    }
+
+    if (this.opts.isMobileMode()) {
+      const rect = this.setNdcFromEvent(event);
+      if (rect) {
+        this.raycaster.setFromCamera(this.ndc, this.opts.camera);
+        const crtHits = this.raycaster.intersectObject(
+          this.opts.crtScreenMesh,
+          false,
+        );
+        this.opts.domElement.style.cursor =
+          crtHits.length > 0 ? 'pointer' : 'default';
+      } else {
+        this.opts.domElement.style.cursor = 'default';
+      }
       if (this.currentHoverKey !== null) {
         this.currentHoverKey = null;
         this.opts.onHoverChange(null);
@@ -252,11 +272,19 @@ export class RaycastController {
     const downPos = this.pointerDownPos;
     this.pointerDownPos = null;
 
-    if (mode !== 'IDLE' || this.opts.isMobileMode() || !downPos) return;
+    if (mode !== 'IDLE' || !downPos) return;
 
-    // Ignore drags from OrbitControls panning/orbiting
     const dx = event.clientX - downPos.x;
     const dy = event.clientY - downPos.y;
+
+    // Mobile (<768px) IDLE: direct CRT glass tap raycasting for native in-CRT BIOS menu
+    if (this.opts.isMobileMode()) {
+      if (Math.hypot(dx, dy) > 10) return;
+      this.raycastCrt(event, 'up');
+      return;
+    }
+
+    // Desktop IDLE: ignore drags from OrbitControls panning/orbiting
     if (Math.hypot(dx, dy) > 6) return;
 
     const rect = this.setNdcFromEvent(event);

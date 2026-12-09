@@ -425,7 +425,9 @@ export function buildMiniArcadeJoystick(
  * Back side: Levi's red batwing, Undefeated 5-strikes, $100 bill decal, The North Face half-dome,
  * vertical AquaFlask wordmark, and cold-droplet icon.
  */
-function createAquaFlaskStickerTexture(): THREE.CanvasTexture {
+function createAquaFlaskStickerTexture(
+  maxAnisotropy: number,
+): THREE.CanvasTexture {
   const w = 1024;
   const h = 512;
   const canvas = document.createElement('canvas');
@@ -730,7 +732,7 @@ function createAquaFlaskStickerTexture(): THREE.CanvasTexture {
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = Math.max(1, maxAnisotropy);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.ClampToEdgeWrapping;
   texture.needsUpdate = true;
@@ -740,7 +742,7 @@ function createAquaFlaskStickerTexture(): THREE.CanvasTexture {
 /**
  * Generates a subtle chevron-and-vertical grip texture for the AquaFlask ribbed chug lid.
  */
-function createLidGripTexture(): THREE.CanvasTexture {
+function createLidGripTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 64;
@@ -766,7 +768,7 @@ function createLidGripTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
+  tex.anisotropy = Math.max(1, maxAnisotropy);
   tex.needsUpdate = true;
   return tex;
 }
@@ -780,6 +782,7 @@ export function buildAquaFlask(
   mats: DeskPropMaterials,
   trackers: Trackers,
   enableShadows: boolean,
+  maxAnisotropy = 8,
 ): AquaFlaskRig {
   const group = new THREE.Group();
   const restRotationY = -0.34; // Showcases front Dickies / Batman / BAPE stickers cleanly
@@ -802,7 +805,9 @@ export function buildAquaFlask(
     }),
   );
 
-  const stickerTex = trackers.trackTex(createAquaFlaskStickerTexture());
+  const stickerTex = trackers.trackTex(
+    createAquaFlaskStickerTexture(maxAnisotropy),
+  );
   const stickerBodyMat = trackers.trackMat(
     new THREE.MeshStandardMaterial({
       map: stickerTex,
@@ -811,7 +816,7 @@ export function buildAquaFlask(
     }),
   );
 
-  const lidGripTex = trackers.trackTex(createLidGripTexture());
+  const lidGripTex = trackers.trackTex(createLidGripTexture(maxAnisotropy));
   const lidBaseMat = trackers.trackMat(
     new THREE.MeshStandardMaterial({
       map: lidGripTex,
@@ -1296,7 +1301,9 @@ export function buildStudioNotebook(
 // PROCEDURAL MATTE WALNUT WOOD-GRAIN DESK TEXTURE
 // ============================================================================
 
-export function createWalnutDeskTexture(): THREE.CanvasTexture {
+export function createWalnutDeskTexture(
+  maxAnisotropy = 8,
+): THREE.CanvasTexture {
   const w = 1024;
   const h = 512;
   const canvas = document.createElement('canvas');
@@ -1353,7 +1360,7 @@ export function createWalnutDeskTexture(): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 1);
-  tex.anisotropy = 8;
+  tex.anisotropy = Math.max(1, maxAnisotropy);
   tex.needsUpdate = true;
   return tex;
 }

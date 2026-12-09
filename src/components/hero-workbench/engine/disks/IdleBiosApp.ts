@@ -1,8 +1,19 @@
 import {
   CRT_CANVAS_HEIGHT,
   CRT_CANVAS_WIDTH,
+  getDisksByGroup,
   IDLE_PHOSPHOR_TINT,
+  type DiskGroup,
+  type DiskId,
+  type DiskManifestItem,
 } from '../../data/diskManifest';
+import {
+  DEFAULT_MOBILE_BIOS_TAB,
+  getMobileBiosCanvasLayout,
+  getMobileBiosCounts,
+  hitTestMobileBiosCanvas,
+  type CanvasHitRect,
+} from '../../../../lib/mobileBiosMenu';
 import { formatBiosSessionTag } from '../../../../lib/telemetry';
 import type { AudioSynth } from '../AudioSynth';
 import type { DiskApp } from '../ScreenBridge';
@@ -25,17 +36,32 @@ const BIOS_WINTER_FLAKES: readonly {
   { x: 586, startY: 114, speed: 13, glyph: '*' },
 ];
 
+export interface IdleBiosOptions {
+  mobileMode?: boolean;
+  onMobileDiskBoot?: (diskId: DiskId) => void;
+}
+
 /**
- * Default CRT standby screen: AV // BIOS v2.6 with morphing </> -> AV mark,
- * live local clock, optional SESSION # visit counter, latest visitor dispatch,
- * boot instructions, figurine easter-egg status log, and zero-cost winter
- * edition ASCII snow specks during active Christmas Mode.
+ * Default CRT standby screen:
+ * - Desktop (`>= 768px`): Classic AV // BIOS v2.6 with morphing </> -> AV mark,
+ *   live clock, SESSION # telemetry, latest dispatch, and ASCII winter snow.
+ * - Mobile (`< 768px`): Native canvas-rendered interactive paged BIOS launcher
+ *   directly inside the CRT glass (zero HTML overlays, zero browser scrollbars)
+ *   with [WORK 04] / [ARCADE 07] tabs, 4 roomy rows/page, tap flash + synth click,
+ *   and bottom [< PREV] PAGE 1/2 [NEXT >] phosphor pagination.
  */
 export class IdleBiosApp implements DiskApp {
   public readonly id = 'idle-bios';
   public readonly phosphorTint = IDLE_PHOSPHOR_TINT;
   public readonly targetFps = 2;
 
+  private readonly workDisks: readonly DiskManifestItem[] =
+    getDisksByGroup('work');
+  private readonly arcadeDisks: readonly DiskManifestItem[] =
+    getDisksByGroup('arcade');
+  private readonly onMobileDiskBoot?: (diskId: DiskId) => void;
+
+  private audio: AudioSynth | null = null;
   private elapsed = 0;
   private statusMessage = 'READY · CLICK ANY FLOPPY DISK TO BOOT';
   private statusTimer = 0;
@@ -43,8 +69,47 @@ export class IdleBiosApp implements DiskApp {
   private sessionVisitCount: number | null = null;
   private latestDispatch: string | null = null;
 
-  public init(_ctx: CanvasRenderingContext2D, _audio: AudioSynth): void {
+  // Mobile-only native in-CRT directory state
+  private mobileMode = false;
+  private mobileTab: DiskGroup = DEFAULT_MOBILE_BIOS_TAB;
+  private mobilePageIndex = 0;
+  private flashKey: string | null = null;
+  private flashTimer = 0;
+  private pendingBootDiskId: DiskId | null = null;
+  private pendingBootTimeoutId: number | null = null;
+
+  constructor(options?: IdleBiosOptions) {
+    this.mobileMode = Boolean(options?.mobileMode);
+    this.onMobileDiskBoot = options?.onMobileDiskBoot;
+  }
+
+  public init(_ctx: CanvasRenderingContext2D, audio: AudioSynth): void {
+    this.audio = audio;
     this.elapsed = 0;
+    this.clearPendingBoot();
+  }
+
+  public destroy(): void {
+    this.clearPendingBoot();
+  }
+
+  private clearPendingBoot(): void {
+    if (this.pendingBootTimeoutId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.pendingBootTimeoutId);
+      this.pendingBootTimeoutId = null;
+    }
+    this.pendingBootDiskId = null;
+    this.flashKey = null;
+    this.flashTimer = 0;
+  }
+
+  public setMobileMode(mobile: boolean): boolean {
+    if (this.mobileMode === mobile) return false;
+    this.mobileMode = mobile;
+    if (!mobile) {
+      this.clearPendingBoot();
+    }
+    return true;
   }
 
   public setChristmasOverride(enabled: boolean | null): void {
@@ -91,6 +156,73 @@ export class IdleBiosApp implements DiskApp {
     this.statusTimer = 6.5;
   }
 
+  public onPointer(type: 'down' | 'move' | 'up', x: number, y: number): void {
+    if (!this.mobileMode || type !== 'up') return;
+    if (this.pendingBootDiskId !== null) return;
+
+    const layout = getMobileBiosCanvasLayout(
+      this.mobileTab,
+      this.mobilePageIndex,
+      this.workDisks,
+      this.arcadeDisks,
+    );
+    const hit = hitTestMobileBiosCanvas(x, y, layout);
+    if (!hit) return;
+
+    if (hit.kind === 'tab') {
+      if (this.mobileTab !== hit.tab) {
+        this.mobileTab = hit.tab;
+        this.mobilePageIndex = 0;
+      }
+      this.flashKey = `tab:${hit.tab}`;
+      this.flashTimer = 0.22;
+      this.audio?.playTick();
+      return;
+    }
+
+    if (hit.kind === 'prev') {
+      this.mobilePageIndex = Math.max(0, layout.slice.pageIndex - 1);
+      this.flashKey = 'nav:prev';
+      this.flashTimer = 0.22;
+      this.audio?.playTick();
+      return;
+    }
+
+    if (hit.kind === 'next') {
+      this.mobilePageIndex = Math.min(
+        layout.slice.totalPages - 1,
+        layout.slice.pageIndex + 1,
+      );
+      this.flashKey = 'nav:next';
+      this.flashTimer = 0.22;
+      this.audio?.playTick();
+      return;
+    }
+
+    if (hit.kind === 'disk') {
+      this.pendingBootDiskId = hit.diskId;
+      this.flashKey = `disk:${hit.diskId}`;
+      this.flashTimer = 0.35;
+      this.audio?.playTick();
+
+      if (this.onMobileDiskBoot) {
+        const diskId = hit.diskId;
+        if (typeof window !== 'undefined') {
+          this.pendingBootTimeoutId = window.setTimeout(() => {
+            this.pendingBootTimeoutId = null;
+            this.pendingBootDiskId = null;
+            this.flashKey = null;
+            this.flashTimer = 0;
+            this.onMobileDiskBoot?.(diskId);
+          }, 115);
+        } else {
+          this.pendingBootDiskId = null;
+          this.onMobileDiskBoot(diskId);
+        }
+      }
+    }
+  }
+
   public update(dt: number): void {
     this.elapsed += dt;
     if (this.statusTimer > 0) {
@@ -99,23 +231,280 @@ export class IdleBiosApp implements DiskApp {
         this.statusMessage = 'READY · CLICK ANY FLOPPY DISK TO BOOT';
       }
     }
+    if (this.flashTimer > 0 && this.pendingBootDiskId === null) {
+      this.flashTimer -= dt;
+      if (this.flashTimer <= 0) {
+        this.flashKey = null;
+        this.flashTimer = 0;
+      }
+    }
   }
 
   public getRenderSignature(): string {
     const clockText = new Date().toTimeString().slice(0, 8);
-    const cycle = (this.elapsed % 4.6) / 4.6;
-    const isMonogram = cycle > 0.45 && cycle < 0.92 ? 1 : 0;
-    const showCursor = Math.floor(this.elapsed * 2.4) % 2 === 0 ? 1 : 0;
     const winterToken = this.isWinterActive()
       ? `|winter:${Math.floor(this.elapsed * 2)}`
       : '|std';
     const sessionToken =
       this.sessionVisitCount !== null ? `|s:${this.sessionVisitCount}` : '|s:-';
+
+    if (this.mobileMode) {
+      return `mob|${clockText}|${this.mobileTab}|p${this.mobilePageIndex}|f:${this.flashKey ?? ''}|b:${this.pendingBootDiskId ?? ''}${winterToken}${sessionToken}`;
+    }
+
+    const cycle = (this.elapsed % 4.6) / 4.6;
+    const isMonogram = cycle > 0.45 && cycle < 0.92 ? 1 : 0;
+    const showCursor = Math.floor(this.elapsed * 2.4) % 2 === 0 ? 1 : 0;
     const dispatchToken = this.latestDispatch ? `|d:${this.latestDispatch}` : '';
-    return `${clockText}|${isMonogram}|${showCursor}|${this.statusMessage}${winterToken}${sessionToken}${dispatchToken}`;
+    return `desk|${clockText}|${isMonogram}|${showCursor}|${this.statusMessage}${winterToken}${sessionToken}${dispatchToken}`;
+  }
+
+  private drawButtonBox(
+    ctx: CanvasRenderingContext2D,
+    rect: CanvasHitRect,
+    label: string,
+    state: 'active' | 'idle' | 'disabled' | 'flash',
+    fontPx = 15,
+  ): void {
+    ctx.save();
+    if (state === 'active' || state === 'flash') {
+      ctx.fillStyle = '#F4F4F5';
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.fillStyle = '#09090B';
+    } else if (state === 'disabled') {
+      ctx.fillStyle = 'rgba(24, 24, 27, 0.45)';
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.strokeStyle = 'rgba(161, 161, 170, 0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.fillStyle = 'rgba(161, 161, 170, 0.42)';
+    } else {
+      ctx.fillStyle = 'rgba(24, 24, 27, 0.85)';
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.strokeStyle = 'rgba(228, 228, 231, 0.52)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.fillStyle = '#E4E4E7';
+    }
+
+    ctx.font = `bold ${fontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, rect.x + rect.w / 2, rect.y + rect.h / 2 + 1);
+    ctx.restore();
+  }
+
+  private renderMobileBios(ctx: CanvasRenderingContext2D): void {
+    const winterActive = this.isWinterActive();
+    const counts = getMobileBiosCounts(this.workDisks, this.arcadeDisks);
+    const layout = getMobileBiosCanvasLayout(
+      this.mobileTab,
+      this.mobilePageIndex,
+      this.workDisks,
+      this.arcadeDisks,
+    );
+
+    ctx.save();
+    ctx.fillStyle = '#0A0B0D';
+    ctx.fillRect(0, 0, CRT_CANVAS_WIDTH, CRT_CANVAS_HEIGHT);
+
+    // Outer phosphor perimeter frame
+    ctx.strokeStyle = 'rgba(228, 228, 231, 0.30)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(18, 18, CRT_CANVAS_WIDTH - 36, CRT_CANVAS_HEIGHT - 36);
+
+    // Header title (left) + tappable [WORK 04] / [ARCADE 07] tabs (right)
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 20px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('AV // BIOS v2.6', 32, 47);
+
+    if (winterActive) {
+      ctx.fillStyle = '#D4D4D8';
+      ctx.font = 'bold 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText('* WINTER', 228, 48);
+    }
+
+    this.drawButtonBox(
+      ctx,
+      layout.workTabRect,
+      counts.workLabel,
+      this.flashKey === 'tab:work'
+        ? 'flash'
+        : this.mobileTab === 'work'
+          ? 'active'
+          : 'idle',
+      15,
+    );
+    this.drawButtonBox(
+      ctx,
+      layout.arcadeTabRect,
+      counts.arcadeLabel,
+      this.flashKey === 'tab:arcade'
+        ? 'flash'
+        : this.mobileTab === 'arcade'
+          ? 'active'
+          : 'idle',
+      15,
+    );
+
+    // Top divider
+    ctx.fillStyle = 'rgba(228, 228, 231, 0.28)';
+    ctx.fillRect(30, 80, CRT_CANVAS_WIDTH - 60, 1.5);
+
+    // Sub-header status & live clock / session tag
+    const sessionTag = formatBiosSessionTag(this.sessionVisitCount);
+    const clockText = new Date().toTimeString().slice(0, 8);
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 13px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = this.pendingBootDiskId ? '#FFFFFF' : '#A1A1AA';
+    ctx.fillText(
+      this.pendingBootDiskId
+        ? '> BOOTING SELECTED DISK...'
+        : 'TAP ANY DISK ROW TO BOOT ON CRT',
+      32,
+      98,
+    );
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#A1A1AA';
+    ctx.fillText(sessionTag ? `${sessionTag} · ${clockText}` : clockText, 608, 98);
+
+    ctx.fillStyle = 'rgba(228, 228, 231, 0.18)';
+    ctx.fillRect(30, 114, CRT_CANVAS_WIDTH - 60, 1);
+
+    // 4 spacious monochrome BIOS rows
+    for (const row of layout.rows) {
+      const { rect, disk, indexLabel } = row;
+      const isFlashing = this.flashKey === `disk:${disk.id}`;
+      const isBooting = this.pendingBootDiskId === disk.id;
+
+      if (isFlashing || isBooting) {
+        ctx.fillStyle = '#F4F4F5';
+        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      } else {
+        ctx.fillStyle = 'rgba(24, 24, 27, 0.62)';
+        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+        ctx.strokeStyle = 'rgba(228, 228, 231, 0.24)';
+        ctx.lineWidth = 1.25;
+        ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      }
+
+      const primaryInk = isFlashing || isBooting ? '#09090B' : '#FFFFFF';
+      const secondaryInk = isFlashing || isBooting ? '#27272A' : '#A1A1AA';
+
+      // Row index (01, 02, ...)
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = secondaryInk;
+      ctx.font = 'bold 17px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText(indexLabel, rect.x + 14, rect.y + rect.h / 2);
+
+      // Vertical hairline separator between index and filename
+      ctx.fillStyle =
+        isFlashing || isBooting
+          ? 'rgba(9, 9, 11, 0.22)'
+          : 'rgba(228, 228, 231, 0.18)';
+      ctx.fillRect(rect.x + 48, rect.y + 10, 1, rect.h - 20);
+
+      // Disk filename (bold phosphor primary)
+      ctx.fillStyle = primaryInk;
+      ctx.font = 'bold 19px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textBaseline = 'top';
+      ctx.fillText(disk.fileName, rect.x + 62, rect.y + 10, 386);
+
+      // Concise 1-line subtitle
+      ctx.fillStyle = secondaryInk;
+      ctx.font = '600 13px ui-monospace, SFMono-Regular, Menlo, monospace';
+      const subtitleText = `${disk.shortLabel} · ${disk.description}`;
+      ctx.fillText(subtitleText, rect.x + 62, rect.y + 36, 386);
+
+      // Right-aligned [BOOT] / BOOTING... phosphor tag
+      const actionText = isBooting ? 'BOOTING..' : '[BOOT]';
+      const tagW = 104;
+      const tagH = 34;
+      const tagX = rect.x + rect.w - tagW - 12;
+      const tagY = rect.y + (rect.h - tagH) / 2;
+
+      ctx.strokeStyle =
+        isFlashing || isBooting ? '#09090B' : 'rgba(244, 244, 245, 0.65)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(tagX, tagY, tagW, tagH);
+
+      ctx.fillStyle = primaryInk;
+      ctx.font = 'bold 15px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(actionText, tagX + tagW / 2, tagY + tagH / 2 + 1);
+    }
+
+    // Bottom divider
+    ctx.fillStyle = 'rgba(228, 228, 231, 0.26)';
+    ctx.fillRect(30, 396, CRT_CANVAS_WIDTH - 60, 1.5);
+
+    // Bottom phosphor pagination bar
+    if (layout.slice.totalPages > 1) {
+      this.drawButtonBox(
+        ctx,
+        layout.prevRect,
+        '[< PREV]',
+        this.flashKey === 'nav:prev'
+          ? 'flash'
+          : layout.slice.hasPrev
+            ? 'idle'
+            : 'disabled',
+        16,
+      );
+
+      ctx.fillStyle = '#E4E4E7';
+      ctx.font = 'bold 16px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(layout.slice.pageReadout, CRT_CANVAS_WIDTH / 2, 426);
+
+      this.drawButtonBox(
+        ctx,
+        layout.nextRect,
+        '[NEXT >]',
+        this.flashKey === 'nav:next'
+          ? 'flash'
+          : layout.slice.hasNext
+            ? 'idle'
+            : 'disabled',
+        16,
+      );
+    } else {
+      ctx.fillStyle = '#A1A1AA';
+      ctx.font = 'bold 14px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      const footerLine = this.latestDispatch
+        ? `DISPATCH · ${this.latestDispatch}`
+        : `ALL ${counts.work < 10 ? `0${counts.work}` : counts.work} WORK DISKS READY`;
+      ctx.fillText(`> ${footerLine}`, 32, 426, 430);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#E4E4E7';
+      ctx.fillText(layout.slice.pageReadout, 608, 426);
+    }
+
+    ctx.restore();
   }
 
   public render(ctx: CanvasRenderingContext2D): void {
+    if (this.mobileMode) {
+      this.renderMobileBios(ctx);
+      return;
+    }
+
     ctx.save();
     ctx.fillStyle = '#0A0B0D';
     ctx.fillRect(0, 0, CRT_CANVAS_WIDTH, CRT_CANVAS_HEIGHT);
