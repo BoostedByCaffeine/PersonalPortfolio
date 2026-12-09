@@ -19,6 +19,7 @@ export interface WorkbenchQualityProfile {
   idleTargetFps: number;
   activeSoftwareCooldownMs: number;
   maxAnisotropy: number;
+  crtSupersampleScale: 1 | 2;
 }
 
 export interface WorkbenchActivityState {
@@ -227,6 +228,7 @@ export function computeWorkbenchQualityProfile(
       idleTargetFps: 0,
       activeSoftwareCooldownMs: input.isSoftwareGl ? 80 : 0,
       maxAnisotropy: 1,
+      crtSupersampleScale: 1,
     };
   }
 
@@ -240,31 +242,48 @@ export function computeWorkbenchQualityProfile(
       idleTargetFps: 0,
       activeSoftwareCooldownMs: 80,
       maxAnisotropy: 1,
+      crtSupersampleScale: 1,
     };
   }
 
-  if (isConstrainedHardware) {
+  if (!input.isWebGL2) {
     return {
       dprCap: 1,
-      enableShadows: input.isWebGL2 && !input.mobileMode,
+      enableShadows: false,
       shadowMapSize: 512,
       useEnvironmentMap: false,
       enableDamping: true,
       idleTargetFps: 0,
       activeSoftwareCooldownMs: 0,
       maxAnisotropy: 1,
+      crtSupersampleScale: 1,
+    };
+  }
+
+  if (isConstrainedHardware) {
+    return {
+      dprCap: Math.min(safeDpr, 1.5),
+      enableShadows: !input.mobileMode,
+      shadowMapSize: 512,
+      useEnvironmentMap: false,
+      enableDamping: true,
+      idleTargetFps: 0,
+      activeSoftwareCooldownMs: 0,
+      maxAnisotropy: 4,
+      crtSupersampleScale: 2,
     };
   }
 
   return {
-    dprCap: Math.min(safeDpr, 1.25),
+    dprCap: Math.min(safeDpr, 1.75),
     enableShadows: true,
     shadowMapSize: 512,
     useEnvironmentMap: input.isWebGL2 && !input.mobileMode && cores >= 6,
     enableDamping: true,
     idleTargetFps: 0,
     activeSoftwareCooldownMs: 0,
-    maxAnisotropy: 2,
+    maxAnisotropy: 8,
+    crtSupersampleScale: 2,
   };
 }
 

@@ -3,6 +3,7 @@ import {
   CRT_CANVAS_WIDTH,
   IDLE_PHOSPHOR_TINT,
 } from '../../data/diskManifest';
+import { formatBiosSessionTag } from '../../../../lib/telemetry';
 import type { AudioSynth } from '../AudioSynth';
 import type { DiskApp } from '../ScreenBridge';
 
@@ -26,8 +27,9 @@ const BIOS_WINTER_FLAKES: readonly {
 
 /**
  * Default CRT standby screen: AV // BIOS v2.6 with morphing </> -> AV mark,
- * live local clock, boot instructions, figurine easter-egg status log, and
- * zero-cost winter edition ASCII snow specks during active Christmas Mode.
+ * live local clock, optional SESSION # visit counter, latest visitor dispatch,
+ * boot instructions, figurine easter-egg status log, and zero-cost winter
+ * edition ASCII snow specks during active Christmas Mode.
  */
 export class IdleBiosApp implements DiskApp {
   public readonly id = 'idle-bios';
@@ -38,6 +40,8 @@ export class IdleBiosApp implements DiskApp {
   private statusMessage = 'READY · CLICK ANY FLOPPY DISK TO BOOT';
   private statusTimer = 0;
   private christmasOverride: boolean | null = null;
+  private sessionVisitCount: number | null = null;
+  private latestDispatch: string | null = null;
 
   public init(_ctx: CanvasRenderingContext2D, _audio: AudioSynth): void {
     this.elapsed = 0;
@@ -45,6 +49,31 @@ export class IdleBiosApp implements DiskApp {
 
   public setChristmasOverride(enabled: boolean | null): void {
     this.christmasOverride = enabled;
+  }
+
+  public setTelemetry(
+    visits: number | null,
+    latestDispatch: string | null,
+  ): boolean {
+    const nextVisits =
+      typeof visits === 'number' && Number.isFinite(visits) && visits >= 0
+        ? Math.floor(visits)
+        : null;
+    const nextDispatch =
+      typeof latestDispatch === 'string' && latestDispatch.trim().length > 0
+        ? latestDispatch.trim()
+        : null;
+
+    if (
+      this.sessionVisitCount === nextVisits &&
+      this.latestDispatch === nextDispatch
+    ) {
+      return false;
+    }
+
+    this.sessionVisitCount = nextVisits;
+    this.latestDispatch = nextDispatch;
+    return true;
   }
 
   public isWinterActive(): boolean {
@@ -80,7 +109,10 @@ export class IdleBiosApp implements DiskApp {
     const winterToken = this.isWinterActive()
       ? `|winter:${Math.floor(this.elapsed * 2)}`
       : '|std';
-    return `${clockText}|${isMonogram}|${showCursor}|${this.statusMessage}${winterToken}`;
+    const sessionToken =
+      this.sessionVisitCount !== null ? `|s:${this.sessionVisitCount}` : '|s:-';
+    const dispatchToken = this.latestDispatch ? `|d:${this.latestDispatch}` : '';
+    return `${clockText}|${isMonogram}|${showCursor}|${this.statusMessage}${winterToken}${sessionToken}${dispatchToken}`;
   }
 
   public render(ctx: CanvasRenderingContext2D): void {
@@ -91,18 +123,18 @@ export class IdleBiosApp implements DiskApp {
     const winterActive = this.isWinterActive();
 
     // Subtle calibration perimeter frame
-    ctx.strokeStyle = 'rgba(228, 228, 231, 0.16)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(228, 228, 231, 0.22)';
+    ctx.lineWidth = 1.5;
     ctx.strokeRect(18, 18, CRT_CANVAS_WIDTH - 36, CRT_CANVAS_HEIGHT - 36);
 
     // Zero-cost monochrome ASCII winter snowfall in the side margins (2 FPS cadence)
     if (winterActive) {
-      ctx.fillStyle = 'rgba(228, 228, 231, 0.28)';
-      ctx.font = '14px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillStyle = 'rgba(228, 228, 231, 0.34)';
+      ctx.font = 'bold 16px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const spanY = 286;
-      const topY = 74;
+      const spanY = 278;
+      const topY = 78;
       for (let i = 0; i < BIOS_WINTER_FLAKES.length; i++) {
         const flake = BIOS_WINTER_FLAKES[i];
         const y =
@@ -115,48 +147,59 @@ export class IdleBiosApp implements DiskApp {
       }
     }
 
-    // Top BIOS header bar
-    ctx.fillStyle = '#E4E4E7';
-    ctx.font = 'bold 14px ui-monospace, SFMono-Regular, Menlo, monospace';
+    // Top BIOS header bar (sized for crisp desk-overview legibility)
+    ctx.fillStyle = '#F4F4F5';
+    ctx.font = 'bold 18px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
-    ctx.fillText('AV // BIOS v2.6', 34, 34);
+    ctx.fillText('AV // BIOS v2.6', 32, 32);
 
     if (winterActive) {
-      ctx.fillStyle = '#A1A1AA';
-      ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillText('· DEC // WINTER', 176, 35);
+      ctx.fillStyle = '#D4D4D8';
+      ctx.font = 'bold 15px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText('· WINTER', 214, 34);
     }
 
     // Live clock top-right
     const now = new Date();
     const clockText = now.toTimeString().slice(0, 8);
     ctx.textAlign = 'right';
-    ctx.font = 'bold 14px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillStyle = '#A1A1AA';
-    ctx.fillText(clockText, CRT_CANVAS_WIDTH - 34, 34);
+    ctx.font = 'bold 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = '#D4D4D8';
+    ctx.fillText(clockText, CRT_CANVAS_WIDTH - 32, 32);
 
     // Divider line
-    ctx.fillStyle = 'rgba(228, 228, 231, 0.22)';
-    ctx.fillRect(34, 58, CRT_CANVAS_WIDTH - 68, 1);
+    ctx.fillStyle = 'rgba(228, 228, 231, 0.28)';
+    ctx.fillRect(32, 62, CRT_CANVAS_WIDTH - 64, 1.5);
+
+    const cx = CRT_CANVAS_WIDTH / 2;
+
+    // Optional live session counter tag (centered cleanly above emblem box)
+    const sessionTag = formatBiosSessionTag(this.sessionVisitCount);
+    if (sessionTag) {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#A1A1AA';
+      ctx.font = 'bold 13px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText(sessionTag, cx, 92);
+    }
 
     // Animated </> -> AV monogram centerpiece
     const cycle = (this.elapsed % 4.6) / 4.6;
     const isMonogram = cycle > 0.45 && cycle < 0.92;
-    const cx = CRT_CANVAS_WIDTH / 2;
-    const cy = 202;
+    const cy = 190;
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // Subtle registration corners around emblem
-    const boxW = 224;
-    const boxH = 112;
+    // Crisp registration corners around emblem
+    const boxW = 248;
+    const boxH = 122;
     const bx = cx - boxW / 2;
     const by = cy - boxH / 2;
-    ctx.strokeStyle = 'rgba(244, 244, 240, 0.32)';
-    ctx.lineWidth = 1.5;
-    const tick = 14;
+    ctx.strokeStyle = 'rgba(244, 244, 240, 0.42)';
+    ctx.lineWidth = 2;
+    const tick = 16;
     ctx.beginPath();
     // Top-left
     ctx.moveTo(bx, by + tick);
@@ -177,46 +220,52 @@ export class IdleBiosApp implements DiskApp {
     ctx.stroke();
 
     if (isMonogram) {
-      ctx.fillStyle = '#F4F4F0';
-      ctx.font = 'bold 64px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 74px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.fillText('AV', cx, cy + 2);
     } else {
-      ctx.fillStyle = '#E4E4E7';
-      ctx.font = 'bold 54px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillStyle = '#F4F4F5';
+      ctx.font = 'bold 64px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.fillText('</>', cx, cy + 2);
     }
 
-    ctx.fillStyle = '#A1A1AA';
-    ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillText('DOMINIQUE ANTON VALOIS · STUDIO WORKBENCH', cx, 290);
+    ctx.fillStyle = '#D4D4D8';
+    ctx.font = 'bold 14px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillText('ANTON VALOIS · STUDIO WORKBENCH', cx, 282);
 
-    // Boot prompt with crisp blinking cursor block
+    // Boot prompt with crisp blinking cursor block (readable from overview camera)
     const showCursor = Math.floor(this.elapsed * 2.4) % 2 === 0;
-    ctx.fillStyle = '#F4F4F0';
-    ctx.font = 'bold 16px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 21px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.fillText(
       `SELECT A DISK TO BOOT${showCursor ? ' _' : '  '}`,
       cx,
-      332,
+      326,
     );
 
     // Left / Right desk legend summary
-    ctx.fillStyle = 'rgba(228, 228, 231, 0.16)';
-    ctx.fillRect(34, 376, CRT_CANVAS_WIDTH - 68, 1);
+    ctx.fillStyle = 'rgba(228, 228, 231, 0.24)';
+    ctx.fillRect(32, 366, CRT_CANVAS_WIDTH - 64, 1.5);
 
-    ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.font = 'bold 15px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#A1A1AA';
-    ctx.fillText('LEFT CASE  : 07 ARCADE DISKS', 34, 398);
+    ctx.fillStyle = '#D4D4D8';
+    ctx.fillText('LEFT: 07 ARCADE', 32, 392);
 
     ctx.textAlign = 'right';
-    ctx.fillText('RIGHT TRAY : 04 PORTFOLIO DISKS', CRT_CANVAS_WIDTH - 34, 398);
+    ctx.fillText('RIGHT: 04 WORK', CRT_CANVAS_WIDTH - 32, 392);
 
-    // Bottom quiet status line
+    // Bottom status / latest dispatch line (clipped neatly inside perimeter frame)
     ctx.textAlign = 'left';
-    ctx.fillStyle = this.statusTimer > 0 ? '#F4F4F0' : '#71717A';
-    ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillText(`> ${this.statusMessage}`, 34, 434);
+    const activeLine =
+      this.statusTimer > 0
+        ? this.statusMessage
+        : this.latestDispatch
+          ? `LATEST DISPATCH · ${this.latestDispatch}`
+          : this.statusMessage;
+    ctx.fillStyle = this.statusTimer > 0 ? '#FFFFFF' : '#C4C4CC';
+    ctx.font = 'bold 13px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillText(`> ${activeLine}`, 32, 430, CRT_CANVAS_WIDTH - 64);
 
     ctx.restore();
   }

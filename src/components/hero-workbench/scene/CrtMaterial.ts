@@ -5,8 +5,14 @@ export interface CrtMaterialHandle {
   texture: THREE.CanvasTexture;
   setTint: (hexColor: string) => void;
   setTime: (elapsedSeconds: number) => void;
+  setScanlineIntensity: (intensity: number) => void;
   markDirty: () => void;
   dispose: () => void;
+}
+
+export interface CrtMaterialOptions {
+  isWebGL2?: boolean;
+  maxAnisotropy?: number;
 }
 
 const CRT_VERTEX_SHADER = /* glsl */ `
@@ -27,7 +33,7 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
   varying vec2 vUv;
 
   void main() {
-    // Crisp direct sampling preserves 640x480 pixel art & exact UV pointer mapping
+    // Filtered sampling with WebGL2 mipmaps preserves fine CRT typography at every camera distance
     vec4 texel = texture2D(uMap, vUv);
     vec3 baseColor = texel.rgb;
 
@@ -36,7 +42,7 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
     vec3 tinted = mix(baseColor, baseColor * uTint * 1.08, 0.30);
     vec3 color = mix(baseColor, tinted, smoothstep(0.05, 0.32, lum));
 
-    // Fine 240-line horizontal scanline grille
+    // Fine 240-line horizontal scanline grille (softened at overview distance to eliminate moire)
     float scanlineWave = sin(vUv.y * 240.0 * 3.14159265 * 2.0);
     float scanMask = 1.0 - (uScanlineIntensity * (0.5 - 0.5 * scanlineWave));
     color *= scanMask;
@@ -44,13 +50,13 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
     // Soft glass edge vignette
     vec2 centered = (vUv - 0.5) * 2.0;
     float edgeDist = dot(centered, centered);
-    float vignette = 1.0 - smoothstep(0.75, 1.85, edgeDist) * 0.24;
+    float vignette = 1.0 - smoothstep(0.75, 1.85, edgeDist) * 0.22;
     color *= vignette;
 
     // Subtle static studio reflection band across top-left glass curve
     float glareBand = smoothstep(0.55, 0.92, 1.0 - abs((vUv.x * 0.85 + vUv.y * 0.55) - 0.95));
     float topMask = smoothstep(0.35, 0.98, vUv.y);
-    color += vec3(0.032) * glareBand * topMask;
+    color += vec3(0.028) * glareBand * topMask;
 
     // Minimal ambient phosphor floor so screen glass reads as powered CRT
     color = max(color, vec3(0.025, 0.027, 0.031));
@@ -65,11 +71,18 @@ const CRT_FRAGMENT_SHADER = /* glsl */ `
 export function createCrtMaterial(
   canvas: HTMLCanvasElement,
   initialTintHex: string,
+  options?: CrtMaterialOptions,
 ): CrtMaterialHandle {
+  const useMipmaps = options?.isWebGL2 !== false;
+  const maxAnisotropy = Math.max(1, options?.maxAnisotropy ?? 1);
+
   const texture = new THREE.CanvasTexture(canvas);
-  texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.NearestFilter;
-  texture.generateMipmaps = false;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = useMipmaps
+    ? THREE.LinearMipmapLinearFilter
+    : THREE.LinearFilter;
+  texture.generateMipmaps = useMipmaps;
+  texture.anisotropy = maxAnisotropy;
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
 
@@ -78,7 +91,7 @@ export function createCrtMaterial(
       uMap: { value: texture },
       uTint: { value: new THREE.Color(initialTintHex) },
       uTime: { value: 0 },
-      uScanlineIntensity: { value: 0.1 },
+      uScanlineIntensity: { value: 0.035 },
     },
     vertexShader: CRT_VERTEX_SHADER,
     fragmentShader: CRT_FRAGMENT_SHADER,
@@ -93,6 +106,9 @@ export function createCrtMaterial(
     },
     setTime(elapsedSeconds: number) {
       material.uniforms.uTime.value = elapsedSeconds;
+    },
+    setScanlineIntensity(intensity: number) {
+      material.uniforms.uScanlineIntensity.value = intensity;
     },
     markDirty() {
       texture.needsUpdate = true;

@@ -122,27 +122,30 @@ function createFloppyLabelTexture(
   maxAnisotropy: number,
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 512;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    // Draw at 2x resolution over the exact 256×256 archival sticker layout
+    ctx.scale(2, 2);
+
     // Crisp matte monochrome paper sticker
-    ctx.fillStyle = '#F4F4F5';
+    ctx.fillStyle = '#F7F7F8';
     ctx.fillRect(0, 0, 256, 256);
 
     // Top thin accent strip (pure monochrome for work, calibrated phosphor accent for arcade)
     ctx.fillStyle = disk.group === 'arcade' ? disk.accentColor : '#18181B';
-    ctx.fillRect(0, 0, 256, 30);
+    ctx.fillRect(0, 0, 256, 32);
 
     // Group code in top strip
     ctx.fillStyle = disk.group === 'arcade' ? '#09090B' : '#FAFAFA';
-    ctx.font = 'bold 14px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.font = 'bold 15px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(
       disk.group === 'work' ? 'AV // PORTFOLIO' : 'AV // ARCADE',
       14,
-      15,
+      16,
     );
 
     // Hairline rule
@@ -151,35 +154,35 @@ function createFloppyLabelTexture(
 
     // Primary disk filename
     ctx.fillStyle = '#09090B';
-    ctx.font = 'bold 21px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.font = 'bold 22px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textBaseline = 'top';
-    ctx.fillText(disk.fileName, 14, 62);
+    ctx.fillText(disk.fileName, 14, 60);
 
     // Short readable title
-    ctx.fillStyle = '#3F3F46';
-    ctx.font = '600 18px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = '#27272A';
+    ctx.font = '700 20px system-ui, -apple-system, sans-serif';
     ctx.fillText(disk.shortLabel, 14, 96);
 
     // Subtle ruled lines resembling studio archival floppy labels
     ctx.fillStyle = '#D4D4D8';
-    ctx.fillRect(14, 140, 228, 1);
-    ctx.fillRect(14, 168, 228, 1);
-    ctx.fillRect(14, 196, 228, 1);
+    ctx.fillRect(14, 140, 228, 1.5);
+    ctx.fillRect(14, 168, 228, 1.5);
+    ctx.fillRect(14, 196, 228, 1.5);
 
     // Bottom technical footer
-    ctx.fillStyle = '#52525B';
-    ctx.font = '13px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillText('HD 1.44MB · 3.5" STUDIO', 14, 214);
+    ctx.fillStyle = '#3F3F46';
+    ctx.font = 'bold 13px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillText('HD 1.44MB · 3.5" STUDIO', 14, 212);
     ctx.fillStyle = '#09090B';
     ctx.fillText('CLICK TO INSERT', 14, 232);
   }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.generateMipmaps = false;
-  texture.minFilter = THREE.LinearFilter;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
-  texture.anisotropy = maxAnisotropy;
+  texture.anisotropy = Math.max(1, maxAnisotropy);
   texture.needsUpdate = true;
   return texture;
 }
@@ -982,7 +985,7 @@ export function buildDeskRig(
   root.add(buildStudioDeskMat(propTrackers, enableShadows));
   root.add(buildFloatingWallShelf(propMaterials, propTrackers, enableShadows));
   root.add(buildStudioSpeakers(propMaterials, propTrackers, enableShadows));
-  root.add(buildCrtStickyNotes(propTrackers));
+  root.add(buildCrtStickyNotes(propTrackers, maxAnisotropy));
 
   const daisy = buildPottedDaisy(propTrackers, enableShadows);
   root.add(daisy.group);

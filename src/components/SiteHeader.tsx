@@ -14,6 +14,7 @@ const NAV_LINKS = [
   { id: 'design', label: 'Design', href: '#design' },
   { id: 'bio', label: 'Bio', href: '#bio' },
   { id: 'certificates', label: 'Certificates', href: '#certificates' },
+  { id: 'notes', label: 'Notes', href: '#notes' },
 ] as const;
 
 type NavSectionId = (typeof NAV_LINKS)[number]['id'];

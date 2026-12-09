@@ -1955,36 +1955,49 @@ export function buildPottedSucculent(
 function createStickyNoteTexture(
   bg: string,
   lines: string[],
+  maxAnisotropy: number,
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 160;
-  canvas.height = 160;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    ctx.scale(1.6, 1.6);
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, 160, 160);
     // Subtle top adhesive band shadow
     ctx.fillStyle = 'rgba(0, 0, 0, 0.06)';
     ctx.fillRect(0, 0, 160, 22);
-    ctx.fillStyle = '#27272A';
-    ctx.font = 'bold 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = '#18181B';
+    ctx.font = 'bold 19px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textBaseline = 'top';
     lines.forEach((line, idx) => {
-      ctx.fillText(line, 16, 36 + idx * 28);
+      ctx.fillText(line, 14, 34 + idx * 30);
     });
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = Math.max(1, maxAnisotropy);
   tex.needsUpdate = true;
   return tex;
 }
 
-export function buildCrtStickyNotes(trackers: Trackers): THREE.Group {
+export function buildCrtStickyNotes(
+  trackers: Trackers,
+  maxAnisotropy = 2,
+): THREE.Group {
   const group = new THREE.Group();
 
   // Positioned cleanly on the CRT monitor bezel frame corners (never blocking 4:3 glass!)
   const note1Tex = trackers.trackTex(
-    createStickyNoteTexture('#FEF08A', ['SHIP v2.6', '— PET LILO', '— COFFEE!']),
+    createStickyNoteTexture(
+      '#FEF08A',
+      ['SHIP v2.6', '— PET LILO', '— COFFEE!'],
+      maxAnisotropy,
+    ),
   );
   const note1 = new THREE.Mesh(
     trackers.trackGeo(new THREE.PlaneGeometry(0.11, 0.11)),
@@ -1998,7 +2011,11 @@ export function buildCrtStickyNotes(trackers: Trackers): THREE.Group {
   group.add(note1);
 
   const note2Tex = trackers.trackTex(
-    createStickyNoteTexture('#D9F99D', ['FAITH 87', 'HOLD SPACE', 'TO BANISH']),
+    createStickyNoteTexture(
+      '#D9F99D',
+      ['FAITH 87', 'HOLD SPACE', 'TO BANISH'],
+      maxAnisotropy,
+    ),
   );
   const note2 = new THREE.Mesh(
     trackers.trackGeo(new THREE.PlaneGeometry(0.105, 0.105)),

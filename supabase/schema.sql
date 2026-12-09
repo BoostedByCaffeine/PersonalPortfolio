@@ -1,0 +1,86 @@
+-- ============================================================================
+-- Portfolio Editorial Telemetry & Workbench Notes Schema (Supabase PostgreSQL)
+-- Idempotent migration: safe to run multiple times in Supabase SQL Editor.
+-- ============================================================================
+
+create extension if not exists pgcrypto;
+
+-- 1. Site Metrics Table
+create table if not exists public.site_metrics (
+  key text primary key,
+  count bigint not null default 0,
+  updated_at timestamptz not null default now()
+);
+
+-- Seed canonical portfolio visit counter row safely
+insert into public.site_metrics (key, count)
+values ('portfolio_visits', 0)
+on conflict (key) do nothing;
+
+-- 2. Atomic Visit Increment RPC (concurrency-safe under serverless traffic)
+create or replace function public.increment_site_visits()
+returns bigint
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  next_count bigint;
+begin
+  insert into public.site_metrics (key, count, updated_at)
+  values ('portfolio_visits', 1, now())
+  on conflict (key)
+  do update set
+    count = public.site_metrics.count + 1,
+    updated_at = now()
+  returning count into next_count;
+
+  return next_count;
+end;
+$$;
+
+-- Restrict direct public execution of the increment RPC to service_role only
+revoke all on function public.increment_site_visits() from public;
+grant execute on function public.increment_site_visits() to service_role;
+
+-- 3. Visitor Notes Table (Workbench Notes Guestbook)
+create table if not exists public.visitor_notes (
+  id uuid primary key default gen_random_uuid(),
+  author_name text not null check (char_length(trim(author_name)) between 2 and 32),
+  author_role text not null default 'Visitor' check (
+    author_role in ('Visitor', 'Designer', 'Developer', 'Collaborator', 'Recruiter')
+  ),
+  message text not null check (char_length(trim(message)) between 4 and 180),
+  ip_hash text,
+  is_visible boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- Index for fast public listing (latest visible notes) and cold-start-safe IP rate limiting
+create index if not exists idx_visitor_notes_visible_created_at
+  on public.visitor_notes (created_at desc)
+  where is_visible = true;
+
+create index if not exists idx_visitor_notes_ip_hash_created_at
+  on public.visitor_notes (ip_hash, created_at desc)
+  where ip_hash is not null;
+
+-- 4. Row Level Security (RLS)
+-- Public roles may only read safe metrics & visible notes; all writes occur via
+-- server-side Next.js Route Handlers authenticated with SUPABASE_SERVICE_ROLE_KEY.
+alter table public.site_metrics enable row level security;
+alter table public.visitor_notes enable row level security;
+
+drop policy if exists "Public can read site metrics" on public.site_metrics;
+create policy "Public can read site metrics"
+  on public.site_metrics
+  for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "Public can read visible visitor notes" on public.visitor_notes;
+create policy "Public can read visible visitor notes"
+  on public.visitor_notes
+  for select
+  to anon, authenticated
+  using (is_visible = true);

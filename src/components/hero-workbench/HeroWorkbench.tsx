@@ -7,7 +7,6 @@ import {
   ChevronRight,
   ChevronUp,
   CornerUpLeft,
-  Disc,
   LampDesk,
   Moon,
   Pause,
@@ -37,7 +36,10 @@ import {
   DeskScene,
   type InspectedCollectibleSummary,
 } from './scene/DeskScene';
+import { formatLatestDispatchLine } from '../../lib/notesValidation';
+import { usePortfolioTelemetry } from '../PortfolioTelemetryProvider';
 import type { HoverInfo } from './scene/RaycastController';
+import MobileBiosBootMenu from './MobileBiosBootMenu';
 import WorkbenchBootOverlay from './WorkbenchBootOverlay';
 
 const MOBILE_BREAKPOINT_PX = 768;
@@ -76,6 +78,21 @@ export default function HeroWorkbench() {
   const workDisks = useMemo(() => getDisksByGroup('work'), []);
   const arcadeDisks = useMemo(() => getDisksByGroup('arcade'), []);
   const activeDisk = useMemo(() => getDiskById(activeDiskId), [activeDiskId]);
+
+  const { visits, latestNote } = usePortfolioTelemetry();
+  const latestDispatch = useMemo(
+    () => formatLatestDispatchLine(latestNote),
+    [latestNote],
+  );
+  const telemetryRef = useRef<{
+    visits: number | null;
+    latestDispatch: string | null;
+  }>({ visits, latestDispatch });
+
+  useEffect(() => {
+    telemetryRef.current = { visits, latestDispatch };
+    sceneRef.current?.setTelemetry(visits, latestDispatch);
+  }, [visits, latestDispatch]);
 
   useEffect(() => {
     reducedMotionRef.current = prefersReducedMotion;
@@ -142,6 +159,10 @@ export default function HeroWorkbench() {
     }
 
     sceneRef.current = scene;
+    scene.setTelemetry(
+      telemetryRef.current.visits,
+      telemetryRef.current.latestDispatch,
+    );
 
     // Suspend 3D render loop immediately whenever a Case Study Drawer is open or the tab is hidden
     const syncSuspension = () => {
@@ -305,6 +326,12 @@ export default function HeroWorkbench() {
       }
       if (mode === 'IDLE' || isMobile) {
         scene.insertDisk(diskId);
+        if (isMobile && stageRef.current) {
+          stageRef.current.scrollIntoView({
+            behavior: reducedMotionRef.current ? 'auto' : 'smooth',
+            block: 'start',
+          });
+        }
       }
     },
     [activeDiskId, isMobile, mode],
@@ -384,7 +411,7 @@ export default function HeroWorkbench() {
   }
 
   return (
-    <div ref={stageRef} className="w-full select-none">
+    <div ref={stageRef} className="w-full scroll-mt-16 select-none">
       {/* Full-width interactive 3D workbench viewport */}
       <div className="relative h-[46svh] min-h-[310px] max-h-[420px] w-full overflow-hidden bg-[#111114] md:h-[64vh] md:min-h-[490px] md:max-h-[680px]">
         {/* Looped AV BrandMark boot reveal parting on first rendered 3D frame */}
@@ -689,66 +716,16 @@ export default function HeroWorkbench() {
         </div>
       ) : null}
 
-      {/* Mobile-only (<768px) compact disk picker; desktop visitors interact directly with the 3D disks */}
-      <div className="border-t border-[#E4E4E7] bg-[#FAFAFA] md:hidden dark:border-[#27272A] dark:bg-[#09090B]">
-        <div className="mx-auto flex max-w-6xl flex-col gap-2.5 px-6 py-3 sm:flex-row sm:items-center sm:justify-between lg:px-8">
-          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 sm:pb-0">
-            <span className="shrink-0 font-mono text-[10px] text-[#71717A] dark:text-[#A1A1AA]">
-              Work
-            </span>
-            {workDisks.map((disk) => {
-              const isActive = activeDiskId === disk.id;
-              const disabled = !isMobile && mode !== 'IDLE' && !isActive;
-              return (
-                <button
-                  key={disk.id}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => handleSelectDisk(disk.id)}
-                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border px-2.5 font-mono text-[11px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] ${
-                    isActive
-                      ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
-                      : 'border-[#E4E4E7] bg-white text-[#18181B] hover:border-[#18181B] disabled:opacity-45 dark:border-[#27272A] dark:bg-[#111113] dark:text-[#E4E4E7] dark:hover:border-[#FAFAFA]'
-                  }`}
-                >
-                  <Disc className="h-3 w-3" strokeWidth={1.6} />
-                  <span>{disk.shortLabel}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 sm:pb-0">
-            <span className="shrink-0 font-mono text-[10px] text-[#71717A] dark:text-[#A1A1AA]">
-              Arcade
-            </span>
-            {arcadeDisks.map((disk) => {
-              const isActive = activeDiskId === disk.id;
-              const disabled = !isMobile && mode !== 'IDLE' && !isActive;
-              return (
-                <button
-                  key={disk.id}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => handleSelectDisk(disk.id)}
-                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-sm border px-2.5 font-mono text-[11px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] ${
-                    isActive
-                      ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
-                      : 'border-[#E4E4E7] bg-white text-[#18181B] hover:border-[#18181B] disabled:opacity-45 dark:border-[#27272A] dark:bg-[#111113] dark:text-[#E4E4E7] dark:hover:border-[#FAFAFA]'
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="inline-block h-2 w-2 rounded-none border border-[#27272A]/40"
-                    style={{ backgroundColor: disk.accentColor }}
-                  />
-                  <span>{disk.shortLabel}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
+      {/* Mobile-only (<768px) Compact BIOS Boot Menu extending AV // BIOS v2.6 directly beneath the CRT */}
+      <MobileBiosBootMenu
+        workDisks={workDisks}
+        arcadeDisks={arcadeDisks}
+        activeDiskId={activeDiskId}
+        activeDisk={activeDisk}
+        mode={mode}
+        onSelectDisk={handleSelectDisk}
+        onEjectDisk={handleEject}
+      />
     </div>
   );
 }

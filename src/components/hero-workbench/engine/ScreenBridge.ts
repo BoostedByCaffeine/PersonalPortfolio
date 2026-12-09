@@ -32,6 +32,7 @@ export class ScreenBridge {
   public readonly canvas: HTMLCanvasElement;
   public readonly ctx: CanvasRenderingContext2D;
   public readonly audio: AudioSynth;
+  public readonly backingScale: 1 | 2;
 
   private activeApp: DiskApp | null = null;
   private accumulator = 0;
@@ -39,17 +40,23 @@ export class ScreenBridge {
   private lastRenderSignature: string | null = null;
   private onFrameRendered?: () => void;
 
-  constructor(audio: AudioSynth, onFrameRendered?: () => void) {
+  constructor(
+    audio: AudioSynth,
+    onFrameRendered?: () => void,
+    backingScale: 1 | 2 = 1,
+  ) {
     this.audio = audio;
     this.onFrameRendered = onFrameRendered;
+    this.backingScale = backingScale;
     this.canvas = document.createElement('canvas');
-    this.canvas.width = CRT_CANVAS_WIDTH;
-    this.canvas.height = CRT_CANVAS_HEIGHT;
+    this.canvas.width = CRT_CANVAS_WIDTH * this.backingScale;
+    this.canvas.height = CRT_CANVAS_HEIGHT * this.backingScale;
 
     const ctx = this.canvas.getContext('2d', { alpha: false });
     if (!ctx) {
       throw new Error('2D canvas context unavailable for CRT ScreenBridge');
     }
+    ctx.setTransform(this.backingScale, 0, 0, this.backingScale, 0, 0);
     ctx.imageSmoothingEnabled = false;
     this.ctx = ctx;
   }
@@ -80,6 +87,9 @@ export class ScreenBridge {
         ? this.activeApp.getRenderSignature()
         : null;
     }
+    // Always enforce logical 640×480 coordinate space over the supersampled backing buffer
+    this.ctx.setTransform(this.backingScale, 0, 0, this.backingScale, 0, 0);
+    this.ctx.imageSmoothingEnabled = this.activeApp.id === 'idle-bios';
     this.activeApp.render(this.ctx);
     this.onFrameRendered?.();
     return true;
@@ -93,7 +103,8 @@ export class ScreenBridge {
     this.paused = false;
     this.accumulator = 0;
     this.lastRenderSignature = null;
-    this.ctx.imageSmoothingEnabled = false;
+    this.ctx.setTransform(this.backingScale, 0, 0, this.backingScale, 0, 0);
+    this.ctx.imageSmoothingEnabled = app.id === 'idle-bios';
     app.init(this.ctx, this.audio);
     this.commitRender(true);
   }

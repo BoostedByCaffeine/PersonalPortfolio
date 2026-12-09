@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowUpRight, Check, Copy } from 'lucide-react';
 import { CONTACT_LINKS, PROFILE } from '../data/profile';
+import { formatEditorialVisitCount } from '../lib/telemetry';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import { getColophonStampQuip, getCopyEmailQuip } from '../lib/witty';
 import AvMonogram from './AvMonogram';
@@ -11,13 +12,61 @@ import EditorialReveal, {
   EDITORIAL_EASE,
   MagneticHover,
 } from './EditorialReveal';
+import { usePortfolioTelemetry } from './PortfolioTelemetryProvider';
 
 export default function SiteFooter() {
   const prefersReducedMotion = useSafeReducedMotion();
+  const { visits } = usePortfolioTelemetry();
   const [copied, setCopied] = useState(false);
   const [copyCount, setCopyCount] = useState(0);
   const [stampClicks, setStampClicks] = useState(0);
+  const [footerVisible, setFooterVisible] = useState(false);
+  const [animatedVisits, setAnimatedVisits] = useState<number | null>(null);
+  const footerRef = useRef<HTMLElement | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const el = footerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      queueMicrotask(() => setFooterVisible(true));
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setFooterVisible(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.1 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (visits === null) return;
+    if (prefersReducedMotion || !footerVisible) return;
+
+    const target = visits;
+    const startVal = Math.max(0, target - Math.min(target, 36));
+    const durationMs = 520;
+    const startTime = performance.now();
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - startTime) / durationMs);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const next = Math.round(startVal + (target - startVal) * eased);
+      setAnimatedVisits(next);
+      if (progress < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [visits, footerVisible, prefersReducedMotion]);
 
   useEffect(() => {
     return () => {
@@ -58,9 +107,17 @@ export default function SiteFooter() {
 
   const copyLabel = copied ? getCopyEmailQuip(copyCount) : 'Copy Email';
   const stampState = getColophonStampQuip(stampClicks);
+  const displayVisits =
+    visits === null
+      ? null
+      : prefersReducedMotion || !footerVisible || animatedVisits === null
+        ? visits
+        : animatedVisits;
+  const formattedVisits = formatEditorialVisitCount(displayVisits);
 
   return (
     <footer
+      ref={footerRef}
       id="contact"
       className="relative z-10 w-full border-t border-[#27272A] bg-[#09090B]/90 text-white dark:bg-[#050506]/90"
     >
@@ -190,9 +247,25 @@ export default function SiteFooter() {
                 )}
               </AnimatePresence>
             </div>
-            <p className="font-mono text-[11px] text-[#71717A]">
-              {PROFILE.degreeShort} · {PROFILE.universityShort}
-            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums text-[#71717A]">
+              <span
+                data-testid="footer-visits-counter"
+                aria-label={
+                  displayVisits !== null
+                    ? `${displayVisits} portfolio visits`
+                    : 'Portfolio visits unavailable'
+                }
+                className="text-[#A1A1AA]"
+              >
+                VISITS · {formattedVisits}
+              </span>
+              <span aria-hidden="true" className="text-[#3F3F46]">
+                /
+              </span>
+              <span>
+                {PROFILE.degreeShort} · {PROFILE.universityShort}
+              </span>
+            </div>
           </div>
         </EditorialReveal>
       </div>

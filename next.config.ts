@@ -1,7 +1,11 @@
 import type { NextConfig } from 'next';
 
-const isGitHubPages =
-  process.env.GITHUB_PAGES === 'true' || process.env.GITHUB_ACTIONS === 'true';
+const isStaticExport =
+  process.env.STATIC_EXPORT === 'true' ||
+  process.env.GITHUB_PAGES === 'true' ||
+  process.env.GITHUB_ACTIONS === 'true';
+
+const isGitHubPages = isStaticExport;
 
 const rawBasePath = (process.env.NEXT_PUBLIC_BASE_PATH ?? '').trim();
 const normalizedBasePath = rawBasePath

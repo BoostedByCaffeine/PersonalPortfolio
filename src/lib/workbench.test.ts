@@ -66,6 +66,13 @@ import {
 } from './particles';
 import { getProjectBySlug } from './portfolio';
 import {
+  getNextRocketPhase,
+  ROCKET_IGNITION_MS,
+  ROCKET_LAUNCH_MS,
+  shouldShowRocketButton,
+  SHOW_SCROLL_THRESHOLD,
+} from './rocketScroll';
+import {
   AWAY_TAB_TITLES,
   CERTIFICATE_QUIPS,
   KONAMI_SEQUENCE,
@@ -678,15 +685,16 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
     devicePixelRatio: 2,
     hardwareConcurrency: 8,
   });
-  assert.equal(desktop.dprCap, 1.25);
+  assert.equal(desktop.dprCap, 1.75);
   assert.equal(desktop.enableShadows, true);
   assert.equal(desktop.shadowMapSize, 512);
   assert.equal(desktop.useEnvironmentMap, true);
   assert.equal(desktop.idleTargetFps, 0);
-  assert.equal(desktop.maxAnisotropy, 2);
+  assert.equal(desktop.maxAnisotropy, 8);
+  assert.equal(desktop.crtSupersampleScale, 2);
   assert.equal(desktop.activeSoftwareCooldownMs, 0);
 
-  // Quad-core laptop disables PMREM and caps DPR at 1 to prevent GPU TDR freezes
+  // Quad-core laptop disables PMREM while preserving crisp 1.5x DPR, 4x anisotropy & 2x CRT supersampling
   const quadCore = computeWorkbenchQualityProfile({
     isSoftwareGl: false,
     isWebGL2: true,
@@ -694,10 +702,24 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
     devicePixelRatio: 2,
     hardwareConcurrency: 4,
   });
-  assert.equal(quadCore.dprCap, 1);
+  assert.equal(quadCore.dprCap, 1.5);
   assert.equal(quadCore.useEnvironmentMap, false);
   assert.equal(quadCore.idleTargetFps, 0);
-  assert.equal(quadCore.maxAnisotropy, 1);
+  assert.equal(quadCore.maxAnisotropy, 4);
+  assert.equal(quadCore.crtSupersampleScale, 2);
+
+  // WebGL1 fallback stays conservative (1x DPR, 1x CRT, no shadows) to protect NPOT compatibility
+  const webgl1 = computeWorkbenchQualityProfile({
+    isSoftwareGl: false,
+    isWebGL2: false,
+    mobileMode: false,
+    devicePixelRatio: 2,
+    hardwareConcurrency: 8,
+  });
+  assert.equal(webgl1.dprCap, 1);
+  assert.equal(webgl1.enableShadows, false);
+  assert.equal(webgl1.maxAnisotropy, 1);
+  assert.equal(webgl1.crtSupersampleScale, 1);
 
   // Safe-tier (post WebGL context loss) disables shadows, PMREM, and damping at 1x DPR
   const safeTier = computeWorkbenchQualityProfile({
@@ -714,6 +736,7 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
   assert.equal(safeTier.enableDamping, false);
   assert.equal(safeTier.idleTargetFps, 0);
   assert.equal(safeTier.maxAnisotropy, 1);
+  assert.equal(safeTier.crtSupersampleScale, 1);
 
   // preferLowPower skips MSAA (webgl2-aa) cleanly on context acquisition
   const lowPowerCalls: Array<{ id: string; opts?: WebGLContextAttributes }> = [];
@@ -738,11 +761,12 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
     devicePixelRatio: 3,
     hardwareConcurrency: 6,
   });
-  assert.equal(mobile.dprCap, 1);
+  assert.equal(mobile.dprCap, 1.5);
   assert.equal(mobile.enableShadows, false);
   assert.equal(mobile.useEnvironmentMap, false);
   assert.equal(mobile.idleTargetFps, 0);
-  assert.equal(mobile.maxAnisotropy, 1);
+  assert.equal(mobile.maxAnisotropy, 4);
+  assert.equal(mobile.crtSupersampleScale, 2);
 
   const software = computeWorkbenchQualityProfile({
     isSoftwareGl: true,
@@ -756,6 +780,8 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
   assert.equal(software.useEnvironmentMap, false);
   assert.equal(software.enableDamping, false);
   assert.equal(software.idleTargetFps, 0);
+  assert.equal(software.maxAnisotropy, 1);
+  assert.equal(software.crtSupersampleScale, 1);
   assert.equal(software.activeSoftwareCooldownMs, 80);
 
   // Frame pacing decisions: active during interaction/gameplay, strict on-demand when settled IDLE
@@ -841,4 +867,33 @@ test('IdleBiosApp caps idle CRT uploads to 2Hz and toggles winter render signatu
   assert.ok(winterSig.includes('|winter:'));
   assert.notEqual(winterSig, afterBlinkSig);
 });
+
+test('rocketScroll manages visibility, modal hiding, launch phase progression, and reduced-motion bypass', () => {
+  assert.equal(ROCKET_IGNITION_MS > 0, true);
+  assert.equal(ROCKET_LAUNCH_MS > ROCKET_IGNITION_MS, true);
+
+  // Hidden near top when idle; visible past scroll threshold; hidden whenever a modal is open
+  assert.equal(shouldShowRocketButton(0, false, 'idle'), false);
+  assert.equal(shouldShowRocketButton(SHOW_SCROLL_THRESHOLD, false, 'idle'), false);
+  assert.equal(shouldShowRocketButton(SHOW_SCROLL_THRESHOLD + 1, false, 'idle'), true);
+  assert.equal(shouldShowRocketButton(1200, true, 'idle'), false);
+  assert.equal(shouldShowRocketButton(1200, true, 'launching'), false);
+
+  // Remains mounted during active liftoff even after scrollY drops back to 0
+  assert.equal(shouldShowRocketButton(0, false, 'igniting'), true);
+  assert.equal(shouldShowRocketButton(0, false, 'launching'), true);
+
+  // Finite state machine transitions
+  const p1 = getNextRocketPhase('idle', 'launch', false);
+  assert.equal(p1, 'igniting');
+  const p2 = getNextRocketPhase(p1, 'ignition-complete', false);
+  assert.equal(p2, 'launching');
+  const p3 = getNextRocketPhase(p2, 'launch-complete', false);
+  assert.equal(p3, 'idle');
+
+  // Reduced motion always stays strictly idle
+  assert.equal(getNextRocketPhase('idle', 'launch', true), 'idle');
+  assert.equal(getNextRocketPhase('igniting', 'ignition-complete', true), 'idle');
+});
+
 

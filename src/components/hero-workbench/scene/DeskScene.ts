@@ -283,17 +283,30 @@ export class DeskScene {
     this.camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 40);
     this.camera.position.copy(IDLE_CAMERA_POS);
 
-    // Offscreen 640×480 CRT engine
-    this.audio = new AudioSynth();
-    this.crtHandle = createCrtMaterial(
-      document.createElement('canvas'),
-      IDLE_PHOSPHOR_TINT,
+    // Offscreen 640×480 (supersampled 1280×960 on hardware WebGL2) CRT engine
+    const effectiveMaxAnisotropy = Math.max(
+      1,
+      Math.min(
+        this.qualityProfile.maxAnisotropy,
+        this.renderer.capabilities.getMaxAnisotropy(),
+      ),
     );
-    this.screenBridge = new ScreenBridge(this.audio, () => {
-      this.crtHandle.markDirty();
-    });
-    this.crtHandle.texture.image = this.screenBridge.canvas;
-    this.crtHandle.texture.needsUpdate = true;
+    this.audio = new AudioSynth();
+    this.screenBridge = new ScreenBridge(
+      this.audio,
+      () => {
+        this.crtHandle?.markDirty();
+      },
+      this.qualityProfile.crtSupersampleScale,
+    );
+    this.crtHandle = createCrtMaterial(
+      this.screenBridge.canvas,
+      IDLE_PHOSPHOR_TINT,
+      {
+        isWebGL2: acquired.isWebGL2,
+        maxAnisotropy: effectiveMaxAnisotropy,
+      },
+    );
 
     this.idleBios = new IdleBiosApp();
 
@@ -301,7 +314,7 @@ export class DeskScene {
     this.rig = buildDeskRig(
       this.crtHandle.material,
       this.qualityProfile.enableShadows,
-      this.qualityProfile.maxAnisotropy,
+      effectiveMaxAnisotropy,
     );
     this.scene.add(this.rig.root);
 
@@ -493,6 +506,23 @@ export class DeskScene {
     this.wakeInteraction(250);
   }
 
+  public setTelemetry(
+    visits: number | null,
+    latestDispatch: string | null,
+  ): void {
+    if (this.disposed) return;
+    const changed = this.idleBios.setTelemetry(visits, latestDispatch);
+    if (
+      changed &&
+      !this.contextLost &&
+      this.mode === 'IDLE' &&
+      this.screenBridge.getActiveApp() === this.idleBios
+    ) {
+      this.screenBridge.forceRender();
+      this.wakeInteraction(160);
+    }
+  }
+
   public getMode(): WorkbenchMode {
     return this.mode;
   }
@@ -681,6 +711,7 @@ export class DeskScene {
       this.screenBridge.forceRender();
       this.mountDiskAppAsync(diskId);
       this.crtHandle.setTint(meta.phosphorTint);
+      this.crtHandle.setScanlineIntensity(0.085);
       this.rig.driveLedMat.emissiveIntensity = 1.4;
       this.callbacks.onPauseChange(false);
       this.callbacks.onModeChange('PLAYING', diskId);
@@ -740,6 +771,7 @@ export class DeskScene {
     this.audio.playDiskEject();
     this.screenBridge.mountApp(this.idleBios);
     this.crtHandle.setTint(IDLE_PHOSPHOR_TINT);
+    this.crtHandle.setScanlineIntensity(0.035);
     this.callbacks.onPauseChange(false);
 
     if (this.mobileMode) {
@@ -1378,6 +1410,7 @@ export class DeskScene {
             this.mountDiskAppAsync(this.activeDiskId);
           }
           this.crtHandle.setTint(diskMeta?.phosphorTint ?? IDLE_PHOSPHOR_TINT);
+          this.crtHandle.setScanlineIntensity(0.085);
           this.mode = 'PLAYING';
           this.rig.driveLedMat.emissiveIntensity = 1.25;
           this.callbacks.onPauseChange(false);

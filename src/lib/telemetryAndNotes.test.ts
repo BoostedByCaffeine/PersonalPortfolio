@@ -1,0 +1,268 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { getDisksByGroup } from '../components/hero-workbench/data/diskManifest';
+import { IdleBiosApp } from '../components/hero-workbench/engine/disks/IdleBiosApp';
+import {
+  formatBiosTwoDigit,
+  getMobileBiosCounts,
+  getMobileBiosHeaderStatus,
+  getMobileBiosRowView,
+  selectMobileBiosDisks,
+} from './mobileBiosMenu';
+import {
+  containsBlockedLanguage,
+  containsBlockedUrl,
+  formatEditorialNoteDate,
+  formatLatestDispatchLine,
+  isHoneypotTripped,
+  validateNoteSubmission,
+  VISITOR_NOTE_ROLES,
+} from './notesValidation';
+import {
+  ROCKET_IGNITION_MS,
+  ROCKET_LAUNCH_MS,
+  ROCKET_MAX_TRIANGLE_BUDGET,
+  ROCKET_TOTAL_LIFTOFF_MS,
+  SHOW_SCROLL_THRESHOLD,
+} from './rocketScroll';
+import {
+  formatBiosSessionTag,
+  formatEditorialVisitCount,
+  isLikelyBotUserAgent,
+  markVisitLoggedForSession,
+  shouldLogVisitForSession,
+  VISIT_SESSION_STORAGE_KEY,
+} from './telemetry';
+
+test('notesValidation accepts clean notes and rejects invalid lengths, unknown roles, URLs, profanity, and honeypot', () => {
+  assert.deepEqual(VISITOR_NOTE_ROLES, [
+    'Visitor',
+    'Designer',
+    'Developer',
+    'Collaborator',
+    'Recruiter',
+  ]);
+
+  const valid = validateNoteSubmission({
+    author_name: '  Maya   Lin  ',
+    author_role: 'Designer',
+    message: 'Loved the monochrome 3D CRT workbench and BloomHub case study.',
+  });
+  assert.equal(valid.status, 'valid');
+  if (valid.status === 'valid') {
+    assert.equal(valid.data.author_name, 'Maya Lin');
+    assert.equal(valid.data.author_role, 'Designer');
+  }
+
+  // Length guards
+  assert.equal(
+    validateNoteSubmission({
+      author_name: 'A',
+      author_role: 'Visitor',
+      message: 'Nice work!',
+    }).status,
+    'invalid',
+  );
+  assert.equal(
+    validateNoteSubmission({
+      author_name: 'A'.repeat(33),
+      author_role: 'Visitor',
+      message: 'Nice work!',
+    }).status,
+    'invalid',
+  );
+  assert.equal(
+    validateNoteSubmission({
+      author_name: 'Maya',
+      author_role: 'Visitor',
+      message: 'Hi!',
+    }).status,
+    'invalid',
+  );
+  assert.equal(
+    validateNoteSubmission({
+      author_name: 'Maya',
+      author_role: 'Visitor',
+      message: 'x'.repeat(181),
+    }).status,
+    'invalid',
+  );
+
+  // Strict role whitelist
+  assert.equal(
+    validateNoteSubmission({
+      author_name: 'Maya',
+      author_role: 'Admin',
+      message: 'Great portfolio build!',
+    }).status,
+    'invalid',
+  );
+
+  // URL / domain spam blocking
+  assert.equal(containsBlockedUrl('Check https://spam.example now'), true);
+  assert.equal(containsBlockedUrl('Visit www.example.com'), true);
+  assert.equal(containsBlockedUrl('Buy links at promo.io'), true);
+  assert.equal(containsBlockedUrl('Loved v2.6 BIOS and BloomHub POS'), false);
+  assert.equal(
+    validateNoteSubmission({
+      author_name: 'Maya',
+      author_role: 'Visitor',
+      message: 'Check out https://evil.test for free clicks',
+    }).status,
+    'invalid',
+  );
+
+  // Basic profanity filter
+  assert.equal(containsBlockedLanguage('Great minimalist typography'), false);
+  assert.equal(containsBlockedLanguage('What a shitty template'), true);
+
+  // Honeypot trap
+  assert.equal(isHoneypotTripped(''), false);
+  assert.equal(isHoneypotTripped('   '), false);
+  assert.equal(isHoneypotTripped('https://bot.example'), true);
+  assert.equal(
+    validateNoteSubmission({
+      author_name: 'Bot',
+      author_role: 'Visitor',
+      message: 'Hello world',
+      website: 'https://bot.example',
+    }).status,
+    'honeypot',
+  );
+});
+
+test('notesValidation formats editorial dates and CRT latest dispatch lines cleanly', () => {
+  assert.equal(formatEditorialNoteDate('2026-12-09T08:15:00.000Z'), '2026.12.09');
+  assert.equal(formatEditorialNoteDate('not-a-date'), '----.--.--');
+
+  assert.equal(formatLatestDispatchLine(null), null);
+  const shortLine = formatLatestDispatchLine({
+    author_name: 'Maya',
+    message: 'Clean CRT desk!',
+  });
+  assert.equal(shortLine, 'MAYA: "Clean CRT desk!"');
+
+  const longLine = formatLatestDispatchLine(
+    {
+      author_name: 'Alexander',
+      message:
+        'This is a very long dispatch message meant to test clean ellipsis truncation on the 640px CRT canvas.',
+    },
+    44,
+  );
+  assert.ok(longLine !== null && longLine.length <= 45 && longLine.endsWith('…"'));
+});
+
+test('telemetry formats editorial visit counts, BIOS session tags, bot detection, and sessionStorage deduplication', () => {
+  assert.equal(formatEditorialVisitCount(null), '—');
+  assert.equal(formatEditorialVisitCount(0), '00,000');
+  assert.equal(formatEditorialVisitCount(418), '00,418');
+  assert.equal(formatEditorialVisitCount(12450), '12,450');
+  assert.equal(formatEditorialVisitCount(123456), '123,456');
+
+  assert.equal(formatBiosSessionTag(null), null);
+  assert.equal(formatBiosSessionTag(418), 'SESSION #00418');
+  assert.equal(formatBiosSessionTag(123456), 'SESSION #123456');
+
+  assert.equal(
+    isLikelyBotUserAgent('Mozilla/5.0 (compatible; Googlebot/2.1)'),
+    true,
+  );
+  assert.equal(isLikelyBotUserAgent('curl/8.4.0'), true);
+  assert.equal(
+    isLikelyBotUserAgent(
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+    ),
+    false,
+  );
+
+  // Session deduplication via sessionStorage key
+  const store = new Map<string, string>();
+  const mockStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      store.set(key, value);
+    },
+  };
+  assert.equal(shouldLogVisitForSession(mockStorage), true);
+  markVisitLoggedForSession(mockStorage);
+  assert.equal(store.get(VISIT_SESSION_STORAGE_KEY), '1');
+  assert.equal(shouldLogVisitForSession(mockStorage), false);
+});
+
+test('mobileBiosMenu derives live counts, directory lists, status readouts, and row states accurately', () => {
+  const workDisks = getDisksByGroup('work');
+  const arcadeDisks = getDisksByGroup('arcade');
+
+  assert.equal(formatBiosTwoDigit(4), '04');
+  assert.equal(formatBiosTwoDigit(11), '11');
+
+  const counts = getMobileBiosCounts(workDisks, arcadeDisks);
+  assert.equal(counts.work, 4);
+  assert.equal(counts.arcade, 7);
+  assert.equal(counts.workLabel, 'PORTFOLIO [04]');
+  assert.equal(counts.arcadeLabel, 'ARCADE [07]');
+
+  assert.equal(selectMobileBiosDisks('work', workDisks, arcadeDisks).length, 4);
+  assert.equal(selectMobileBiosDisks('arcade', workDisks, arcadeDisks).length, 7);
+
+  assert.equal(getMobileBiosHeaderStatus('IDLE', null), 'READY');
+  assert.equal(getMobileBiosHeaderStatus('INSERTING', null), 'BOOTING');
+  assert.equal(getMobileBiosHeaderStatus('PLAYING', 'super-tonio'), 'BOOTING');
+
+  const idleRow = getMobileBiosRowView(0, 'super-tonio', null, 'IDLE', null);
+  assert.deepEqual(idleRow, {
+    indexLabel: '01',
+    isRunning: false,
+    isBooting: false,
+    actionLabel: '[BOOT]',
+  });
+
+  const bootingRow = getMobileBiosRowView(
+    0,
+    'super-tonio',
+    'super-tonio',
+    'PLAYING',
+    'super-tonio',
+  );
+  assert.equal(bootingRow.isBooting, true);
+  assert.equal(bootingRow.actionLabel, 'BOOTING...');
+
+  const runningRow = getMobileBiosRowView(
+    0,
+    'super-tonio',
+    'super-tonio',
+    'PLAYING',
+    null,
+  );
+  assert.equal(runningRow.isRunning, true);
+  assert.equal(runningRow.actionLabel, '> RUNNING');
+});
+
+test('IdleBiosApp invalidates render signature cleanly when telemetry visits or latest dispatch updates', () => {
+  const bios = new IdleBiosApp();
+  bios.setChristmasOverride(false);
+  const sigInitial = bios.getRenderSignature();
+
+  assert.equal(bios.setTelemetry(418, null), true);
+  const sigVisits = bios.getRenderSignature();
+  assert.notEqual(sigVisits, sigInitial);
+  assert.ok(sigVisits.includes('|s:418'));
+
+  // No-op update returns false
+  assert.equal(bios.setTelemetry(418, null), false);
+
+  // Dispatch update invalidates signature
+  assert.equal(bios.setTelemetry(418, 'MAYA: "Clean workbench!"'), true);
+  const sigDispatch = bios.getRenderSignature();
+  assert.notEqual(sigDispatch, sigVisits);
+  assert.ok(sigDispatch.includes('MAYA: "Clean workbench!"'));
+});
+
+test('rocketScroll constants match 400px reveal threshold, 220ms ignition, 730ms liftoff, and 350-tri budget', () => {
+  assert.equal(SHOW_SCROLL_THRESHOLD, 400);
+  assert.equal(ROCKET_IGNITION_MS, 220);
+  assert.equal(ROCKET_LAUNCH_MS, 730);
+  assert.equal(ROCKET_TOTAL_LIFTOFF_MS, 950);
+  assert.equal(ROCKET_MAX_TRIANGLE_BUDGET, 350);
+});
