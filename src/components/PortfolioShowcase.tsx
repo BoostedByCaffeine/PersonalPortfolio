@@ -89,7 +89,7 @@ export default function PortfolioShowcase() {
       <section
         id="work"
         aria-labelledby="main-project-heading"
-        className="w-full bg-transparent transition-colors duration-200"
+        className="w-full scroll-mt-20 bg-transparent transition-colors duration-200"
       >
         <EditorialReveal variant="hairline" />
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8 lg:py-28">
@@ -133,7 +133,7 @@ export default function PortfolioShowcase() {
       <section
         id="projects"
         aria-labelledby="hobbyist-projects-heading"
-        className="w-full bg-transparent transition-colors duration-200"
+        className="w-full scroll-mt-20 bg-transparent transition-colors duration-200"
       >
         <EditorialReveal variant="hairline" />
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8 lg:py-28">

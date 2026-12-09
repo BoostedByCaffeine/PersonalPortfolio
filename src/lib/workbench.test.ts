@@ -799,12 +799,12 @@ test('computeWorkbenchQualityProfile and computeWorkbenchFrameDecision scale GPU
     devicePixelRatio: 3,
     hardwareConcurrency: 6,
   });
-  assert.equal(mobile.dprCap, 1.75);
+  assert.equal(mobile.dprCap, 1.5);
   assert.equal(mobile.enableShadows, false);
-  assert.equal(mobile.useEnvironmentMap, true);
+  assert.equal(mobile.useEnvironmentMap, false);
   assert.equal(mobile.idleTargetFps, 0);
   assert.equal(mobile.maxAnisotropy, 8);
-  assert.equal(mobile.crtSupersampleScale, 1.6);
+  assert.equal(mobile.crtSupersampleScale, 1);
 
   const software = computeWorkbenchQualityProfile({
     isSoftwareGl: true,

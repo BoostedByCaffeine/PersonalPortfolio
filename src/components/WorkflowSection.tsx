@@ -86,7 +86,7 @@ export default function WorkflowSection() {
       ref={sectionRef}
       id="bio"
       aria-labelledby="bio-github-heading"
-      className="w-full bg-transparent transition-colors duration-200"
+      className="w-full scroll-mt-20 bg-transparent transition-colors duration-200"
     >
       <EditorialReveal variant="hairline" />
 

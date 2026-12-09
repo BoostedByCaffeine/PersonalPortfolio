@@ -50,6 +50,7 @@ import {
 import {
   classifySupabaseError,
   detectSupabaseKeyKind,
+  getSupabaseDiagnosticHint,
   getSupabaseServerClient,
   parseSupabaseConfig,
   resolveSupabaseEnv,
@@ -446,6 +447,32 @@ test('parseSupabaseConfig, getSupabaseServerClient, and classifySupabaseError ha
     },
   );
 
+  // Auto-heals common Vercel dashboard copy-paste mistakes (Dashboard URL, db. host, /rest/v1, Bearer/newlines)
+  assert.deepEqual(
+    parseSupabaseConfig(
+      'https://supabase.com/dashboard/project/abcdefghijkl/settings/api',
+      'Bearer sb_secret_clean_123\n',
+    ),
+    {
+      url: 'https://abcdefghijkl.supabase.co',
+      serviceRoleKey: 'sb_secret_clean_123',
+    },
+  );
+  assert.deepEqual(
+    parseSupabaseConfig(
+      'https://db.proj123.supabase.co/rest/v1/',
+      'SUPABASE_SERVICE_ROLE_KEY="sb_secret_trimmed_456"',
+    ),
+    {
+      url: 'https://proj123.supabase.co',
+      serviceRoleKey: 'sb_secret_trimmed_456',
+    },
+  );
+  assert.equal(
+    parseSupabaseConfig('https://supabase.com/dashboard', 'sb_secret_123'),
+    null,
+  );
+
   // Diagnostic error classification never leaks secrets and distinguishes root causes
   assert.equal(
     classifySupabaseError({ status: 401, message: 'Invalid API key' }),
@@ -480,6 +507,33 @@ test('parseSupabaseConfig, getSupabaseServerClient, and classifySupabaseError ha
     classifySupabaseError({ code: '57014', message: 'statement timeout' }),
     'ERR_DB',
   );
+  assert.equal(
+    classifySupabaseError({ message: 'TypeError: fetch failed (ENOTFOUND)' }),
+    'ERR_NETWORK_FETCH',
+  );
+  assert.equal(
+    classifySupabaseError({ status: 540, message: 'Project is paused' }),
+    'ERR_PROJECT_PAUSED',
+  );
+  assert.equal(
+    classifySupabaseError({ status: 404, message: '<!doctype html>Not Found' }),
+    'ERR_INVALID_URL_TARGET',
+  );
+  assert.equal(
+    classifySupabaseError({
+      message: 'TypeError: Cannot convert argument to a ByteString',
+    }),
+    'ERR_INVALID_KEY_HEADER',
+  );
+  assert.equal(
+    classifySupabaseError({
+      code: '23514',
+      message: 'new row violates check constraint',
+    }),
+    'ERR_CHECK_CONSTRAINT',
+  );
+  assert.ok(getSupabaseDiagnosticHint('ERR_PROJECT_PAUSED').includes('paused'));
+  assert.ok(getSupabaseDiagnosticHint('ERR_NETWORK_FETCH').includes('SUPABASE_URL'));
   assert.equal(
     classifySupabaseError({ code: 'P0429', message: 'Rate limit reached' }),
     'ERR_RATE_LIMIT',

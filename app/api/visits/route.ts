@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  getSupabaseDiagnosticHint,
   getSupabaseServerClient,
   isSupabaseConfigured,
   logSupabaseError,
@@ -36,6 +37,7 @@ async function readCurrentVisits(): Promise<{
   visits: number | null;
   configured: boolean;
   code?: SupabaseDiagnosticCode;
+  hint?: string;
 }> {
   const supabase = getSupabaseServerClient();
   if (!supabase) {
@@ -54,7 +56,12 @@ async function readCurrentVisits(): Promise<{
       'GET site_metrics failed',
       error,
     );
-    return { visits: null, configured: true, code };
+    return {
+      visits: null,
+      configured: true,
+      code,
+      hint: getSupabaseDiagnosticHint(code),
+    };
   }
 
   if (!data) {

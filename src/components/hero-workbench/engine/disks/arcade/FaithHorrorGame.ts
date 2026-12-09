@@ -176,6 +176,45 @@ export class FaithHorrorGame implements DiskApp {
   private blinkPhase = 0;
   private cachedBeamCtx: CanvasRenderingContext2D | null = null;
   private cachedBeamGrad: CanvasGradient | null = null;
+  private darknessSpriteNormal: HTMLCanvasElement | null = null;
+  private darknessSpriteCross: HTMLCanvasElement | null = null;
+
+  private getDarknessSprite(radius: number): HTMLCanvasElement | null {
+    if (typeof document === 'undefined') return null;
+    const isCross = radius > 190;
+    const existing = isCross
+      ? this.darknessSpriteCross
+      : this.darknessSpriteNormal;
+    if (existing) return existing;
+
+    const size = Math.ceil(radius * 2);
+    const offscreen = document.createElement('canvas');
+    offscreen.width = size;
+    offscreen.height = size;
+    const octx = offscreen.getContext('2d');
+    if (!octx) return null;
+
+    const grad = octx.createRadialGradient(
+      radius,
+      radius,
+      26,
+      radius,
+      radius,
+      radius,
+    );
+    grad.addColorStop(0, 'rgba(0, 0, 0, 0.0)');
+    grad.addColorStop(0.58, 'rgba(3, 3, 6, 0.34)');
+    grad.addColorStop(1, 'rgba(2, 2, 4, 0.78)');
+    octx.fillStyle = grad;
+    octx.fillRect(0, 0, size, size);
+
+    if (isCross) {
+      this.darknessSpriteCross = offscreen;
+    } else {
+      this.darknessSpriteNormal = offscreen;
+    }
+    return offscreen;
+  }
 
   public init(_ctx: CanvasRenderingContext2D, audio: AudioSynth): void {
     this.audio = audio;
@@ -1140,27 +1179,61 @@ export class FaithHorrorGame implements DiskApp {
   }
 
   private renderHorrorDarknessMask(ctx: CanvasRenderingContext2D): void {
-    // Dynamic nocturnal vignette centered on priest — monsters emerge out of pitch darkness
+    // Dynamic nocturnal vignette centered on priest using pre-baked radial sprite + 4 margin fills
+    // (eliminates expensive per-frame full-arena createRadialGradient rasterization on mobile)
     ctx.save();
+    const aLeft = ARENA_LEFT - 4;
+    const aTop = ARENA_TOP - 4;
+    const aRight = ARENA_RIGHT + 4;
+    const aBottom = ARENA_BOTTOM + 4;
+    const aWidth = aRight - aLeft;
+    const aHeight = aBottom - aTop;
+
     const radius = this.holdingCross ? 225 : 158;
-    const grad = ctx.createRadialGradient(
-      this.px,
-      this.py,
-      26,
-      this.px,
-      this.py,
-      radius,
-    );
-    grad.addColorStop(0, 'rgba(0, 0, 0, 0.0)');
-    grad.addColorStop(0.58, 'rgba(3, 3, 6, 0.34)');
-    grad.addColorStop(1, 'rgba(2, 2, 4, 0.78)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(
-      ARENA_LEFT - 4,
-      ARENA_TOP - 4,
-      ARENA_RIGHT - ARENA_LEFT + 8,
-      ARENA_BOTTOM - ARENA_TOP + 8,
-    );
+    const sprite = this.getDarknessSprite(radius);
+    if (sprite) {
+      ctx.beginPath();
+      ctx.rect(aLeft, aTop, aWidth, aHeight);
+      ctx.clip();
+
+      const sx = Math.round(this.px - radius);
+      const sy = Math.round(this.py - radius);
+      const sSize = sprite.width;
+      ctx.drawImage(sprite, sx, sy);
+
+      ctx.fillStyle = 'rgba(2, 2, 4, 0.78)';
+      if (sy > aTop) {
+        ctx.fillRect(aLeft, aTop, aWidth, sy - aTop);
+      }
+      if (sy + sSize < aBottom) {
+        ctx.fillRect(aLeft, sy + sSize, aWidth, aBottom - (sy + sSize));
+      }
+      const midTop = Math.max(aTop, sy);
+      const midBottom = Math.min(aBottom, sy + sSize);
+      const midH = Math.max(0, midBottom - midTop);
+      if (midH > 0) {
+        if (sx > aLeft) {
+          ctx.fillRect(aLeft, midTop, sx - aLeft, midH);
+        }
+        if (sx + sSize < aRight) {
+          ctx.fillRect(sx + sSize, midTop, aRight - (sx + sSize), midH);
+        }
+      }
+    } else {
+      const grad = ctx.createRadialGradient(
+        this.px,
+        this.py,
+        26,
+        this.px,
+        this.py,
+        radius,
+      );
+      grad.addColorStop(0, 'rgba(0, 0, 0, 0.0)');
+      grad.addColorStop(0.58, 'rgba(3, 3, 6, 0.34)');
+      grad.addColorStop(1, 'rgba(2, 2, 4, 0.78)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(aLeft, aTop, aWidth, aHeight);
+    }
 
     // Subtle periodic VHS tracking tear line across CRT
     const tearY =

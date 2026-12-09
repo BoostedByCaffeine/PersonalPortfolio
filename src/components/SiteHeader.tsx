@@ -1,6 +1,12 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+} from 'react';
 import { AnimatePresence, motion, useScroll } from 'motion/react';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import BrandMark from './BrandMark';
@@ -36,6 +42,7 @@ function getServerCompressedSnapshot() {
 
 export default function SiteHeader() {
   const prefersReducedMotion = useSafeReducedMotion();
+  const headerRef = useRef<HTMLElement | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [brandHovered, setBrandHovered] = useState(false);
   const [brandFocused, setBrandFocused] = useState(false);
@@ -136,16 +143,76 @@ export default function SiteHeader() {
     ? { duration: 0 }
     : { duration: 0.24, ease: EDITORIAL_EASE };
 
+  const handleMobileNavClick = (
+    event: MouseEvent<HTMLAnchorElement>,
+    sectionId: NavSectionId,
+    href: string,
+  ) => {
+    event.preventDefault();
+    setMobileMenuOpen(false);
+    setActiveSection(sectionId);
+
+    const targetEl = document.getElementById(sectionId);
+    if (!targetEl) {
+      try {
+        window.history.replaceState(null, '', href);
+      } catch {
+        // Ignore restricted history environments
+      }
+      return;
+    }
+
+    const headerHeight =
+      headerRef.current?.getBoundingClientRect().height ?? 64;
+    const targetTop = Math.max(
+      0,
+      Math.round(
+        targetEl.getBoundingClientRect().top + window.scrollY - headerHeight - 8,
+      ),
+    );
+
+    try {
+      window.history.replaceState(null, '', href);
+    } catch {
+      // Ignore restricted history environments
+    }
+
+    requestAnimationFrame(() => {
+      window.scrollTo({
+        top: targetTop,
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      });
+    });
+  };
+
   return (
-    <motion.header
-      initial={prefersReducedMotion ? false : { y: -12, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{
-        duration: prefersReducedMotion ? 0 : 0.42,
-        ease: EDITORIAL_EASE,
-      }}
-      className="sticky top-0 z-40 w-full border-b border-[#E4E4E7] bg-white/96 transition-colors duration-200 dark:border-[#27272A] dark:bg-[#09090B]/96"
-    >
+    <>
+      {/* Full-viewport tap-outside dismiss layer below the sticky header */}
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <motion.div
+            key="mobile-nav-backdrop"
+            aria-hidden="true"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.18 }}
+            onClick={() => setMobileMenuOpen(false)}
+            className="fixed inset-0 z-30 bg-black/25 md:hidden"
+          />
+        )}
+      </AnimatePresence>
+
+      <motion.header
+        ref={headerRef}
+        initial={prefersReducedMotion ? false : { y: -12, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{
+          duration: prefersReducedMotion ? 0 : 0.42,
+          ease: EDITORIAL_EASE,
+        }}
+        className="sticky top-0 z-40 w-full border-b border-[#E4E4E7] bg-white/96 transition-colors duration-200 dark:border-[#27272A] dark:bg-[#09090B]/96"
+      >
       <div
         className={`mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 transition-[height] duration-300 sm:gap-8 sm:px-6 lg:px-8 ${
           isCompressed ? 'h-14' : 'h-16'
@@ -221,7 +288,7 @@ export default function SiteHeader() {
               mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'
             }
             data-testid="mobile-menu-toggle"
-            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-sm border border-[#E4E4E7] bg-white text-[#18181B] transition-colors duration-150 hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#111113] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] md:hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+            className="inline-flex h-10 w-10 touch-manipulation cursor-pointer items-center justify-center rounded-sm border border-[#E4E4E7] bg-white text-[#18181B] transition-colors duration-150 hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#111113] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] md:hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
           >
             <span
               aria-hidden="true"
@@ -259,7 +326,7 @@ export default function SiteHeader() {
         </div>
       </div>
 
-      {/* Animated collapsible mobile anchor drawer */}
+      {/* Out-of-flow floating mobile anchor drawer (never shifts sticky header layout height) */}
       <AnimatePresence initial={false}>
         {mobileMenuOpen && (
           <motion.nav
@@ -267,46 +334,34 @@ export default function SiteHeader() {
             aria-label="Mobile navigation"
             initial={
               prefersReducedMotion
-                ? { opacity: 1, height: 'auto' }
-                : { opacity: 0, height: 0 }
+                ? { opacity: 1, y: 0 }
+                : { opacity: 0, y: -8 }
             }
-            animate={{ opacity: 1, height: 'auto' }}
+            animate={{ opacity: 1, y: 0 }}
             exit={
               prefersReducedMotion
-                ? { opacity: 0, height: 0 }
-                : { opacity: 0, height: 0 }
+                ? { opacity: 0, y: 0 }
+                : { opacity: 0, y: -8 }
             }
             transition={{
-              duration: prefersReducedMotion ? 0 : 0.24,
+              duration: prefersReducedMotion ? 0 : 0.2,
               ease: EDITORIAL_EASE,
             }}
-            className="overflow-hidden border-t border-[#E4E4E7] bg-white dark:border-[#27272A] dark:bg-[#09090B] md:hidden"
+            className="absolute inset-x-0 top-full z-50 border-t border-b border-[#E4E4E7] bg-white shadow-lg dark:border-[#27272A] dark:bg-[#09090B] md:hidden"
           >
             <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6">
               <ul className="divide-y divide-[#E4E4E7]/75 dark:divide-[#27272A]/75">
                 {NAV_LINKS.map((link, idx) => {
                   const isActive = activeSection === link.id;
                   return (
-                    <motion.li
-                      key={link.href}
-                      initial={
-                        prefersReducedMotion ? false : { opacity: 0, x: -8 }
-                      }
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={
-                        prefersReducedMotion ? undefined : { opacity: 0, x: -4 }
-                      }
-                      transition={{
-                        duration: prefersReducedMotion ? 0 : 0.2,
-                        delay: prefersReducedMotion ? 0 : idx * 0.035,
-                        ease: EDITORIAL_EASE,
-                      }}
-                    >
+                    <li key={link.href}>
                       <a
                         href={link.href}
-                        onClick={() => setMobileMenuOpen(false)}
+                        onClick={(event) =>
+                          handleMobileNavClick(event, link.id, link.href)
+                        }
                         aria-current={isActive ? 'location' : undefined}
-                        className={`flex min-h-11 items-center justify-between py-2 text-sm font-medium transition-colors duration-150 ${
+                        className={`flex min-h-11 touch-manipulation items-center justify-between py-2 text-sm font-medium transition-colors duration-150 ${
                           isActive
                             ? 'text-[#09090B] dark:text-[#FAFAFA]'
                             : 'text-[#52525B] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]'
@@ -317,7 +372,7 @@ export default function SiteHeader() {
                           0{idx + 2}
                         </span>
                       </a>
-                    </motion.li>
+                    </li>
                   );
                 })}
               </ul>
@@ -333,6 +388,7 @@ export default function SiteHeader() {
         style={{ scaleX: scrollYProgress }}
         className="pointer-events-none absolute inset-x-0 bottom-[-1px] h-px origin-left bg-[#09090B] motion-reduce:hidden dark:bg-[#FAFAFA]"
       />
-    </motion.header>
+      </motion.header>
+    </>
   );
 }

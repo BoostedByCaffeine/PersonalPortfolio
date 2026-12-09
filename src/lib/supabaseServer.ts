@@ -5,7 +5,13 @@ let cachedClient: SupabaseClient | null = null;
 let cachedConfigKey = '';
 let ephemeralSalt: string | null = null;
 
-const BARE_SUPABASE_HOST_PATTERN = /^[a-z0-9-]+\.supabase\.(co|in|red)$/i;
+const BARE_SUPABASE_HOST_PATTERN = /^(?:db\.)?[a-z0-9-]+\.supabase\.(co|in|red)$/i;
+const DIRECT_DB_SUPABASE_HOST_PATTERN = /^db\.([a-z0-9-]+\.supabase\.(?:co|in|red))$/i;
+const DASHBOARD_PROJECT_REF_PATTERN = /^\/(?:dashboard\/)?project\/([a-z0-9]{10,40})(?:\/|$)/i;
+const SUPABASE_API_PATH_SUFFIX_PATTERN = /\/(?:rest|auth|storage|realtime|functions)\/v1(?:\/.*)?$/i;
+const ENV_URL_PREFIX_PATTERN = /^(?:NEXT_PUBLIC_)?SUPABASE_URL\s*=\s*/i;
+const ENV_KEY_PREFIX_PATTERN =
+  /^(?:NEXT_PUBLIC_)?SUPABASE_(?:SERVICE_ROLE_KEY|SECRET_KEY|ANON_KEY|PUBLISHABLE_KEY)\s*=\s*/i;
 const PLACEHOLDER_VALUE_PATTERN =
   /^(my_|your_|replace_|example$|placeholder|<.*>)/i;
 
@@ -21,16 +27,32 @@ function stripWrappingQuotes(value: string): string {
   return trimmed;
 }
 
+function cleanSupabaseKeyInput(rawKey: string | undefined): string {
+  const withoutQuotes = stripWrappingQuotes(rawKey ?? '');
+  const withoutEnvName = stripWrappingQuotes(
+    withoutQuotes.replace(ENV_KEY_PREFIX_PATTERN, ''),
+  );
+  const withoutBearer = withoutEnvName.replace(/^Bearer\s+/i, '');
+  return withoutBearer.replace(/[\r\n\s]+/g, '');
+}
+
 /**
  * Validates and normalizes server-side Supabase credentials.
+ * Auto-heals common Vercel dashboard copy-paste mistakes:
+ * - Dashboard URLs (`https://supabase.com/dashboard/project/<ref>`) -> `https://<ref>.supabase.co`
+ * - Direct DB host (`https://db.<ref>.supabase.co`) -> `https://<ref>.supabase.co`
+ * - Trailing `/rest/v1` or `/auth/v1` API paths -> clean origin
+ * - Accidental `Bearer `, `KEY=`, wrapping quotes, or embedded newlines/spaces in keys
  * Returns null if missing, quoted-empty, placeholder text, or not a valid HTTP/HTTPS URL.
  */
 export function parseSupabaseConfig(
   rawUrl: string | undefined,
   rawServiceRoleKey: string | undefined,
 ): { url: string; serviceRoleKey: string } | null {
-  const cleanedUrl = stripWrappingQuotes(rawUrl ?? '');
-  const serviceRoleKey = stripWrappingQuotes(rawServiceRoleKey ?? '');
+  const cleanedUrl = stripWrappingQuotes(
+    stripWrappingQuotes(rawUrl ?? '').replace(ENV_URL_PREFIX_PATTERN, ''),
+  );
+  const serviceRoleKey = cleanSupabaseKeyInput(rawServiceRoleKey);
 
   if (
     !cleanedUrl ||
@@ -56,11 +78,11 @@ export function parseSupabaseConfig(
     return null;
   }
 
-  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+  if (parsed.username || parsed.password) {
     return null;
   }
 
-  const host = parsed.hostname.toLowerCase();
+  let host = parsed.hostname.toLowerCase();
   if (
     !host ||
     host === 'your-project.supabase.co' ||
@@ -70,7 +92,36 @@ export function parseSupabaseConfig(
     return null;
   }
 
-  const normalizedUrl = parsed.toString().replace(/\/+$/, '');
+  // Auto-heal Supabase Dashboard URLs: https://supabase.com/dashboard/project/<ref>/...
+  if (host === 'supabase.com' || host === 'app.supabase.com') {
+    const match = parsed.pathname.match(DASHBOARD_PROJECT_REF_PATTERN);
+    if (!match?.[1]) {
+      return null;
+    }
+    return {
+      url: `https://${match[1].toLowerCase()}.supabase.co`,
+      serviceRoleKey,
+    };
+  }
+
+  if (parsed.search || parsed.hash) {
+    return null;
+  }
+
+  // Auto-heal direct Postgres hostname: https://db.<ref>.supabase.co -> https://<ref>.supabase.co
+  const dbHostMatch = host.match(DIRECT_DB_SUPABASE_HOST_PATTERN);
+  if (dbHostMatch?.[1]) {
+    host = dbHostMatch[1].toLowerCase();
+    parsed.hostname = host;
+  }
+
+  // Strip accidental `/rest/v1` / `/auth/v1` API path suffixes
+  const cleanedPath = parsed.pathname
+    .replace(SUPABASE_API_PATH_SUFFIX_PATTERN, '')
+    .replace(/\/+$/, '');
+  const portSegment = parsed.port ? `:${parsed.port}` : '';
+  const normalizedUrl = `${parsed.protocol}//${host}${portSegment}${cleanedPath}`;
+
   return { url: normalizedUrl, serviceRoleKey };
 }
 
@@ -84,7 +135,7 @@ export type SupabaseKeyKind = 'service_role' | 'anon' | 'unknown';
 export function detectSupabaseKeyKind(
   rawKey: string | undefined,
 ): SupabaseKeyKind {
-  const cleaned = stripWrappingQuotes(rawKey ?? '');
+  const cleaned = cleanSupabaseKeyInput(rawKey);
   if (!cleaned) return 'unknown';
 
   if (cleaned.startsWith('sb_secret_')) {
@@ -226,7 +277,46 @@ export type SupabaseDiagnosticCode =
   | 'ERR_ANON_KEY_RLS'
   | 'ERR_RATE_LIMIT'
   | 'ERR_SCHEMA'
+  | 'ERR_CHECK_CONSTRAINT'
+  | 'ERR_INVALID_KEY_HEADER'
+  | 'ERR_PROJECT_PAUSED'
+  | 'ERR_INVALID_URL_TARGET'
+  | 'ERR_NETWORK_FETCH'
   | 'ERR_DB';
+
+/**
+ * Returns a concise, zero-secret remediation hint for a diagnostic code so operators
+ * can diagnose paused projects, wrong URL targets, or missing SQL migrations immediately.
+ */
+export function getSupabaseDiagnosticHint(
+  code: SupabaseDiagnosticCode,
+): string {
+  switch (code) {
+    case 'ERR_AUTH_KEY':
+      return 'Supabase rejected the API key (HTTP 401). Verify SUPABASE_SERVICE_ROLE_KEY in Vercel.';
+    case 'ERR_ANON_KEY_RLS':
+      return 'Anon/publishable key blocked by RLS. Run supabase/schema.sql in Supabase SQL Editor or set SUPABASE_SERVICE_ROLE_KEY to your sb_secret_*/service_role key.';
+    case 'ERR_RLS_PERMISSION':
+      return 'Database RLS or table privilege denied the request. Re-run supabase/schema.sql.';
+    case 'ERR_RATE_LIMIT':
+      return 'Hourly posting limit reached for this client.';
+    case 'ERR_SCHEMA':
+      return 'Database table or RPC is missing. Run supabase/schema.sql in Supabase SQL Editor.';
+    case 'ERR_CHECK_CONSTRAINT':
+      return 'Database column constraint rejected the entry. Re-run supabase/schema.sql to align constraints.';
+    case 'ERR_INVALID_KEY_HEADER':
+      return 'Supabase API key contains invalid characters. Re-copy SUPABASE_SERVICE_ROLE_KEY in Vercel.';
+    case 'ERR_PROJECT_PAUSED':
+      return 'Supabase project appears paused or temporarily unavailable (HTTP 52x/540/503). Restore it in Supabase Dashboard.';
+    case 'ERR_INVALID_URL_TARGET':
+      return 'Supabase URL returned 404 or HTML instead of PostgREST JSON. Verify SUPABASE_URL is https://<project-ref>.supabase.co.';
+    case 'ERR_NETWORK_FETCH':
+      return 'Could not reach Supabase host (DNS/TLS/network failure — check if the project is paused or SUPABASE_URL has a typo).';
+    case 'ERR_DB':
+    default:
+      return 'Unexpected Supabase database error. Check Vercel Function Logs for the exact PostgREST message.';
+  }
+}
 
 export interface SupabaseErrorLike {
   code?: string | null;
@@ -292,6 +382,14 @@ export function classifySupabaseError(
   }
 
   if (
+    /bytestring|invalid header|header value|invalid character in header/i.test(
+      combined,
+    )
+  ) {
+    return 'ERR_INVALID_KEY_HEADER';
+  }
+
+  if (
     meta.status === 401 ||
     code === 'PGRST301' ||
     code === 'PGRST302' ||
@@ -327,6 +425,41 @@ export function classifySupabaseError(
     return 'ERR_SCHEMA';
   }
 
+  if (
+    code === '23514' ||
+    code === '23502' ||
+    code === '22023' ||
+    /check constraint|violates not-null/i.test(combined)
+  ) {
+    return 'ERR_CHECK_CONSTRAINT';
+  }
+
+  if (
+    meta.status === 540 ||
+    meta.status === 521 ||
+    meta.status === 522 ||
+    meta.status === 523 ||
+    meta.status === 503 ||
+    /project.*paused|paused|540|service unavailable/i.test(combined)
+  ) {
+    return 'ERR_PROJECT_PAUSED';
+  }
+
+  if (
+    meta.status === 404 ||
+    /<!doctype|<html|unexpected token <|not valid json/i.test(combined)
+  ) {
+    return 'ERR_INVALID_URL_TARGET';
+  }
+
+  if (
+    /fetch failed|enotfound|econnrefused|econnreset|etimedout|getaddrinfo|certificate|self-signed|networkerror|dns/i.test(
+      combined,
+    )
+  ) {
+    return 'ERR_NETWORK_FETCH';
+  }
+
   return 'ERR_DB';
 }
 
@@ -340,8 +473,16 @@ export function logSupabaseError(
   error: unknown,
 ): SupabaseDiagnosticCode {
   const meta = extractSupabaseErrorMeta(error);
+  const { urlSource, keySource } = resolveSupabaseEnv(process.env);
+  const config = readSupabaseConfig();
   const keyKind = getSupabaseKeyKind();
   const diagnosticCode = classifySupabaseError(error, keyKind);
+  const urlHostKind = !config
+    ? 'unconfigured'
+    : /\.supabase\.(?:co|in|red)$/i.test(new URL(config.url).hostname)
+      ? 'supabase-managed'
+      : 'custom-host';
+
   console.error(`[${route}] ${action} (${diagnosticCode}):`, {
     code: meta.code,
     message: meta.message,
@@ -349,6 +490,9 @@ export function logSupabaseError(
     hint: meta.hint,
     status: meta.status,
     keyKind,
+    urlSource,
+    keySource,
+    urlHostKind,
   });
   return diagnosticCode;
 }

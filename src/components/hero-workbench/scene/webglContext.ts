@@ -329,15 +329,15 @@ export function computeWorkbenchQualityProfile(
 
   if (input.mobileMode) {
     return {
-      dprCap: Math.min(safeDpr, 1.75),
+      dprCap: Math.min(safeDpr, 1.5),
       enableShadows: false,
-      shadowMapSize: 1024,
-      useEnvironmentMap: true,
+      shadowMapSize: 512,
+      useEnvironmentMap: false,
       enableDamping: true,
       idleTargetFps: 0,
       activeSoftwareCooldownMs: 0,
       maxAnisotropy: 8,
-      crtSupersampleScale: CRT_HD_SUPERSAMPLE_SCALE,
+      crtSupersampleScale: 1,
     };
   }
 

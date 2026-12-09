@@ -25,6 +25,8 @@ import {
 import { PROJECTS } from '../../data/projects';
 import { useSafeReducedMotion } from '../../lib/useSafeReducedMotion';
 import {
+  CRT_CANVAS_HEIGHT,
+  CRT_CANVAS_WIDTH,
   getDiskById,
   getDisksByGroup,
   isBlockedGameplayKey,
@@ -34,6 +36,7 @@ import {
 } from './data/diskManifest';
 import {
   DeskScene,
+  type CrtViewportRect,
   type InspectedCollectibleSummary,
 } from './scene/DeskScene';
 import { formatLatestDispatchLine } from '../../lib/notesValidation';
@@ -52,6 +55,7 @@ export default function HeroWorkbench() {
   const prefersReducedMotion = useSafeReducedMotion();
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
+  const directCrtHostRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<DeskScene | null>(null);
 
   const reducedMotionRef = useRef(prefersReducedMotion);
@@ -62,6 +66,7 @@ export default function HeroWorkbench() {
   const [sceneReady, setSceneReady] = useState(false);
   const [mode, setMode] = useState<WorkbenchMode>('IDLE');
   const [activeDiskId, setActiveDiskId] = useState<DiskId | null>(null);
+  const [crtRect, setCrtRect] = useState<CrtViewportRect | null>(null);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(true);
   const [lightingMood, setLightingMood] = useState<LightingMood>('warm');
@@ -142,6 +147,9 @@ export default function HeroWorkbench() {
             bootTimerId = window.setTimeout(() => {
               setSceneReady(true);
             }, settleMs);
+          },
+          onCrtRectChange: (nextRect) => {
+            setCrtRect(nextRect);
           },
         },
       });
@@ -226,6 +234,51 @@ export default function HeroWorkbench() {
       sceneRef.current = null;
     };
   }, [mountAttempt]);
+
+  // Zero-copy direct 2D CRT stage on mobile PLAYING: mounts ScreenBridge's native 640×480
+  // canvas directly inside the projected 3D CRT glass pocket (0 WebGL draws/s, 0 MB/s texImage2D)
+  const showDirectMobileCrt =
+    isMobile && mode === 'PLAYING' && crtRect !== null && !contextLost;
+
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const host = directCrtHostRef.current;
+    if (!showDirectMobileCrt || !scene || !host) return;
+
+    const gameCanvas = scene.screenBridge.canvas;
+    gameCanvas.style.width = '100%';
+    gameCanvas.style.height = '100%';
+    gameCanvas.style.display = 'block';
+    gameCanvas.style.imageRendering = 'pixelated';
+    host.appendChild(gameCanvas);
+    scene.screenBridge.forceRender();
+
+    return () => {
+      if (gameCanvas.parentElement === host) {
+        host.removeChild(gameCanvas);
+      }
+      gameCanvas.style.cssText = '';
+    };
+  }, [showDirectMobileCrt]);
+
+  const handleDirectCrtPointer = useCallback(
+    (type: 'down' | 'move' | 'up', event: React.PointerEvent<HTMLDivElement>) => {
+      const scene = sceneRef.current;
+      if (!scene) return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const x = Math.min(
+        CRT_CANVAS_WIDTH,
+        Math.max(0, ((event.clientX - rect.left) / rect.width) * CRT_CANVAS_WIDTH),
+      );
+      const y = Math.min(
+        CRT_CANVAS_HEIGHT,
+        Math.max(0, ((event.clientY - rect.top) / rect.height) * CRT_CANVAS_HEIGHT),
+      );
+      scene.screenBridge.onPointer(type, x, y);
+    },
+    [],
+  );
 
   // Keyboard routing while CRT is active in PLAYING/INSERTING, or Esc to exit collectible INSPECTING
   useEffect(() => {
@@ -504,6 +557,37 @@ export default function HeroWorkbench() {
           className="h-full w-full"
           aria-label="Interactive 3D AV-Workbench with playable 4:3 CRT monitor, eleven floppy disks in a flip-top case and portfolio tray, mechanical keyboard, mini arcade joystick, AquaFlask, clickable McDonald's Usagi replica, editorial wall frames, and architectural desk lamp"
         />
+
+        {/* Mobile PLAYING zero-copy direct 2D CRT screen aligned pixel-for-pixel inside the static 3D bezel */}
+        {showDirectMobileCrt && crtRect ? (
+          <div
+            data-testid="mobile-direct-crt-stage"
+            onPointerDown={(e) => handleDirectCrtPointer('down', e)}
+            onPointerMove={(e) => {
+              if (e.buttons !== 0) handleDirectCrtPointer('move', e);
+            }}
+            onPointerUp={(e) => handleDirectCrtPointer('up', e)}
+            style={{
+              left: `${crtRect.left}px`,
+              top: `${crtRect.top}px`,
+              width: `${crtRect.width}px`,
+              height: `${crtRect.height}px`,
+            }}
+            className="absolute z-[5] touch-none overflow-hidden bg-[#060708]"
+          >
+            {/* Dedicated mount for ScreenBridge's native 640×480 canvas */}
+            <div ref={directCrtHostRef} className="h-full w-full" />
+            {/* Lightweight GPU-composited CRT scanlines, edge vignette & top-left glass glare */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                backgroundImage:
+                  'repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 1.5px, rgba(0,0,0,0.12) 1.5px, rgba(0,0,0,0.12) 3px), radial-gradient(ellipse at center, rgba(0,0,0,0) 64%, rgba(0,0,0,0.28) 100%), linear-gradient(135deg, rgba(255,255,255,0.032) 0%, rgba(255,255,255,0) 40%)',
+              }}
+            />
+          </div>
+        ) : null}
 
         {/* Desktop-only top-left perimeter studio controls (solid monochrome surfaces, zero backdrop-blur) */}
         <div className="pointer-events-auto absolute top-4 left-4 z-10 hidden items-center gap-2 sm:top-5 sm:left-6 md:flex">

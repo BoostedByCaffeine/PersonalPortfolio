@@ -119,7 +119,7 @@ export default function SiteFooter() {
     <footer
       ref={footerRef}
       id="contact"
-      className="relative z-10 w-full border-t border-[#27272A] bg-[#09090B]/90 text-white dark:bg-[#050506]/90"
+      className="relative z-10 w-full scroll-mt-20 border-t border-[#27272A] bg-[#09090B]/90 text-white dark:bg-[#050506]/90"
     >
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         <EditorialReveal>

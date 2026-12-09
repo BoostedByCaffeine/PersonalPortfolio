@@ -14,6 +14,10 @@ import {
   type RocketScrollState,
 } from '../lib/rocketScroll';
 import { useChristmasTheme } from '../lib/seasonal';
+import {
+  WORKBENCH_ACTIVITY_EVENT,
+  type WorkbenchActivityDetail,
+} from '../lib/telemetry';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 
 interface LaunchPuff {
@@ -707,6 +711,7 @@ export default function RocketScrollTop() {
   const [hovered, setHovered] = useState(false);
   const [rocketState, setRocketState] = useState<RocketScrollState>('hidden');
   const [webglFailed, setWebglFailed] = useState(false);
+  const [mobileArcadeActive, setMobileArcadeActive] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sceneHandleRef = useRef<CapsuleRocketSceneHandle | null>(null);
@@ -727,7 +732,9 @@ export default function RocketScrollTop() {
     rocketState,
     prefersReducedMotion,
   );
-  const shouldRenderLoopRef = useRef(presentation.shouldRenderLoop);
+  const effectiveShouldRenderLoop =
+    presentation.shouldRenderLoop && !mobileArcadeActive;
+  const shouldRenderLoopRef = useRef(effectiveShouldRenderLoop);
 
   useEffect(() => {
     hoveredRef.current = hovered;
@@ -757,8 +764,24 @@ export default function RocketScrollTop() {
   }, [isDark]);
 
   useEffect(() => {
-    shouldRenderLoopRef.current = presentation.shouldRenderLoop;
-  }, [presentation.shouldRenderLoop]);
+    shouldRenderLoopRef.current = effectiveShouldRenderLoop;
+  }, [effectiveShouldRenderLoop]);
+
+  // Pause & hide the 3D Rocket WebGL2 context during mobile CRT gameplay so a second
+  // simultaneous 60fps WebGL context never stalls mobile phones when scrolled to the D-Pad
+  useEffect(() => {
+    const handleWorkbenchActivity = (event: Event) => {
+      const detail = (event as CustomEvent<WorkbenchActivityDetail>).detail;
+      setMobileArcadeActive(Boolean(detail?.playing && detail?.mobile));
+    };
+    window.addEventListener(WORKBENCH_ACTIVITY_EVENT, handleWorkbenchActivity);
+    return () => {
+      window.removeEventListener(
+        WORKBENCH_ACTIVITY_EVENT,
+        handleWorkbenchActivity,
+      );
+    };
+  }, []);
 
   // Observe scroll position and feed the 5-state machine cleanly
   useEffect(() => {
@@ -931,15 +954,15 @@ export default function RocketScrollTop() {
     if (!handle) return;
     applyThemeToCapsuleRocket(handle, isDark);
     handle.santaHatGroup.visible = isChristmasEnabled;
-    if (presentation.shouldRenderLoop) {
+    if (effectiveShouldRenderLoop) {
       handle.renderer.render(handle.scene, handle.camera);
     }
-  }, [isDark, isChristmasEnabled, presentation.shouldRenderLoop]);
+  }, [isDark, isChristmasEnabled, effectiveShouldRenderLoop]);
 
-  // Run rAF strictly only while visible/igniting/launching and motion is allowed
+  // Run rAF strictly only while visible/igniting/launching, motion is allowed, and mobile arcade isn't active
   useEffect(() => {
     const handle = sceneHandleRef.current;
-    if (!handle || !presentation.shouldRenderLoop) return;
+    if (!handle || !effectiveShouldRenderLoop) return;
 
     if (prefersReducedMotion) {
       renderStaticCapsuleFrame(handle, hoveredRef.current, winterRef.current);
@@ -1121,7 +1144,7 @@ export default function RocketScrollTop() {
         cancelAnimationFrame(rafId);
       }
     };
-  }, [presentation.shouldRenderLoop, prefersReducedMotion]);
+  }, [effectiveShouldRenderLoop, prefersReducedMotion]);
 
   const handleLaunch = () => {
     if (rocketState !== 'visible') return;
@@ -1162,7 +1185,7 @@ export default function RocketScrollTop() {
     }, ROCKET_IGNITION_MS);
   };
 
-  const isInteractive = rocketState === 'visible';
+  const isInteractive = rocketState === 'visible' && !mobileArcadeActive;
 
   return (
     <div
@@ -1171,11 +1194,11 @@ export default function RocketScrollTop() {
       aria-hidden={!isInteractive}
       className="fixed right-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 sm:right-5 sm:bottom-5"
       style={{
-        visibility: presentation.visibility,
-        opacity: presentation.opacity,
-        pointerEvents: presentation.pointerEvents,
+        visibility: mobileArcadeActive ? 'hidden' : presentation.visibility,
+        opacity: mobileArcadeActive ? 0 : presentation.opacity,
+        pointerEvents: mobileArcadeActive ? 'none' : presentation.pointerEvents,
         transform: presentation.transform,
-        transition: presentation.transition,
+        transition: mobileArcadeActive ? 'none' : presentation.transition,
       }}
     >
       <button

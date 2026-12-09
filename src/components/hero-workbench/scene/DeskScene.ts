@@ -45,6 +45,13 @@ export interface InspectedCollectibleSummary {
   description: string;
 }
 
+export interface CrtViewportRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 export interface DeskSceneCallbacks {
   onModeChange: (mode: WorkbenchMode, activeDiskId: DiskId | null) => void;
   onHoverChange: (hover: HoverInfo | null) => void;
@@ -54,6 +61,7 @@ export interface DeskSceneCallbacks {
   onInspectChange: (item: InspectedCollectibleSummary | null) => void;
   onContextLostChange?: (lost: boolean) => void;
   onFirstFrameReady?: () => void;
+  onCrtRectChange?: (rect: CrtViewportRect | null) => void;
 }
 
 export interface DeskSceneOptions {
@@ -85,6 +93,7 @@ const _keyDummy = new THREE.Object3D();
 const _mobileFrustum = new THREE.Frustum();
 const _mobileProjScreenMatrix = new THREE.Matrix4();
 const _mobileCullBox = new THREE.Box3();
+const _crtCornerScratch = new THREE.Vector3();
 
 async function loadDiskAppInstance(diskId: DiskId): Promise<DiskApp> {
   switch (diskId) {
@@ -301,7 +310,10 @@ export class DeskScene {
     this.screenBridge = new ScreenBridge(
       this.audio,
       () => {
-        this.crtHandle?.markDirty();
+        // Zero-copy direct 2D CRT stage on mobile PLAYING skips WebGL texImage2D completely
+        if (!this.isMobileDirect2dActive()) {
+          this.crtHandle?.markDirty();
+        }
       },
       this.qualityProfile.crtSupersampleScale,
     );
@@ -400,6 +412,7 @@ export class DeskScene {
     }
     this.crtHandle.setCloseUpMode(this.mobileMode);
     this.syncMobileFrustumCulling();
+    this.emitCrtViewportRect();
     this.emitWorkbenchActivity(true);
 
     // Raycast controller for hover, disk insert, wall frames, lamp, keyboard/joystick, AquaFlask & CRT
@@ -673,9 +686,76 @@ export class DeskScene {
     }
     this.crtHandle.setCloseUpMode(mobile || this.mode === 'PLAYING');
     this.syncMobileFrustumCulling();
+    this.emitCrtViewportRect();
+    if (!mobile && this.mode === 'PLAYING') {
+      this.crtHandle.markDirty();
+    }
     this.emitWorkbenchActivity();
     this.forceNextRender = true;
     this.wakeInteraction(220);
+  }
+
+  private isMobileDirect2dActive(): boolean {
+    return this.mobileMode && this.mode === 'PLAYING';
+  }
+
+  /**
+   * Projects the 4 corners of `crtScreenMesh` into exact container CSS coordinates
+   * so mobile PLAYING mode can mount the native 2D ScreenBridge canvas pixel-for-pixel
+   * inside the static 3D CRT monitor bezel with zero WebGL texture uploads.
+   */
+  private emitCrtViewportRect(): void {
+    if (!this.callbacks.onCrtRectChange) return;
+    if (!this.mobileMode) {
+      this.callbacks.onCrtRectChange(null);
+      return;
+    }
+
+    const viewW = Math.max(this.container.clientWidth, 1);
+    const viewH = Math.max(this.container.clientHeight, 1);
+    this.camera.updateMatrixWorld(true);
+    this.rig.crtScreenMesh.updateMatrixWorld(true);
+
+    const halfW = 1.14 / 2;
+    const halfH = 0.855 / 2;
+    const localCorners: ReadonlyArray<[number, number]> = [
+      [-halfW, halfH],
+      [halfW, halfH],
+      [-halfW, -halfH],
+      [halfW, -halfH],
+    ];
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+
+    for (const [cx, cy] of localCorners) {
+      _crtCornerScratch
+        .set(cx, cy, 0)
+        .applyMatrix4(this.rig.crtScreenMesh.matrixWorld)
+        .project(this.camera);
+      const sx = (_crtCornerScratch.x * 0.5 + 0.5) * viewW;
+      const sy = (-_crtCornerScratch.y * 0.5 + 0.5) * viewH;
+      if (sx < minX) minX = sx;
+      if (sx > maxX) maxX = sx;
+      if (sy < minY) minY = sy;
+      if (sy > maxY) maxY = sy;
+    }
+
+    const width = Math.max(0, maxX - minX);
+    const height = Math.max(0, maxY - minY);
+    if (width < 40 || height < 30) {
+      this.callbacks.onCrtRectChange(null);
+      return;
+    }
+
+    this.callbacks.onCrtRectChange({
+      left: minX,
+      top: minY,
+      width,
+      height,
+    });
   }
 
   /**
@@ -879,6 +959,7 @@ export class DeskScene {
       this.activeDiskId = null;
       this.mode = 'IDLE';
       this.rig.driveLedMat.emissiveIntensity = 0.15;
+      this.crtHandle.markDirty();
       this.screenBridge.forceRender();
       this.callbacks.onModeChange('IDLE', null);
       this.emitWorkbenchActivity();
@@ -1080,6 +1161,7 @@ export class DeskScene {
     if (this.mobileMode) {
       this.applyMobileCameraImmediate();
       this.syncMobileFrustumCulling();
+      this.emitCrtViewportRect();
     } else if (this.mode === 'PLAYING' || this.mode === 'INSERTING') {
       this.desiredCameraPos.copy(this.getFittedFocusCameraPos(false));
     }
@@ -1621,14 +1703,18 @@ export class DeskScene {
       this.shadowNeedsUpdate = false;
     }
 
-    // Dirty-frame WebGL gating: on locked mobile or settled PLAYING views (especially 90/120Hz phones),
-    // skip redundant full-scene WebGL redraws when neither CRT pixels nor 3D transitions changed
-    const canSkipRedundantDraw =
-      !crtDirty &&
-      !hasActiveTransition &&
-      !didBakeShadow &&
-      !this.forceNextRender &&
-      (this.mobileMode || this.mode === 'PLAYING');
+    // Dirty-frame WebGL gating:
+    // - During mobile PLAYING (direct zero-copy 2D CRT stage), skip WebGL rendering completely
+    //   unless lighting/resize changed (0 WebGL draws/sec & 0 MB/s texImage2D during gameplay!)
+    // - On desktop PLAYING or mobile IDLE, skip redundant WebGL redraws when nothing changed
+    const directMobile2d = this.isMobileDirect2dActive();
+    const canSkipRedundantDraw = directMobile2d
+      ? !hasActiveTransition && !didBakeShadow && !this.forceNextRender
+      : !crtDirty &&
+        !hasActiveTransition &&
+        !didBakeShadow &&
+        !this.forceNextRender &&
+        (this.mobileMode || this.mode === 'PLAYING');
 
     if (!canSkipRedundantDraw) {
       this.forceNextRender = false;

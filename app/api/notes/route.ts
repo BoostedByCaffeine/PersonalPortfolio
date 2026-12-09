@@ -7,6 +7,7 @@ import {
 } from '@/src/lib/notesValidation';
 import {
   classifySupabaseError,
+  getSupabaseDiagnosticHint,
   getSupabaseKeyKind,
   getSupabaseServerClient,
   hashRequesterIp,
@@ -50,6 +51,7 @@ export async function GET() {
           notes: [] as PublicVisitorNote[],
           configured: true,
           code,
+          hint: getSupabaseDiagnosticHint(code),
           error: 'Unable to load notes right now.',
         },
         { status: 200, headers: NO_STORE_HEADERS },
@@ -70,6 +72,7 @@ export async function GET() {
         notes: [] as PublicVisitorNote[],
         configured: isSupabaseConfigured(),
         code,
+        hint: getSupabaseDiagnosticHint(code),
         error: 'Unable to load notes right now.',
       },
       { status: 200, headers: NO_STORE_HEADERS },
@@ -193,6 +196,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(
           {
             code,
+            hint: getSupabaseDiagnosticHint(code),
             error: 'Could not save your note right now. Please try again.',
           },
           { status: 500, headers: NO_STORE_HEADERS },
@@ -220,6 +224,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           code,
+          hint: getSupabaseDiagnosticHint(code),
           error: 'Unable to verify posting limit. Please try again shortly.',
         },
         { status: 503, headers: NO_STORE_HEADERS },
@@ -262,6 +267,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           code,
+          hint: getSupabaseDiagnosticHint(code),
           error: 'Could not save your note right now. Please try again.',
         },
         { status: 500, headers: NO_STORE_HEADERS },
@@ -281,6 +287,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         code,
+        hint: getSupabaseDiagnosticHint(code),
         error: 'Could not save your note right now. Please try again.',
       },
       { status: 500, headers: NO_STORE_HEADERS },
