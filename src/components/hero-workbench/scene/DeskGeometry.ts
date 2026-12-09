@@ -60,6 +60,7 @@ export interface WallFrameRigEntry {
 export interface DeskRig {
   root: THREE.Group;
   crtScreenMesh: THREE.Mesh;
+  crtMonitorCollider: THREE.Mesh;
   crtFocusTarget: THREE.Vector3;
   crtFocusCameraPos: THREE.Vector3;
   crtMobileCameraPos: THREE.Vector3;
@@ -69,6 +70,8 @@ export interface DeskRig {
   lamp: ArchitectLampRig;
   figurineGroup: THREE.Group;
   figurineRestY: number;
+  usagiGroup: THREE.Group;
+  usagiRestY: number;
   keyboard: MechanicalKeyboardRig;
   joystick: MiniJoystickRig;
   aquaFlask: AquaFlaskRig;
@@ -554,6 +557,16 @@ export function buildDeskRig(
   );
   powerLed.position.set(0.54, screenCenterY - screenH / 2 - 0.078, screenFrontZ + 0.024);
   monitorGroup.add(powerLed);
+
+  // Invisible proxy box on the CRT monitor casing so mobile overview taps on
+  // the bezel/stand reliably zoom into mobile-crt-focus without affecting desktop raycasts
+  const crtMonitorCollider = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.52, 1.24, 0.72)),
+    invisibleColliderMat,
+  );
+  crtMonitorCollider.position.set(0, bodyCenterY, 0.0);
+  crtMonitorCollider.userData = { interactType: 'crt-monitor' };
+  monitorGroup.add(crtMonitorCollider);
 
   root.add(monitorGroup);
   addContactShadow(monitorX, monitorZ, 1.65, 1.15);
@@ -1083,12 +1096,24 @@ export function buildDeskRig(
   );
   root.add(aquaFlask.group);
 
-  // Decorative McDonald's Crew Usagi seated on its Happy Meal box on the floating shelf (inspect disabled)
+  // Clickable McDonald's Crew Usagi seated on its Happy Meal box on the floating shelf
+  const usagiRestY = 0.942;
   const usagiCollectible = buildMcDonaldsUsagiReplica(
     propTrackers,
     enableShadows,
     basePath,
-    new THREE.Vector3(-1.28, 0.942, -1.07),
+    new THREE.Vector3(-1.28, usagiRestY, -1.07),
+  );
+  tagInteractiveTree(
+    usagiCollectible.group,
+    {
+      interactType: 'usagi',
+      title: "Usagi · McDonald's Crew",
+      description: 'Chiikawa Happy Meal Edition · Tap for a studio cheer',
+    },
+    interactiveMeshes,
+    invisibleColliderMat,
+    trackGeo,
   );
   root.add(usagiCollectible.group);
 
@@ -1122,6 +1147,7 @@ export function buildDeskRig(
   return {
     root,
     crtScreenMesh,
+    crtMonitorCollider,
     crtFocusTarget,
     crtFocusCameraPos,
     crtMobileCameraPos,
@@ -1131,6 +1157,8 @@ export function buildDeskRig(
     lamp,
     figurineGroup,
     figurineRestY,
+    usagiGroup: usagiCollectible.group,
+    usagiRestY,
     keyboard,
     joystick,
     aquaFlask,

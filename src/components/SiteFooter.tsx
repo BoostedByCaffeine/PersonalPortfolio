@@ -46,7 +46,10 @@ export default function SiteFooter() {
 
   useEffect(() => {
     if (visits === null) return;
-    if (prefersReducedMotion || !footerVisible) return;
+    if (prefersReducedMotion || !footerVisible) {
+      queueMicrotask(() => setAnimatedVisits(visits));
+      return;
+    }
 
     const target = visits;
     const startVal = Math.max(0, target - Math.min(target, 36));

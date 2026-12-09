@@ -14,7 +14,7 @@ import {
   hitTestMobileBiosCanvas,
   type CanvasHitRect,
 } from '../../../../lib/mobileBiosMenu';
-import { formatBiosSessionTag } from '../../../../lib/telemetry';
+import { formatBiosSessionReadout } from '../../../../lib/telemetry';
 import type { AudioSynth } from '../AudioSynth';
 import type { DiskApp } from '../ScreenBridge';
 
@@ -38,17 +38,19 @@ const BIOS_WINTER_FLAKES: readonly {
 
 export interface IdleBiosOptions {
   mobileMode?: boolean;
+  mobileMenuActive?: boolean;
   onMobileDiskBoot?: (diskId: DiskId) => void;
 }
 
 /**
  * Default CRT standby screen:
- * - Desktop (`>= 768px`): Classic AV // BIOS v2.6 with morphing </> -> AV mark,
- *   live clock, SESSION # telemetry, latest dispatch, and ASCII winter snow.
- * - Mobile (`< 768px`): Native canvas-rendered interactive paged BIOS launcher
- *   directly inside the CRT glass (zero HTML overlays, zero browser scrollbars)
- *   with [WORK 04] / [ARCADE 07] tabs, 4 roomy rows/page, tap flash + synth click,
- *   and bottom [< PREV] PAGE 1/2 [NEXT >] phosphor pagination.
+ * - Desktop (`>= 768px`) & Mobile Overview (`'mobile-overview'`): Classic AV // BIOS v2.6
+ *   with morphing </> -> AV mark, live clock, synchronized SESSION # telemetry,
+ *   latest dispatch, and ASCII winter snow.
+ * - Mobile CRT Focus (`'mobile-crt-focus'`): Native canvas-rendered interactive paged
+ *   BIOS launcher directly inside the CRT glass (zero HTML overlays, zero browser
+ *   scrollbars) with [WORK 04] / [ARCADE 07] tabs, 4 roomy rows/page, tap flash +
+ *   synth click, and bottom [< PREV] PAGE 1/2 [NEXT >] phosphor pagination.
  */
 export class IdleBiosApp implements DiskApp {
   public readonly id = 'idle-bios';
@@ -69,8 +71,9 @@ export class IdleBiosApp implements DiskApp {
   private sessionVisitCount: number | null = null;
   private latestDispatch: string | null = null;
 
-  // Mobile-only native in-CRT directory state
+  // Mobile-only native in-CRT directory state (active only in 'mobile-crt-focus')
   private mobileMode = false;
+  private mobileMenuActive = false;
   private mobileTab: DiskGroup = DEFAULT_MOBILE_BIOS_TAB;
   private mobilePageIndex = 0;
   private flashKey: string | null = null;
@@ -80,6 +83,7 @@ export class IdleBiosApp implements DiskApp {
 
   constructor(options?: IdleBiosOptions) {
     this.mobileMode = Boolean(options?.mobileMode);
+    this.mobileMenuActive = Boolean(options?.mobileMenuActive);
     this.onMobileDiskBoot = options?.onMobileDiskBoot;
   }
 
@@ -107,9 +111,24 @@ export class IdleBiosApp implements DiskApp {
     if (this.mobileMode === mobile) return false;
     this.mobileMode = mobile;
     if (!mobile) {
+      this.mobileMenuActive = false;
       this.clearPendingBoot();
     }
     return true;
+  }
+
+  public setMobileMenuActive(active: boolean): boolean {
+    const nextActive = this.mobileMode && active;
+    if (this.mobileMenuActive === nextActive) return false;
+    this.mobileMenuActive = nextActive;
+    if (!nextActive) {
+      this.clearPendingBoot();
+    }
+    return true;
+  }
+
+  public isMobileMenuActive(): boolean {
+    return this.mobileMode && this.mobileMenuActive;
   }
 
   public setChristmasOverride(enabled: boolean | null): void {
@@ -157,7 +176,7 @@ export class IdleBiosApp implements DiskApp {
   }
 
   public onPointer(type: 'down' | 'move' | 'up', x: number, y: number): void {
-    if (!this.mobileMode || type !== 'up') return;
+    if (!this.isMobileMenuActive() || type !== 'up') return;
     if (this.pendingBootDiskId !== null) return;
 
     const layout = getMobileBiosCanvasLayout(
@@ -248,7 +267,7 @@ export class IdleBiosApp implements DiskApp {
     const sessionToken =
       this.sessionVisitCount !== null ? `|s:${this.sessionVisitCount}` : '|s:-';
 
-    if (this.mobileMode) {
+    if (this.isMobileMenuActive()) {
       return `mob|${clockText}|${this.mobileTab}|p${this.mobilePageIndex}|f:${this.flashKey ?? ''}|b:${this.pendingBootDiskId ?? ''}${winterToken}${sessionToken}`;
     }
 
@@ -256,7 +275,8 @@ export class IdleBiosApp implements DiskApp {
     const isMonogram = cycle > 0.45 && cycle < 0.92 ? 1 : 0;
     const showCursor = Math.floor(this.elapsed * 2.4) % 2 === 0 ? 1 : 0;
     const dispatchToken = this.latestDispatch ? `|d:${this.latestDispatch}` : '';
-    return `desk|${clockText}|${isMonogram}|${showCursor}|${this.statusMessage}${winterToken}${sessionToken}${dispatchToken}`;
+    const viewPrefix = this.mobileMode ? 'mob-idle' : 'desk';
+    return `${viewPrefix}|${clockText}|${isMonogram}|${showCursor}|${this.statusMessage}${winterToken}${sessionToken}${dispatchToken}`;
   }
 
   private drawButtonBox(
@@ -356,8 +376,8 @@ export class IdleBiosApp implements DiskApp {
     ctx.fillStyle = 'rgba(228, 228, 231, 0.28)';
     ctx.fillRect(30, 80, CRT_CANVAS_WIDTH - 60, 1.5);
 
-    // Sub-header status & live clock / session tag
-    const sessionTag = formatBiosSessionTag(this.sessionVisitCount);
+    // Sub-header status & live clock / session tag (SESSION #00000 -> SESSION #00418)
+    const sessionTag = formatBiosSessionReadout(this.sessionVisitCount);
     const clockText = new Date().toTimeString().slice(0, 8);
     ctx.textBaseline = 'middle';
     ctx.font = 'bold 13px ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -373,7 +393,7 @@ export class IdleBiosApp implements DiskApp {
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#A1A1AA';
-    ctx.fillText(sessionTag ? `${sessionTag} · ${clockText}` : clockText, 608, 98);
+    ctx.fillText(`${sessionTag} · ${clockText}`, 608, 98);
 
     ctx.fillStyle = 'rgba(228, 228, 231, 0.18)';
     ctx.fillRect(30, 114, CRT_CANVAS_WIDTH - 60, 1);
@@ -500,7 +520,7 @@ export class IdleBiosApp implements DiskApp {
   }
 
   public render(ctx: CanvasRenderingContext2D): void {
-    if (this.mobileMode) {
+    if (this.isMobileMenuActive()) {
       this.renderMobileBios(ctx);
       return;
     }
@@ -563,15 +583,13 @@ export class IdleBiosApp implements DiskApp {
 
     const cx = CRT_CANVAS_WIDTH / 2;
 
-    // Optional live session counter tag (centered cleanly above emblem box)
-    const sessionTag = formatBiosSessionTag(this.sessionVisitCount);
-    if (sessionTag) {
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#A1A1AA';
-      ctx.font = 'bold 13px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillText(sessionTag, cx, 92);
-    }
+    // Live session counter tag (SESSION #00000 until resolved -> SESSION #00418)
+    const sessionTag = formatBiosSessionReadout(this.sessionVisitCount);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#A1A1AA';
+    ctx.font = 'bold 13px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillText(sessionTag, cx, 92);
 
     // Animated </> -> AV monogram centerpiece
     const cycle = (this.elapsed % 4.6) / 4.6;
@@ -624,10 +642,13 @@ export class IdleBiosApp implements DiskApp {
 
     // Boot prompt with crisp blinking cursor block (readable from overview camera)
     const showCursor = Math.floor(this.elapsed * 2.4) % 2 === 0;
+    const bootPrompt = this.mobileMode
+      ? 'TAP CRT TO BOOT'
+      : 'SELECT A DISK TO BOOT';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = 'bold 21px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.fillText(
-      `SELECT A DISK TO BOOT${showCursor ? ' _' : '  '}`,
+      `${bootPrompt}${showCursor ? ' _' : '  '}`,
       cx,
       326,
     );

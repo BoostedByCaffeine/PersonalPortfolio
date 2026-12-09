@@ -2,7 +2,9 @@
 
 import { useSyncExternalStore, type MouseEvent } from 'react';
 import { Moon, Sun } from 'lucide-react';
+import { dispatchWorkbenchAudioCue } from '../lib/telemetry';
 import {
+  computeThemeRippleGeometry,
   getToggledTheme,
   THEME_STORAGE_KEY,
   type ThemeMode,
@@ -10,6 +12,7 @@ import {
 
 interface ViewTransitionLike {
   ready: Promise<void>;
+  finished?: Promise<void>;
 }
 
 type DocumentWithViewTransition = Document & {
@@ -59,6 +62,9 @@ export default function ThemeToggle() {
   const handleToggle = (event: MouseEvent<HTMLButtonElement>) => {
     const next = getToggledTheme(theme);
 
+    // Subtle pocket-hardware mechanical micro-click via AudioSynth if workbench audio is enabled
+    dispatchWorkbenchAudioCue('switch-click');
+
     const applyTheme = () => {
       document.documentElement.classList.toggle('dark', next === 'dark');
       try {
@@ -82,14 +88,19 @@ export default function ThemeToggle() {
     }
 
     const rect = event.currentTarget.getBoundingClientRect();
-    const x = rect.left + rect.width / 2;
-    const y = rect.top + rect.height / 2;
-    const endRadius = Math.hypot(
-      Math.max(x, window.innerWidth - x),
-      Math.max(y, window.innerHeight - y),
+    const { x, y, endRadius } = computeThemeRippleGeometry(
+      rect,
+      window.innerWidth,
+      window.innerHeight,
     );
 
+    const clearTransitionGuard = () => {
+      delete document.documentElement.dataset.themeTransitioning;
+    };
+
     try {
+      // Suppress CSS color-transition lag during snapshot capture for a razor-sharp circular wipe
+      document.documentElement.dataset.themeTransitioning = 'true';
       const transition = docWithTransition.startViewTransition(() => {
         applyTheme();
       });
@@ -104,34 +115,52 @@ export default function ThemeToggle() {
               ],
             },
             {
-              duration: 450,
+              duration: 460,
               easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
               pseudoElement: '::view-transition-new(root)',
             },
           );
         })
         .catch(() => {
-          // Safely ignore aborted view transitions during rapid toggling
+          clearTransitionGuard();
         });
+
+      if (transition.finished) {
+        transition.finished.finally(clearTransitionGuard);
+      } else {
+        window.setTimeout(clearTransitionGuard, 500);
+      }
     } catch {
+      clearTransitionGuard();
       applyTheme();
     }
   };
+
+  const isDark = theme === 'dark';
 
   return (
     <button
       type="button"
       onClick={handleToggle}
-      aria-label={
-        theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
-      }
-      title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-      className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-[#E4E4E7] bg-white text-[#18181B] transition-colors duration-150 hover:border-[#09090B] hover:bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#111113] dark:text-[#E4E4E7] dark:hover:border-[#FAFAFA] dark:hover:bg-[#18181B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+      data-testid="theme-toggle"
+      aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      className="studio-switch-keycap relative inline-flex h-[28px] w-[30px] shrink-0 cursor-pointer items-center justify-center rounded-[2.5px] border border-[#D4D4D8] bg-[#FAF9F6] text-[#18181B] transition-[transform,background-color,border-color,color,box-shadow] duration-100 hover:border-[#09090B] hover:bg-white active:translate-y-[1px] dark:border-[#2E2E34] dark:bg-[#17171B] dark:text-[#E4E4E7] dark:hover:border-[#FAFAFA] dark:hover:bg-[#1F1F24] sm:w-[32px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
     >
-      {theme === 'dark' ? (
-        <Sun className="h-4 w-4" strokeWidth={1.5} />
+      {/* Miniature 3px warm amber hardware status LED */}
+      <span
+        aria-hidden="true"
+        data-testid="theme-status-led"
+        className={`pointer-events-none absolute top-[3px] right-[3px] h-[3px] w-[3px] rounded-full transition-all duration-200 ${
+          isDark
+            ? 'bg-[#FBBF24] shadow-[0_0_4px_rgba(251,191,36,0.85)]'
+            : 'bg-[#D97706] shadow-[0_0_3px_rgba(217,119,6,0.45)]'
+        }`}
+      />
+      {isDark ? (
+        <Sun className="h-3.5 w-3.5" strokeWidth={1.65} aria-hidden="true" />
       ) : (
-        <Moon className="h-4 w-4" strokeWidth={1.5} />
+        <Moon className="h-3.5 w-3.5" strokeWidth={1.65} aria-hidden="true" />
       )}
     </button>
   );

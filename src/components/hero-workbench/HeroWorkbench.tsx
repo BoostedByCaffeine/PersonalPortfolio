@@ -38,11 +38,13 @@ import {
   DeskScene,
   type CrtViewportRect,
   type InspectedCollectibleSummary,
+  type MobileCameraState,
 } from './scene/DeskScene';
 import { formatLatestDispatchLine } from '../../lib/notesValidation';
 import { usePortfolioTelemetry } from '../PortfolioTelemetryProvider';
 import type { HoverInfo } from './scene/RaycastController';
 import WorkbenchBootOverlay from './WorkbenchBootOverlay';
+import WorkbenchVisitorOdometer from './WorkbenchVisitorOdometer';
 
 const MOBILE_BREAKPOINT_PX = 768;
 
@@ -78,11 +80,14 @@ export default function HeroWorkbench() {
       ? window.innerWidth < MOBILE_BREAKPOINT_PX
       : false,
   );
+  const [mobileCameraState, setMobileCameraState] =
+    useState<MobileCameraState>('mobile-overview');
 
   const workDisks = useMemo(() => getDisksByGroup('work'), []);
   const activeDisk = useMemo(() => getDiskById(activeDiskId), [activeDiskId]);
 
-  const { visits, latestNote } = usePortfolioTelemetry();
+  const { visits, visitsConfigured, visitsLoading, latestNote } =
+    usePortfolioTelemetry();
   const latestDispatch = useMemo(
     () => formatLatestDispatchLine(latestNote),
     [latestNote],
@@ -150,6 +155,9 @@ export default function HeroWorkbench() {
           },
           onCrtRectChange: (nextRect) => {
             setCrtRect(nextRect);
+          },
+          onMobileCameraStateChange: (nextMobileState) => {
+            setMobileCameraState(nextMobileState);
           },
         },
       });
@@ -367,6 +375,10 @@ export default function HeroWorkbench() {
     sceneRef.current?.exitInspect();
   }, []);
 
+  const handleReturnToDesk = useCallback(() => {
+    sceneRef.current?.returnToMobileOverview();
+  }, []);
+
   const handleTouchKey = useCallback(
     (type: 'down' | 'up', code: string) => {
       sceneRef.current?.sendKey(type, code);
@@ -442,25 +454,45 @@ export default function HeroWorkbench() {
 
   return (
     <div ref={stageRef} className="w-full scroll-mt-16 select-none">
-      {/* Mobile-only (<768px) compact utility bar directly above CRT so icons never overlap the in-CRT BIOS menu */}
+      {/* Mobile-only (<768px) compact utility HUD bar above 3D viewport */}
       <div
         data-testid="mobile-workbench-utility-bar"
-        className="flex items-center justify-between gap-2 border-t border-b border-[#E4E4E7] bg-[#F6F5F2] px-3 py-2 text-[#18181B] transition-colors duration-200 dark:border-[#27272A] dark:bg-[#0F0F11] dark:text-[#FAFAFA] md:hidden"
+        className="flex items-center justify-between gap-1.5 border-t border-b border-[#E4E4E7] bg-[#F6F5F2] px-3 py-2 text-[#18181B] transition-colors duration-200 dark:border-[#27272A] dark:bg-[#0F0F11] dark:text-[#FAFAFA] md:hidden"
       >
-        <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          {mobileCameraState === 'mobile-crt-focus' || mode === 'PLAYING' ? (
+            <button
+              type="button"
+              onClick={handleReturnToDesk}
+              data-testid="mobile-back-to-desk"
+              aria-label="Zoom back out to full desk overview"
+              className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-sm border border-[#09090B] bg-[#09090B] px-2.5 font-mono text-[10.5px] font-medium text-white transition-colors duration-150 hover:bg-[#27272A] active:translate-y-[1px] dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+            >
+              <span>[← Desk]</span>
+            </button>
+          ) : null}
+
           <button
             type="button"
             onClick={handleToggleMute}
             aria-label={muted ? 'Unmute CRT audio' : 'Mute CRT audio'}
             title={muted ? 'Unmute CRT audio' : 'Mute CRT audio'}
-            className="inline-flex h-10 items-center gap-1.5 rounded-sm border border-[#D4D4D8] bg-white px-2.5 font-mono text-[10.5px] text-[#18181B] transition-colors duration-150 hover:border-[#09090B] dark:border-[#2E2E34] dark:bg-[#141417] dark:text-[#E4E4E7] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-[#D4D4D8] bg-white px-2 font-mono text-[10.5px] text-[#18181B] transition-colors duration-150 hover:border-[#09090B] dark:border-[#2E2E34] dark:bg-[#141417] dark:text-[#E4E4E7] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
           >
             {muted ? (
               <VolumeX className="h-3.5 w-3.5" strokeWidth={1.6} />
             ) : (
               <Volume2 className="h-3.5 w-3.5" strokeWidth={1.6} />
             )}
-            <span>{muted ? 'Audio off' : 'Audio on'}</span>
+            <span
+              className={
+                mobileCameraState === 'mobile-crt-focus' || mode === 'PLAYING'
+                  ? 'sr-only'
+                  : 'inline'
+              }
+            >
+              {muted ? 'Audio off' : 'Audio on'}
+            </span>
           </button>
 
           <button
@@ -468,7 +500,7 @@ export default function HeroWorkbench() {
             onClick={handleToggleLighting}
             aria-label="Cycle architect desk lamp dimmer"
             title="Cycle architect lamp dimmer: Bright, Warm Desk Pool, or Off"
-            className="inline-flex h-10 items-center gap-1.5 rounded-sm border border-[#D4D4D8] bg-white px-2.5 font-mono text-[10.5px] text-[#18181B] transition-colors duration-150 hover:border-[#09090B] dark:border-[#2E2E34] dark:bg-[#141417] dark:text-[#E4E4E7] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-[#D4D4D8] bg-white px-2 font-mono text-[10.5px] text-[#18181B] transition-colors duration-150 hover:border-[#09090B] dark:border-[#2E2E34] dark:bg-[#141417] dark:text-[#E4E4E7] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
           >
             {lightingMood === 'bright' ? (
               <Sun className="h-3.5 w-3.5" strokeWidth={1.6} />
@@ -477,7 +509,13 @@ export default function HeroWorkbench() {
             ) : (
               <Moon className="h-3.5 w-3.5" strokeWidth={1.6} />
             )}
-            <span>
+            <span
+              className={
+                mobileCameraState === 'mobile-crt-focus' || mode === 'PLAYING'
+                  ? 'sr-only'
+                  : 'inline'
+              }
+            >
               {lightingMood === 'bright'
                 ? 'Lamp'
                 : lightingMood === 'warm'
@@ -494,7 +532,7 @@ export default function HeroWorkbench() {
                 type="button"
                 onClick={handleTogglePause}
                 aria-label={paused ? 'Resume disk' : 'Pause disk'}
-                className="inline-flex h-10 items-center gap-1 rounded-sm border border-[#D4D4D8] bg-white px-2.5 font-mono text-[10.5px] text-[#18181B] transition-colors duration-150 hover:border-[#09090B] dark:border-[#2E2E34] dark:bg-[#141417] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                className="inline-flex h-9 items-center gap-1 rounded-sm border border-[#D4D4D8] bg-white px-2.5 font-mono text-[10.5px] text-[#18181B] transition-colors duration-150 hover:border-[#09090B] dark:border-[#2E2E34] dark:bg-[#141417] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
               >
                 {paused ? (
                   <Play className="h-3.5 w-3.5" strokeWidth={1.6} />
@@ -509,22 +547,26 @@ export default function HeroWorkbench() {
                 onClick={handleEject}
                 data-testid="mobile-bios-eject"
                 aria-label={`Eject ${activeDisk.shortLabel} and return to BIOS`}
-                className="inline-flex h-10 items-center gap-1.5 rounded-sm border border-[#09090B] bg-[#09090B] px-2.5 font-mono text-[10.5px] font-medium text-white transition-colors duration-150 hover:bg-[#27272A] dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                className="inline-flex h-9 items-center gap-1 rounded-sm border border-[#D4D4D8] bg-white px-2.5 font-mono text-[10.5px] font-medium text-[#18181B] transition-colors duration-150 hover:border-[#09090B] dark:border-[#2E2E34] dark:bg-[#141417] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
               >
                 <CornerUpLeft className="h-3.5 w-3.5" strokeWidth={1.7} />
-                <span>[EJECT / BIOS]</span>
+                <span>BIOS</span>
               </button>
             </>
           ) : (
-            <span className="font-mono text-[10px] tabular-nums tracking-[0.04em] text-[#71717A] dark:text-[#A1A1AA]">
-              CRT // READY
-            </span>
+            <WorkbenchVisitorOdometer
+              visits={visits}
+              configured={visitsConfigured}
+              loading={visitsLoading}
+              surface="bar"
+              compact
+            />
           )}
         </div>
       </div>
 
       {/* Full-width interactive 3D workbench viewport */}
-      <div className="relative h-[46svh] min-h-[320px] max-h-[420px] w-full overflow-hidden bg-[#111114] md:h-[64vh] md:min-h-[490px] md:max-h-[680px]">
+      <div className="relative h-[48svh] min-h-[340px] max-h-[440px] w-full overflow-hidden bg-[#111114] md:h-[64vh] md:min-h-[490px] md:max-h-[680px]">
         {/* Looped AV BrandMark boot reveal parting on first rendered 3D frame */}
         <WorkbenchBootOverlay ready={sceneReady} />
 
@@ -551,12 +593,27 @@ export default function HeroWorkbench() {
           </div>
         ) : null}
 
-        {/* Dedicated WebGL canvas mount — never shares children with React DOM */}
+        {/* Dedicated WebGL canvas mount — touch-pan-y on mobile so vertical scroll never traps */}
         <div
           ref={canvasMountRef}
-          className="h-full w-full"
+          className="h-full w-full touch-pan-y md:touch-none"
           aria-label="Interactive 3D AV-Workbench with playable 4:3 CRT monitor, eleven floppy disks in a flip-top case and portfolio tray, mechanical keyboard, mini arcade joystick, AquaFlask, clickable McDonald's Usagi replica, editorial wall frames, and architectural desk lamp"
         />
+
+        {/* Mobile-only subtle bottom HUD prompt while inspecting the full desk overview */}
+        {isMobile &&
+        mobileCameraState === 'mobile-overview' &&
+        mode === 'IDLE' &&
+        !contextLost ? (
+          <div
+            data-testid="mobile-overview-hud-prompt"
+            className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center md:hidden"
+          >
+            <p className="rounded-sm border border-[#2E2E34] bg-[#121215]/92 px-3 py-1.5 font-mono text-[10.5px] tracking-[0.01em] text-[#E4E4E7]">
+              Swipe sideways to inspect · Tap CRT to boot
+            </p>
+          </div>
+        ) : null}
 
         {/* Mobile PLAYING zero-copy direct 2D CRT screen aligned pixel-for-pixel inside the static 3D bezel */}
         {showDirectMobileCrt && crtRect ? (
@@ -630,50 +687,64 @@ export default function HeroWorkbench() {
           </button>
         </div>
 
-        {/* Desktop-only top-right CRT playback or collectible inspect controls */}
-        {mode === 'PLAYING' && activeDisk ? (
-          <div className="pointer-events-auto absolute top-4 right-4 z-10 hidden items-center gap-2 sm:top-5 sm:right-6 md:flex">
-            <span className="rounded-sm border border-[#27272A] bg-[#121215] px-2.5 py-2 font-mono text-[11px] text-[#A1A1AA]">
-              {activeDisk.fileName}
-            </span>
+        {/* Desktop-only top-right HUD cluster: Split-Flap Visitor Odometer + playback/inspect controls */}
+        <div className="pointer-events-auto absolute top-4 right-4 z-10 hidden items-center gap-2 sm:top-5 sm:right-6 md:flex">
+          {mode === 'PLAYING' && activeDisk ? (
+            <>
+              <span className="rounded-sm border border-[#27272A] bg-[#121215] px-2.5 py-2 font-mono text-[11px] text-[#A1A1AA]">
+                {activeDisk.fileName}
+              </span>
 
-            <button
-              type="button"
-              onClick={handleTogglePause}
-              className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-[#2E2E34] bg-[#121215] px-3 font-mono text-[11px] text-[#FAFAFA] transition-colors duration-150 hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA]"
-            >
-              {paused ? (
-                <Play className="h-3.5 w-3.5" strokeWidth={1.6} />
-              ) : (
-                <Pause className="h-3.5 w-3.5" strokeWidth={1.6} />
-              )}
-              <span>{paused ? 'Resume (P)' : 'Pause (P)'}</span>
-            </button>
+              <button
+                type="button"
+                onClick={handleTogglePause}
+                className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-[#2E2E34] bg-[#121215] px-3 font-mono text-[11px] text-[#FAFAFA] transition-colors duration-150 hover:border-[#FAFAFA] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA]"
+              >
+                {paused ? (
+                  <Play className="h-3.5 w-3.5" strokeWidth={1.6} />
+                ) : (
+                  <Pause className="h-3.5 w-3.5" strokeWidth={1.6} />
+                )}
+                <span>{paused ? 'Resume (P)' : 'Pause (P)'}</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={handleEject}
-              className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-[#FAFAFA] bg-[#FAFAFA] px-3 font-mono text-[11px] font-medium text-[#09090B] transition-colors duration-150 hover:bg-[#E4E4E7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA]"
-            >
-              <CornerUpLeft className="h-3.5 w-3.5" strokeWidth={1.7} />
-              <span>Eject (Esc)</span>
-            </button>
+              <button
+                type="button"
+                onClick={handleEject}
+                className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-[#FAFAFA] bg-[#FAFAFA] px-3 font-mono text-[11px] font-medium text-[#09090B] transition-colors duration-150 hover:bg-[#E4E4E7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA]"
+              >
+                <CornerUpLeft className="h-3.5 w-3.5" strokeWidth={1.7} />
+                <span>Eject (Esc)</span>
+              </button>
+            </>
+          ) : mode === 'INSPECTING' && inspectedItem ? (
+            <>
+              <span className="rounded-sm border border-[#27272A] bg-[#121215] px-2.5 py-2 font-mono text-[11px] text-[#A1A1AA]">
+                Drag to orbit · Scroll to zoom
+              </span>
+              <button
+                type="button"
+                onClick={handleExitInspect}
+                className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-[#FAFAFA] bg-[#FAFAFA] px-3 font-mono text-[11px] font-medium text-[#09090B] transition-colors duration-150 hover:bg-[#E4E4E7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA]"
+              >
+                <CornerUpLeft className="h-3.5 w-3.5" strokeWidth={1.7} />
+                <span>Back to desk (Esc)</span>
+              </button>
+            </>
+          ) : null}
+
+          <div className={mode === 'PLAYING' ? 'hidden lg:flex' : 'flex'}>
+            <WorkbenchVisitorOdometer
+              visits={visits}
+              configured={visitsConfigured}
+              loading={visitsLoading}
+              surface="canvas"
+            />
           </div>
-        ) : mode === 'INSPECTING' && inspectedItem ? (
-          <div className="pointer-events-auto absolute top-4 right-4 z-10 flex items-center gap-2 sm:top-5 sm:right-6">
-            <span className="hidden rounded-sm border border-[#27272A] bg-[#121215] px-2.5 py-2 font-mono text-[11px] text-[#A1A1AA] md:inline-block">
-              Drag to orbit · Scroll to zoom
-            </span>
-            <button
-              type="button"
-              onClick={handleExitInspect}
-              className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-[#FAFAFA] bg-[#FAFAFA] px-3 font-mono text-[11px] font-medium text-[#09090B] transition-colors duration-150 hover:bg-[#E4E4E7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA]"
-            >
-              <CornerUpLeft className="h-3.5 w-3.5" strokeWidth={1.7} />
-              <span>Back to desk (Esc)</span>
-            </button>
-          </div>
-        ) : (
+        </div>
+
+        {/* Desktop-only bottom HUD status bar in IDLE/INSERTING/EJECTING */}
+        {mode !== 'PLAYING' && mode !== 'INSPECTING' ? (
           <div
             data-testid="workbench-bottom-hud"
             className="pointer-events-none absolute inset-x-4 bottom-3 z-10 hidden items-center justify-between gap-3 sm:inset-x-6 sm:bottom-4 md:flex"
@@ -686,7 +757,7 @@ export default function HeroWorkbench() {
                   : 'Drag to orbit · Click any floppy disk, wall frame, or lamp'}
             </p>
           </div>
-        )}
+        ) : null}
 
         {/* Projected 3D hover tooltip (IDLE desktop only) */}
         {hoverInfo && mode === 'IDLE' && !isMobile ? (

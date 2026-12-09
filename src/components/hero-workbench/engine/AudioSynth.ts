@@ -148,6 +148,18 @@ export class AudioSynth {
     this.playTone(720, 520, 0.03, 'triangle', 0.045, 0);
   }
 
+  public playSwitchClick(): void {
+    // Crisp pocket-hardware mechanical micro-switch transient (Braun / TE tactile click)
+    this.playFilteredNoise(0.018, 2200, 2.4, 0.06, 0);
+    this.playTone(940, 560, 0.022, 'triangle', 0.042, 0.002);
+  }
+
+  public playUsagiChirp(): void {
+    // Playful two-note cheerful chirp when tapping McDonald's Crew Usagi
+    this.playTone(740, 880, 0.055, 'triangle', 0.055, 0);
+    this.playTone(960, 1140, 0.065, 'triangle', 0.05, 0.065);
+  }
+
   public playBlip(freq = 540, duration = 0.065): void {
     this.playTone(freq, freq * 1.18, duration, 'square', 0.055, 0);
   }

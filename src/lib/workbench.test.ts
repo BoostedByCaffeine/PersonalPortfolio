@@ -40,6 +40,17 @@ import { getTRexDifficulty } from '../components/hero-workbench/engine/disks/arc
 import { deductFefoBatch } from '../components/hero-workbench/engine/disks/portfolio/BloomHubPosMini';
 import { IdleBiosApp } from '../components/hero-workbench/engine/disks/IdleBiosApp';
 import {
+  clampMobileOverviewYaw,
+  computeMobileOverviewPose,
+  DESKTOP_CAMERA_FOV,
+  easeOutCubic,
+  MOBILE_CAMERA_TRANSITION_SEC,
+  MOBILE_CRT_FOCUS_FOV,
+  MOBILE_OVERVIEW_FOV,
+  MOBILE_YAW_MAX_DEG,
+  MOBILE_YAW_MAX_RAD,
+} from '../components/hero-workbench/scene/mobileCameraRig';
+import {
   acquireResilientWebGLContext,
   clearWebGLSafeTier,
   computeWorkbenchFrameDecision,
@@ -904,6 +915,60 @@ test('IdleBiosApp caps idle CRT uploads to 2Hz and toggles winter render signatu
   const winterSig = bios.getRenderSignature();
   assert.ok(winterSig.includes('|winter:'));
   assert.notEqual(winterSig, afterBlinkSig);
+});
+
+test('mobileCameraRig frames full studio desk at FOV 48°, clamps ±28° yaw, and eases over 550ms', () => {
+  assert.equal(DESKTOP_CAMERA_FOV, 36);
+  assert.equal(MOBILE_OVERVIEW_FOV, 48);
+  assert.equal(MOBILE_CRT_FOCUS_FOV, 36);
+  assert.equal(MOBILE_YAW_MAX_DEG, 28);
+  assert.equal(MOBILE_CAMERA_TRANSITION_SEC, 0.55);
+
+  // Yaw clamping strictly enforces ±28°
+  assert.equal(clampMobileOverviewYaw(0), 0);
+  assert.equal(clampMobileOverviewYaw(Number.NaN), 0);
+  assert.equal(clampMobileOverviewYaw(Math.PI), MOBILE_YAW_MAX_RAD);
+  assert.equal(clampMobileOverviewYaw(-Math.PI), -MOBILE_YAW_MAX_RAD);
+
+  // Cubic ease-out boundaries and monotonic progress
+  assert.equal(easeOutCubic(0), 0);
+  assert.equal(easeOutCubic(1), 1);
+  assert.ok(easeOutCubic(0.5) > 0.8 && easeOutCubic(0.5) < 0.95);
+
+  // Portrait aspect pulls back further than landscape mobile so full desk stays framed
+  const portrait = computeMobileOverviewPose(0.85, 0);
+  const landscape = computeMobileOverviewPose(1.55, 0);
+  assert.equal(portrait.fov, MOBILE_OVERVIEW_FOV);
+  assert.ok(portrait.position.z > landscape.position.z);
+
+  // Positive/negative horizontal orbit yaw swings camera symmetrically along X
+  const yawRight = computeMobileOverviewPose(0.95, MOBILE_YAW_MAX_RAD);
+  const yawLeft = computeMobileOverviewPose(0.95, -MOBILE_YAW_MAX_RAD);
+  assert.ok(yawRight.position.x > portrait.position.x);
+  assert.ok(yawLeft.position.x < portrait.position.x);
+  assert.ok(Math.abs(yawRight.position.z - yawLeft.position.z) < 1e-6);
+});
+
+test('IdleBiosApp keeps mobile-overview on idle AV screen and switches to paged BIOS menu only in mobile-crt-focus', () => {
+  const bios = new IdleBiosApp({ mobileMode: true, mobileMenuActive: false });
+  bios.setChristmasOverride(false);
+
+  // Default mobile-overview shows standby AV screen (not interactive directory menu)
+  assert.equal(bios.isMobileMenuActive(), false);
+  const overviewSig = bios.getRenderSignature();
+  assert.ok(overviewSig.startsWith('mob-idle|'));
+
+  // Tapping CRT zooms into mobile-crt-focus -> activates paged [WORK 04] / [ARCADE 07] menu
+  assert.equal(bios.setMobileMenuActive(true), true);
+  assert.equal(bios.isMobileMenuActive(), true);
+  const focusSig = bios.getRenderSignature();
+  assert.ok(focusSig.startsWith('mob|'));
+  assert.notEqual(focusSig, overviewSig);
+
+  // Clicking [← Desk] zooms back out -> restores idle AV screen
+  assert.equal(bios.setMobileMenuActive(false), true);
+  assert.equal(bios.isMobileMenuActive(), false);
+  assert.ok(bios.getRenderSignature().startsWith('mob-idle|'));
 });
 
 test('rocketScroll 5-state lifecycle prevents post-launch falling silhouette and respects reduced motion', () => {

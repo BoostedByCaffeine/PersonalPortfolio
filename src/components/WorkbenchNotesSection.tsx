@@ -11,6 +11,7 @@ import {
   type PublicVisitorNote,
   type VisitorNoteRole,
 } from '../lib/notesValidation';
+import { formatEditorialVisitCount } from '../lib/telemetry';
 import EditorialReveal, { KineticSectionNumber } from './EditorialReveal';
 import { usePortfolioTelemetry } from './PortfolioTelemetryProvider';
 
@@ -27,8 +28,9 @@ interface PostNoteResponse {
  * live tabular character counter, hidden honeypot trap, and 1/2/3-col wall.
  */
 export default function WorkbenchNotesSection() {
-  const { notes, notesConfigured, notesLoading, prependNote } =
+  const { visits, notes, notesConfigured, notesLoading, prependNote } =
     usePortfolioTelemetry();
+  const formattedVisits = formatEditorialVisitCount(visits);
 
   const [authorName, setAuthorName] = useState('');
   const [role, setRole] = useState<VisitorNoteRole>('Visitor');
@@ -123,7 +125,7 @@ export default function WorkbenchNotesSection() {
         {/* Section Header */}
         <div className="mb-10">
           <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex items-baseline gap-3">
+            <div className="flex flex-wrap items-baseline gap-3">
               <KineticSectionNumber value="07." />
               <EditorialReveal variant="line">
                 <h2
@@ -135,10 +137,23 @@ export default function WorkbenchNotesSection() {
               </EditorialReveal>
             </div>
             <EditorialReveal delay={0.08} yOffset={10}>
-              <p className="max-w-md text-xs leading-relaxed text-[#71717A] dark:text-[#A1A1AA] sm:text-right">
-                Leave a quick note for Anton — thoughts, feedback, or just
-                saying hi.
-              </p>
+              <div className="flex flex-col gap-1 sm:items-end">
+                <span
+                  data-testid="notes-visits-counter"
+                  aria-label={
+                    visits !== null
+                      ? `${visits} portfolio visits`
+                      : 'Portfolio visits unavailable'
+                  }
+                  className="inline-flex w-fit items-center gap-1.5 rounded-sm border border-[#E4E4E7] bg-[#F6F5F2] px-2 py-0.5 font-mono text-[10.5px] font-medium tabular-nums tracking-[0.06em] text-[#18181B] dark:border-[#27272A] dark:bg-[#141417] dark:text-[#E4E4E7]"
+                >
+                  {formattedVisits} VISITS
+                </span>
+                <p className="max-w-md text-xs leading-relaxed text-[#71717A] dark:text-[#A1A1AA] sm:text-right">
+                  Leave a quick note for Anton — thoughts, feedback, or just
+                  saying hi.
+                </p>
+              </div>
             </EditorialReveal>
           </div>
           <EditorialReveal variant="hairline" />

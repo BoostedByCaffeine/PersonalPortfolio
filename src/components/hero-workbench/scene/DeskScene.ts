@@ -26,8 +26,19 @@ import { RaycastController, type HoverInfo } from './RaycastController';
 import { CHRISTMAS_CHANGE_EVENT } from '../../../lib/seasonal';
 import {
   WORKBENCH_ACTIVITY_EVENT,
+  WORKBENCH_AUDIO_CUE_EVENT,
   type WorkbenchActivityDetail,
 } from '../../../lib/telemetry';
+import {
+  clampMobileOverviewYaw,
+  computeMobileOverviewPose,
+  DESKTOP_CAMERA_FOV,
+  easeOutCubic,
+  MOBILE_CAMERA_TRANSITION_SEC,
+  MOBILE_CRT_FOCUS_FOV,
+  MOBILE_OVERVIEW_FOV,
+  type MobileCameraState,
+} from './mobileCameraRig';
 import {
   acquireResilientWebGLContext,
   clearWebGLSafeTier,
@@ -37,6 +48,8 @@ import {
   shouldUseSafeWebGLTier,
   type WorkbenchQualityProfile,
 } from './webglContext';
+
+export type { MobileCameraState } from './mobileCameraRig';
 
 export interface InspectedCollectibleSummary {
   id: CollectibleId;
@@ -62,6 +75,7 @@ export interface DeskSceneCallbacks {
   onContextLostChange?: (lost: boolean) => void;
   onFirstFrameReady?: () => void;
   onCrtRectChange?: (rect: CrtViewportRect | null) => void;
+  onMobileCameraStateChange?: (state: MobileCameraState) => void;
 }
 
 export interface DeskSceneOptions {
@@ -80,6 +94,18 @@ interface DiskFlightAnimation {
   endQuat: THREE.Quaternion;
   elapsed: number;
   duration: number;
+}
+
+interface MobileCameraTween {
+  fromPos: THREE.Vector3;
+  toPos: THREE.Vector3;
+  fromTarget: THREE.Vector3;
+  toTarget: THREE.Vector3;
+  fromFov: number;
+  toFov: number;
+  elapsed: number;
+  duration: number;
+  targetState: MobileCameraState;
 }
 
 const IDLE_CAMERA_POS = new THREE.Vector3(0.02, 1.48, 4.78);
@@ -176,6 +202,10 @@ export class DeskScene {
   private activeCollectibleId: CollectibleId | null = null;
   private lightingMood: LightingMood;
   private mobileMode: boolean;
+  private mobileCameraState: MobileCameraState = 'mobile-overview';
+  private mobileCurrentYaw = 0;
+  private mobileTargetYaw = 0;
+  private mobileCameraTween: MobileCameraTween | null = null;
   private visible = true;
   private suspended = false;
   private contextLost = false;
@@ -189,6 +219,7 @@ export class DeskScene {
   private hoveredKind: string | null = null;
   private flight: DiskFlightAnimation | null = null;
   private figurineHopTimer = 0;
+  private usagiHopTimer = 0;
   private aquaFlaskTargetRotY = 0;
   private aquaFlaskCurrentRotY = 0;
   private readonly pressedKeys = new Set<string>();
@@ -328,6 +359,7 @@ export class DeskScene {
 
     this.idleBios = new IdleBiosApp({
       mobileMode: this.mobileMode,
+      mobileMenuActive: false,
       onMobileDiskBoot: (diskId) => {
         this.insertDisk(diskId);
       },
@@ -407,22 +439,30 @@ export class DeskScene {
     this.rig.driveLedMat.emissiveIntensity = 0.25;
 
     if (this.mobileMode) {
-      // On mobile (<768px), frame the CRT on the IDLE BIOS screen without auto-booting any game
+      // On mobile (<768px), land on full-desk portrait overview ('mobile-overview')
+      // showing the entire workbench with the idle AV standby screen on the CRT
+      this.mobileCameraState = 'mobile-overview';
+      this.mobileCurrentYaw = 0;
+      this.mobileTargetYaw = 0;
+      this.renderer.domElement.style.touchAction = 'pan-y';
       this.applyMobileCameraImmediate();
+      this.callbacks.onMobileCameraStateChange?.('mobile-overview');
     }
-    this.crtHandle.setCloseUpMode(this.mobileMode);
+    this.crtHandle.setCloseUpMode(false);
     this.syncMobileFrustumCulling();
     this.emitCrtViewportRect();
     this.emitWorkbenchActivity(true);
 
-    // Raycast controller for hover, disk insert, wall frames, lamp, keyboard/joystick, AquaFlask & CRT
+    // Raycast controller for hover, disk insert, wall frames, lamp, Usagi, keyboard/joystick, AquaFlask & CRT
     this.raycaster = new RaycastController({
       domElement: this.renderer.domElement,
       camera: this.camera,
       interactiveMeshes: this.rig.interactiveMeshes,
       crtScreenMesh: this.rig.crtScreenMesh,
+      crtMonitorCollider: this.rig.crtMonitorCollider,
       getMode: () => this.mode,
       isMobileMode: () => this.mobileMode,
+      getMobileCameraState: () => this.mobileCameraState,
       onHoverChange: (hover) => {
         const prevAnimated =
           this.hoveredKind === 'disk' || this.hoveredKind === 'frame';
@@ -448,6 +488,9 @@ export class DeskScene {
       onFigurineClick: () => {
         this.triggerFigurineEasterEgg();
       },
+      onUsagiClick: () => {
+        this.triggerUsagiEasterEgg();
+      },
       onHardwareClick: () => {
         this.audio.playTick();
         if (this.mode === 'IDLE' && this.screenBridge.getActiveApp() === this.idleBios) {
@@ -470,6 +513,12 @@ export class DeskScene {
         }
         this.wakeInteraction(350);
       },
+      onMobileCrtFocusRequest: () => {
+        this.enterMobileCrtFocus();
+      },
+      onMobileOverviewOrbitDrag: (deltaX, viewportWidth) => {
+        this.handleMobileOverviewOrbitDrag(deltaX, viewportWidth);
+      },
       onCrtPointer: (type, x, y) => {
         this.wakeInteraction();
         this.screenBridge.onPointer(type, x, y);
@@ -486,6 +535,10 @@ export class DeskScene {
     );
     if (typeof window !== 'undefined') {
       window.addEventListener(CHRISTMAS_CHANGE_EVENT, this.handleChristmasChange);
+      window.addEventListener(
+        WORKBENCH_AUDIO_CUE_EVENT,
+        this.handleWorkbenchAudioCue,
+      );
     }
 
     this.lastTickTime = performance.now();
@@ -666,25 +719,46 @@ export class DeskScene {
   public setMobileMode(mobile: boolean): void {
     if (this.mobileMode === mobile) return;
     this.mobileMode = mobile;
-    const biosChanged = this.idleBios.setMobileMode(mobile);
+    this.mobileCameraTween = null;
+
+    if (mobile) {
+      this.mobileCameraState =
+        this.mode === 'PLAYING' ? 'mobile-crt-focus' : 'mobile-overview';
+      this.mobileCurrentYaw = 0;
+      this.mobileTargetYaw = 0;
+      this.renderer.domElement.style.touchAction = 'pan-y';
+      this.idleBios.setMobileMode(true);
+      this.idleBios.setMobileMenuActive(
+        this.mobileCameraState === 'mobile-crt-focus',
+      );
+      this.raycaster.clearHover();
+      this.applyMobileCameraImmediate();
+      this.callbacks.onMobileCameraStateChange?.(this.mobileCameraState);
+    } else {
+      this.renderer.domElement.style.touchAction = 'none';
+      this.idleBios.setMobileMode(false);
+      this.camera.fov = DESKTOP_CAMERA_FOV;
+      this.camera.updateProjectionMatrix();
+      if (this.mode === 'IDLE') {
+        this.controls.enabled = true;
+        this.desiredCameraPos.copy(IDLE_CAMERA_POS);
+        this.desiredCameraTarget.copy(IDLE_CAMERA_TARGET);
+        this.cameraSettling = true;
+      }
+    }
+
     if (
-      biosChanged &&
       this.mode === 'IDLE' &&
       this.screenBridge.getActiveApp() === this.idleBios
     ) {
       this.screenBridge.forceRender();
       this.wakeInteraction(160);
     }
-    if (mobile) {
-      this.raycaster.clearHover();
-      this.applyMobileCameraImmediate();
-    } else if (this.mode === 'IDLE') {
-      this.controls.enabled = true;
-      this.desiredCameraPos.copy(IDLE_CAMERA_POS);
-      this.desiredCameraTarget.copy(IDLE_CAMERA_TARGET);
-      this.cameraSettling = true;
-    }
-    this.crtHandle.setCloseUpMode(mobile || this.mode === 'PLAYING');
+
+    this.crtHandle.setCloseUpMode(
+      this.mode === 'PLAYING' ||
+        (mobile && this.mobileCameraState === 'mobile-crt-focus'),
+    );
     this.syncMobileFrustumCulling();
     this.emitCrtViewportRect();
     if (!mobile && this.mode === 'PLAYING') {
@@ -695,8 +769,178 @@ export class DeskScene {
     this.wakeInteraction(220);
   }
 
+  public getMobileCameraState(): MobileCameraState {
+    return this.mobileCameraState;
+  }
+
+  /**
+   * Transitions mobile camera from full-desk 'mobile-overview' (FOV 48°)
+   * into close-up 'mobile-crt-focus' (FOV 36°) over ~550ms cubic ease-out,
+   * switching the CRT from the idle AV screen to the interactive BIOS menu.
+   */
+  public enterMobileCrtFocus(): void {
+    if (!this.mobileMode || this.disposed) return;
+    if (
+      this.mobileCameraState === 'mobile-crt-focus' &&
+      !this.mobileCameraTween
+    ) {
+      return;
+    }
+
+    this.audio.playTick();
+    this.mobileCameraState = 'mobile-crt-focus';
+    this.idleBios.setMobileMenuActive(true);
+    this.crtHandle.setCloseUpMode(true);
+    this.crtHandle.markDirty();
+    this.screenBridge.forceRender();
+    this.callbacks.onMobileCameraStateChange?.('mobile-crt-focus');
+
+    const targetPos = this.getFittedFocusCameraPos(true, MOBILE_CRT_FOCUS_FOV);
+    const targetLook = this.rig.crtFocusTarget.clone();
+
+    if (this.prefersReducedMotion) {
+      this.mobileCameraTween = null;
+      this.camera.fov = MOBILE_CRT_FOCUS_FOV;
+      this.camera.updateProjectionMatrix();
+      this.camera.position.copy(targetPos);
+      this.controls.target.copy(targetLook);
+      this.camera.lookAt(targetLook);
+      this.syncMobileFrustumCulling();
+      this.emitCrtViewportRect();
+      this.forceNextRender = true;
+      this.wakeInteraction(220);
+      return;
+    }
+
+    this.mobileCameraTween = {
+      fromPos: this.camera.position.clone(),
+      toPos: targetPos,
+      fromTarget: this.controls.target.clone(),
+      toTarget: targetLook,
+      fromFov: this.camera.fov,
+      toFov: MOBILE_CRT_FOCUS_FOV,
+      elapsed: 0,
+      duration: MOBILE_CAMERA_TRANSITION_SEC,
+      targetState: 'mobile-crt-focus',
+    };
+    this.forceNextRender = true;
+    this.wakeInteraction(700);
+  }
+
+  /**
+   * Zooms mobile camera back out from 'mobile-crt-focus' (or an active game/disk)
+   * into 'mobile-overview' (FOV 48°) over ~550ms cubic ease-out and restores the
+   * CRT to the idle AV standby screen.
+   */
+  public returnToMobileOverview(): void {
+    if (!this.mobileMode || this.disposed) return;
+
+    // Cleanly stop & unmount any active disk/game on mobile before zooming back out
+    if (this.mode === 'PLAYING' || this.mode === 'INSERTING') {
+      this.diskLoadSeq += 1;
+      this.pendingDiskPromise = null;
+      if (this.activeDiskId) {
+        const entry = this.rig.diskEntries.get(this.activeDiskId);
+        if (entry) {
+          entry.group.visible = true;
+          entry.group.position.copy(entry.restPosition);
+          entry.group.quaternion.copy(entry.restQuaternion);
+        }
+      }
+      this.pressedKeys.clear();
+      this.activeDiskId = null;
+      this.mode = 'IDLE';
+      this.screenBridge.setPaused(false);
+      this.screenBridge.mountApp(this.idleBios);
+      this.crtHandle.setTint(IDLE_PHOSPHOR_TINT);
+      this.crtHandle.setScanlineIntensity(0.035);
+      this.rig.driveLedMat.emissiveIntensity = 0.15;
+      this.callbacks.onPauseChange(false);
+      this.callbacks.onModeChange('IDLE', null);
+      this.emitWorkbenchActivity();
+    }
+
+    this.audio.playTick();
+    this.mobileCameraState = 'mobile-overview';
+    this.idleBios.setMobileMenuActive(false);
+    this.crtHandle.setCloseUpMode(false);
+    this.crtHandle.markDirty();
+    this.screenBridge.forceRender();
+    this.callbacks.onCrtRectChange?.(null);
+    this.callbacks.onMobileCameraStateChange?.('mobile-overview');
+
+    // Immediately un-cull all desk props before pulling back so nothing pops in mid-glide
+    this.syncMobileFrustumCulling();
+
+    const overviewPose = computeMobileOverviewPose(
+      this.camera.aspect,
+      this.mobileCurrentYaw,
+    );
+    const targetPos = new THREE.Vector3(
+      overviewPose.position.x,
+      overviewPose.position.y,
+      overviewPose.position.z,
+    );
+    const targetLook = new THREE.Vector3(
+      overviewPose.target.x,
+      overviewPose.target.y,
+      overviewPose.target.z,
+    );
+
+    if (this.prefersReducedMotion) {
+      this.mobileCameraTween = null;
+      this.camera.fov = MOBILE_OVERVIEW_FOV;
+      this.camera.updateProjectionMatrix();
+      this.camera.position.copy(targetPos);
+      this.controls.target.copy(targetLook);
+      this.camera.lookAt(targetLook);
+      this.forceNextRender = true;
+      this.wakeInteraction(220);
+      return;
+    }
+
+    this.mobileCameraTween = {
+      fromPos: this.camera.position.clone(),
+      toPos: targetPos,
+      fromTarget: this.controls.target.clone(),
+      toTarget: targetLook,
+      fromFov: this.camera.fov,
+      toFov: MOBILE_OVERVIEW_FOV,
+      elapsed: 0,
+      duration: MOBILE_CAMERA_TRANSITION_SEC,
+      targetState: 'mobile-overview',
+    };
+    this.forceNextRender = true;
+    this.wakeInteraction(700);
+  }
+
+  private handleMobileOverviewOrbitDrag(
+    deltaX: number,
+    viewportWidth: number,
+  ): void {
+    if (
+      !this.mobileMode ||
+      this.mobileCameraState !== 'mobile-overview' ||
+      this.mobileCameraTween
+    ) {
+      return;
+    }
+    const sensitivity = 1.25;
+    const deltaYaw = -(deltaX / Math.max(viewportWidth, 240)) * sensitivity;
+    const nextYaw = clampMobileOverviewYaw(this.mobileTargetYaw + deltaYaw);
+    if (Math.abs(nextYaw - this.mobileTargetYaw) > 1e-5) {
+      this.mobileTargetYaw = nextYaw;
+      this.wakeInteraction(450);
+    }
+  }
+
   private isMobileDirect2dActive(): boolean {
-    return this.mobileMode && this.mode === 'PLAYING';
+    return (
+      this.mobileMode &&
+      this.mobileCameraState === 'mobile-crt-focus' &&
+      !this.mobileCameraTween &&
+      this.mode === 'PLAYING'
+    );
   }
 
   /**
@@ -706,7 +950,11 @@ export class DeskScene {
    */
   private emitCrtViewportRect(): void {
     if (!this.callbacks.onCrtRectChange) return;
-    if (!this.mobileMode) {
+    if (
+      !this.mobileMode ||
+      this.mobileCameraState !== 'mobile-crt-focus' ||
+      this.mobileCameraTween !== null
+    ) {
       this.callbacks.onCrtRectChange(null);
       return;
     }
@@ -769,8 +1017,16 @@ export class DeskScene {
         ? this.rig.diskEntries.get(this.activeDiskId)?.group ?? null
         : null;
 
-    if (!this.mobileMode) {
+    if (
+      !this.mobileMode ||
+      this.mobileCameraState === 'mobile-overview' ||
+      this.mobileCameraTween !== null
+    ) {
       for (const obj of this.rig.mobileCullableObjects) {
+        if (this.mobileMode && obj === this.rig.lamp.dustPoints) {
+          obj.visible = false;
+          continue;
+        }
         obj.visible = obj !== activeDiskGroup;
       }
       return;
@@ -816,8 +1072,12 @@ export class DeskScene {
     window.dispatchEvent(new CustomEvent(WORKBENCH_ACTIVITY_EVENT, { detail }));
   }
 
-  private computeAspectFittedCrtDistance(extraPadding = 1.18): number {
-    const fovRad = THREE.MathUtils.degToRad(this.camera.fov);
+  private computeAspectFittedCrtDistance(
+    extraPadding = 1.18,
+    fovOverride?: number,
+  ): number {
+    const effectiveFov = fovOverride ?? this.camera.fov;
+    const fovRad = THREE.MathUtils.degToRad(effectiveFov);
     const halfTanV = Math.tan(fovRad / 2);
     const halfTanH = halfTanV * Math.max(this.camera.aspect, 0.6);
     const screenHalfW = (1.14 * extraPadding) / 2;
@@ -825,8 +1085,14 @@ export class DeskScene {
     return Math.max(screenHalfH / halfTanV, screenHalfW / halfTanH);
   }
 
-  private getFittedFocusCameraPos(isMobile: boolean): THREE.Vector3 {
-    const dist = this.computeAspectFittedCrtDistance(isMobile ? 1.1 : 1.24);
+  private getFittedFocusCameraPos(
+    isMobile: boolean,
+    fovOverride?: number,
+  ): THREE.Vector3 {
+    const dist = this.computeAspectFittedCrtDistance(
+      isMobile ? 1.1 : 1.24,
+      fovOverride,
+    );
     return new THREE.Vector3(
       this.rig.crtFocusTarget.x,
       this.rig.crtFocusTarget.y + 0.01,
@@ -836,7 +1102,35 @@ export class DeskScene {
 
   private applyMobileCameraImmediate(): void {
     this.controls.enabled = false;
-    const mobilePos = this.getFittedFocusCameraPos(true);
+    this.mobileCameraTween = null;
+
+    if (this.mobileCameraState === 'mobile-overview') {
+      const pose = computeMobileOverviewPose(
+        this.camera.aspect,
+        this.mobileCurrentYaw,
+      );
+      if (this.camera.fov !== pose.fov) {
+        this.camera.fov = pose.fov;
+        this.camera.updateProjectionMatrix();
+      }
+      this.camera.position.set(
+        pose.position.x,
+        pose.position.y,
+        pose.position.z,
+      );
+      this.controls.target.set(pose.target.x, pose.target.y, pose.target.z);
+      this.camera.lookAt(this.controls.target);
+      this.desiredCameraPos.copy(this.camera.position);
+      this.desiredCameraTarget.copy(this.controls.target);
+      this.cameraSettling = false;
+      return;
+    }
+
+    if (this.camera.fov !== MOBILE_CRT_FOCUS_FOV) {
+      this.camera.fov = MOBILE_CRT_FOCUS_FOV;
+      this.camera.updateProjectionMatrix();
+    }
+    const mobilePos = this.getFittedFocusCameraPos(true, MOBILE_CRT_FOCUS_FOV);
     this.camera.position.copy(mobilePos);
     this.camera.lookAt(this.rig.crtFocusTarget);
     this.controls.target.copy(this.rig.crtFocusTarget);
@@ -877,6 +1171,16 @@ export class DeskScene {
           prevEntry.group.quaternion.copy(prevEntry.restQuaternion);
         }
       }
+      if (
+        this.mobileCameraState !== 'mobile-crt-focus' ||
+        this.mobileCameraTween !== null
+      ) {
+        this.mobileCameraState = 'mobile-crt-focus';
+        this.idleBios.setMobileMenuActive(true);
+        this.applyMobileCameraImmediate();
+        this.syncMobileFrustumCulling();
+        this.callbacks.onMobileCameraStateChange?.('mobile-crt-focus');
+      }
       this.activeDiskId = diskId;
       this.mode = 'PLAYING';
       this.audio.playDiskInsert();
@@ -888,6 +1192,7 @@ export class DeskScene {
       this.crtHandle.setScanlineIntensity(0.085);
       this.crtHandle.setCloseUpMode(true);
       this.rig.driveLedMat.emissiveIntensity = 1.4;
+      this.emitCrtViewportRect();
       this.callbacks.onPauseChange(false);
       this.callbacks.onModeChange('PLAYING', diskId);
       this.emitWorkbenchActivity();
@@ -1088,6 +1393,23 @@ export class DeskScene {
     }
     this.wakeInteraction();
   }
+
+  private triggerUsagiEasterEgg(): void {
+    this.audio.playUsagiChirp();
+    this.usagiHopTimer = 0.52;
+    if (this.mode === 'IDLE' && this.screenBridge.getActiveApp() === this.idleBios) {
+      this.idleBios.pushStatusLine(
+        "USAGI // UNA! YAHA! · MCDONALD'S CREW ON DUTY",
+      );
+      this.screenBridge.forceRender();
+    }
+    this.wakeInteraction();
+  }
+
+  private handleWorkbenchAudioCue = (): void => {
+    if (this.disposed) return;
+    this.audio.playSwitchClick();
+  };
 
   private triggerAquaFlaskSpin(): void {
     this.audio.playBlip(860, 0.045);
@@ -1533,7 +1855,7 @@ export class DeskScene {
       }
     }
 
-    // 4. Figurine hop & AquaFlask 180° sticker inspection spin
+    // 4. Figurine hop, Usagi hop & AquaFlask 180° sticker inspection spin
     if (this.figurineHopTimer > 0) {
       hasActiveTransition = true;
       this.figurineHopTimer = Math.max(0, this.figurineHopTimer - dt);
@@ -1544,6 +1866,19 @@ export class DeskScene {
         -0.36 + Math.sin(t * Math.PI * 2) * 0.28;
     } else if (this.rig.figurineGroup.position.y !== this.rig.figurineRestY) {
       this.rig.figurineGroup.position.y = this.rig.figurineRestY;
+    }
+
+    if (this.usagiHopTimer > 0) {
+      hasActiveTransition = true;
+      this.usagiHopTimer = Math.max(0, this.usagiHopTimer - dt);
+      const t = 1 - this.usagiHopTimer / 0.52;
+      const bounce = Math.sin(t * Math.PI) * 0.085;
+      this.rig.usagiGroup.position.y = this.rig.usagiRestY + bounce;
+      this.rig.usagiGroup.rotation.y =
+        0.2 + Math.sin(t * Math.PI * 2) * 0.24;
+    } else if (this.rig.usagiGroup.position.y !== this.rig.usagiRestY) {
+      this.rig.usagiGroup.position.y = this.rig.usagiRestY;
+      this.rig.usagiGroup.rotation.y = 0.2;
     }
 
     if (Math.abs(this.aquaFlaskTargetRotY - this.aquaFlaskCurrentRotY) > 0.003) {
@@ -1624,9 +1959,78 @@ export class DeskScene {
 
     // 7. Camera transitions between IDLE orbit, PLAYING CRT focus & INSPECTING collectible orbit
     if (this.mobileMode) {
-      const mobilePos = this.getFittedFocusCameraPos(true);
-      this.camera.position.copy(mobilePos);
-      this.camera.lookAt(this.rig.crtFocusTarget);
+      if (this.mobileCameraTween) {
+        hasActiveTransition = true;
+        this.mobileCameraTween.elapsed += animDt;
+        const rawT = Math.min(
+          1,
+          this.mobileCameraTween.elapsed /
+            Math.max(0.01, this.mobileCameraTween.duration),
+        );
+        const eased = easeOutCubic(rawT);
+
+        this.camera.position.lerpVectors(
+          this.mobileCameraTween.fromPos,
+          this.mobileCameraTween.toPos,
+          eased,
+        );
+        this.controls.target.lerpVectors(
+          this.mobileCameraTween.fromTarget,
+          this.mobileCameraTween.toTarget,
+          eased,
+        );
+        this.camera.fov = THREE.MathUtils.lerp(
+          this.mobileCameraTween.fromFov,
+          this.mobileCameraTween.toFov,
+          eased,
+        );
+        this.camera.updateProjectionMatrix();
+        this.camera.lookAt(this.controls.target);
+
+        if (rawT >= 1) {
+          this.camera.position.copy(this.mobileCameraTween.toPos);
+          this.controls.target.copy(this.mobileCameraTween.toTarget);
+          this.camera.fov = this.mobileCameraTween.toFov;
+          this.camera.updateProjectionMatrix();
+          this.camera.lookAt(this.controls.target);
+          this.mobileCameraTween = null;
+          this.syncMobileFrustumCulling();
+          this.emitCrtViewportRect();
+        }
+      } else if (this.mobileCameraState === 'mobile-overview') {
+        const yawDiff = this.mobileTargetYaw - this.mobileCurrentYaw;
+        if (Math.abs(yawDiff) > 0.0005) {
+          if (this.prefersReducedMotion) {
+            this.mobileCurrentYaw = this.mobileTargetYaw;
+          } else {
+            const yawLerp = 1 - Math.exp(-10 * dt);
+            this.mobileCurrentYaw += yawDiff * yawLerp;
+            if (Math.abs(this.mobileTargetYaw - this.mobileCurrentYaw) <= 0.0005) {
+              this.mobileCurrentYaw = this.mobileTargetYaw;
+            } else {
+              hasActiveTransition = true;
+            }
+          }
+        }
+        const pose = computeMobileOverviewPose(
+          this.camera.aspect,
+          this.mobileCurrentYaw,
+        );
+        this.camera.position.set(
+          pose.position.x,
+          pose.position.y,
+          pose.position.z,
+        );
+        this.controls.target.set(pose.target.x, pose.target.y, pose.target.z);
+        this.camera.lookAt(this.controls.target);
+      } else {
+        const mobilePos = this.getFittedFocusCameraPos(
+          true,
+          MOBILE_CRT_FOCUS_FOV,
+        );
+        this.camera.position.copy(mobilePos);
+        this.camera.lookAt(this.rig.crtFocusTarget);
+      }
     } else if (this.mode === 'INSPECTING') {
       if (this.cameraSettling) {
         hasActiveTransition = true;
@@ -1739,6 +2143,10 @@ export class DeskScene {
       window.removeEventListener(
         CHRISTMAS_CHANGE_EVENT,
         this.handleChristmasChange,
+      );
+      window.removeEventListener(
+        WORKBENCH_AUDIO_CUE_EVENT,
+        this.handleWorkbenchAudioCue,
       );
     }
     this.controls.removeEventListener('start', this.handleControlsStart);

@@ -267,10 +267,17 @@ export default function SiteHeader() {
           })}
         </nav>
 
-        {/* Zone 3: Winter Toggle (seasonal) + Theme Toggle + Contact CTA + animated 3-bar mobile menu trigger */}
+        {/* Zone 3: Tactile Studio Switch Pod (Winter + Theme) + Contact CTA + animated 3-bar mobile menu trigger */}
         <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-          <WinterToggle />
-          <ThemeToggle />
+          <div
+            role="group"
+            aria-label="Studio environment switches"
+            data-testid="studio-switch-pod"
+            className="studio-switch-pod inline-flex h-9 shrink-0 items-center gap-[3px] rounded-[4px] border border-[#D4D4D8] bg-[#ECEAE4] p-[3px] transition-colors duration-200 dark:border-[#27272A] dark:bg-[#0B0B0D]"
+          >
+            <WinterToggle />
+            <ThemeToggle />
+          </div>
 
           <a
             href="#contact"

@@ -40,10 +40,13 @@ import {
   SHOW_SCROLL_THRESHOLD,
 } from './rocketScroll';
 import {
+  formatBiosSessionReadout,
   formatBiosSessionTag,
   formatEditorialVisitCount,
+  formatOdometerDigits,
   isLikelyBotUserAgent,
   markVisitLoggedForSession,
+  ODOMETER_MIN_DIGITS,
   shouldLogVisitForSession,
   VISIT_SESSION_STORAGE_KEY,
 } from './telemetry';
@@ -185,6 +188,36 @@ test('telemetry formats editorial visit counts, BIOS session tags, bot detection
   assert.equal(formatBiosSessionTag(null), null);
   assert.equal(formatBiosSessionTag(418), 'SESSION #00418');
   assert.equal(formatBiosSessionTag(123456), 'SESSION #123456');
+
+  // CRT BIOS always-present readout replaces 00000 with real zero-padded visit count
+  assert.equal(formatBiosSessionReadout(null), 'SESSION #00000');
+  assert.equal(formatBiosSessionReadout(418), 'SESSION #00418');
+
+  // 5-tile Split-Flap / Odometer digit array formatting
+  assert.equal(ODOMETER_MIN_DIGITS, 5);
+  assert.deepEqual(formatOdometerDigits(null, { loading: true }), [
+    '0',
+    '0',
+    '0',
+    '0',
+    '0',
+  ]);
+  assert.deepEqual(formatOdometerDigits(null, { loading: false }), [
+    '-',
+    '-',
+    '-',
+    '-',
+    '-',
+  ]);
+  assert.deepEqual(formatOdometerDigits(418), ['0', '0', '4', '1', '8']);
+  assert.deepEqual(formatOdometerDigits(123456), [
+    '1',
+    '2',
+    '3',
+    '4',
+    '5',
+    '6',
+  ]);
 
   assert.equal(
     isLikelyBotUserAgent('Mozilla/5.0 (compatible; Googlebot/2.1)'),
