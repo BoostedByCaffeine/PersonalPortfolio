@@ -5,13 +5,80 @@ let cachedClient: SupabaseClient | null = null;
 let cachedConfigKey = '';
 let ephemeralSalt: string | null = null;
 
-function readSupabaseConfig(): { url: string; serviceRoleKey: string } | null {
-  const url = (process.env.SUPABASE_URL ?? '').trim();
-  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
-  if (!url || !serviceRoleKey) {
+const BARE_SUPABASE_HOST_PATTERN = /^[a-z0-9-]+\.supabase\.(co|in|red)$/i;
+const PLACEHOLDER_VALUE_PATTERN =
+  /^(my_|your_|replace_|example$|placeholder|<.*>)/i;
+
+function stripWrappingQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+/**
+ * Validates and normalizes server-side Supabase credentials.
+ * Returns null if missing, quoted-empty, placeholder text, or not a valid HTTP/HTTPS URL.
+ */
+export function parseSupabaseConfig(
+  rawUrl: string | undefined,
+  rawServiceRoleKey: string | undefined,
+): { url: string; serviceRoleKey: string } | null {
+  const cleanedUrl = stripWrappingQuotes(rawUrl ?? '');
+  const serviceRoleKey = stripWrappingQuotes(rawServiceRoleKey ?? '');
+
+  if (
+    !cleanedUrl ||
+    !serviceRoleKey ||
+    PLACEHOLDER_VALUE_PATTERN.test(cleanedUrl) ||
+    PLACEHOLDER_VALUE_PATTERN.test(serviceRoleKey)
+  ) {
     return null;
   }
-  return { url, serviceRoleKey };
+
+  const candidateUrl = BARE_SUPABASE_HOST_PATTERN.test(cleanedUrl)
+    ? `https://${cleanedUrl}`
+    : cleanedUrl;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidateUrl);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return null;
+  }
+
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    return null;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (
+    !host ||
+    host === 'your-project.supabase.co' ||
+    host === 'example.supabase.co' ||
+    (!host.includes('.') && host !== 'localhost')
+  ) {
+    return null;
+  }
+
+  const normalizedUrl = parsed.toString().replace(/\/+$/, '');
+  return { url: normalizedUrl, serviceRoleKey };
+}
+
+function readSupabaseConfig(): { url: string; serviceRoleKey: string } | null {
+  return parseSupabaseConfig(
+    process.env.SUPABASE_URL,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+  );
 }
 
 export function isSupabaseConfigured(): boolean {
@@ -20,29 +87,41 @@ export function isSupabaseConfigured(): boolean {
 
 /**
  * Returns a server-only Supabase admin client using SUPABASE_SERVICE_ROLE_KEY.
- * Returns null gracefully when environment variables are not configured so
+ * Returns null gracefully when environment variables are missing or invalid so
  * local dev and preview environments never crash.
  */
 export function getSupabaseServerClient(): SupabaseClient | null {
   const config = readSupabaseConfig();
   if (!config) {
+    cachedClient = null;
+    cachedConfigKey = '';
     return null;
   }
 
-  const key = `${config.url}::${config.serviceRoleKey.length}`;
+  const keyDigest = createHash('sha256')
+    .update(config.serviceRoleKey)
+    .digest('hex')
+    .slice(0, 16);
+  const key = `${config.url}::${keyDigest}`;
   if (cachedClient && cachedConfigKey === key) {
     return cachedClient;
   }
 
-  cachedClient = createClient(config.url, config.serviceRoleKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-    },
-  });
-  cachedConfigKey = key;
-  return cachedClient;
+  try {
+    cachedClient = createClient(config.url, config.serviceRoleKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+    });
+    cachedConfigKey = key;
+    return cachedClient;
+  } catch {
+    cachedClient = null;
+    cachedConfigKey = '';
+    return null;
+  }
 }
 
 function getNotesIpSalt(): string {

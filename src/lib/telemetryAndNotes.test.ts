@@ -37,6 +37,10 @@ import {
   shouldLogVisitForSession,
   VISIT_SESSION_STORAGE_KEY,
 } from './telemetry';
+import {
+  getSupabaseServerClient,
+  parseSupabaseConfig,
+} from './supabaseServer';
 
 test('notesValidation accepts clean notes and rejects invalid lengths, unknown roles, URLs, profanity, and honeypot', () => {
   assert.deepEqual(VISITOR_NOTE_ROLES, [
@@ -283,4 +287,60 @@ test('rocketScroll constants match reveal threshold, top reset threshold, timing
   assert.equal(ROCKET_TOTAL_LIFTOFF_MS, 840);
   assert.equal(ROCKET_MAX_TRIANGLE_BUDGET, 500);
   assert.ok(ROCKET_ESTIMATED_TRIANGLES < ROCKET_MAX_TRIANGLE_BUDGET);
+});
+
+test('parseSupabaseConfig and getSupabaseServerClient reject invalid, quoted-empty, and placeholder URLs safely', () => {
+  assert.equal(parseSupabaseConfig('', 'secret-key'), null);
+  assert.equal(parseSupabaseConfig('""', '""'), null);
+  assert.equal(parseSupabaseConfig('MY_SUPABASE_URL', 'secret-key'), null);
+  assert.equal(
+    parseSupabaseConfig('https://xyz.supabase.co', 'MY_SUPABASE_SERVICE_ROLE_KEY'),
+    null,
+  );
+  assert.equal(
+    parseSupabaseConfig('not-a-valid-url', 'secret-key'),
+    null,
+  );
+  assert.equal(
+    parseSupabaseConfig('ftp://xyz.supabase.co', 'secret-key'),
+    null,
+  );
+  assert.equal(
+    parseSupabaseConfig('javascript:alert(1)', 'secret-key'),
+    null,
+  );
+  assert.equal(
+    parseSupabaseConfig('https://your-project.supabase.co', 'secret-key'),
+    null,
+  );
+
+  // Accepts valid HTTPS URLs, strips wrapping quotes & trailing slash, and normalizes bare *.supabase.co hosts
+  assert.deepEqual(
+    parseSupabaseConfig('"https://proj123.supabase.co/"', '"live-service-key"'),
+    {
+      url: 'https://proj123.supabase.co',
+      serviceRoleKey: 'live-service-key',
+    },
+  );
+  assert.deepEqual(
+    parseSupabaseConfig('proj123.supabase.co', 'live-service-key'),
+    {
+      url: 'https://proj123.supabase.co',
+      serviceRoleKey: 'live-service-key',
+    },
+  );
+
+  // Runtime guard: invalid env values must return null instead of throwing "Invalid supabaseUrl"
+  const prevUrl = process.env.SUPABASE_URL;
+  const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  try {
+    process.env.SUPABASE_URL = 'invalid-url-value';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'some-key';
+    assert.equal(getSupabaseServerClient(), null);
+  } finally {
+    if (prevUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = prevUrl;
+    if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+  }
 });
