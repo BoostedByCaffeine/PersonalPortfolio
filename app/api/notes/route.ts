@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { deriveDeterministicPaperStock } from '@/src/lib/notePrinter';
 import {
   NOTE_RATE_LIMIT_MAX,
   NOTE_RATE_LIMIT_WINDOW_MS,
@@ -22,6 +23,13 @@ const MAX_PUBLIC_NOTES = 18;
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, max-age=0',
 };
+
+function attachPaperStock(note: PublicVisitorNote): PublicVisitorNote {
+  return {
+    ...note,
+    paper_stock: note.paper_stock ?? deriveDeterministicPaperStock(note.id),
+  };
+}
 
 export async function GET() {
   try {
@@ -60,7 +68,7 @@ export async function GET() {
 
     return NextResponse.json(
       {
-        notes: (data ?? []) as PublicVisitorNote[],
+        notes: ((data ?? []) as PublicVisitorNote[]).map(attachPaperStock),
         configured: true,
       },
       { status: 200, headers: NO_STORE_HEADERS },
@@ -160,7 +168,7 @@ export async function POST(req: NextRequest) {
           {
             configured: true,
             saved: true,
-            note: created,
+            note: attachPaperStock(created),
           },
           { status: 201, headers: NO_STORE_HEADERS },
         );
@@ -278,7 +286,7 @@ export async function POST(req: NextRequest) {
       {
         configured: true,
         saved: true,
-        note: data as PublicVisitorNote,
+        note: attachPaperStock(data as PublicVisitorNote),
       },
       { status: 201, headers: NO_STORE_HEADERS },
     );

@@ -1,3 +1,5 @@
+import type { PaperStockId } from './notePrinter';
+
 export const VISITOR_NOTE_ROLES = [
   'Visitor',
   'Designer',
@@ -14,6 +16,8 @@ export interface PublicVisitorNote {
   author_role: VisitorNoteRole;
   message: string;
   created_at: string;
+  /** Optional deterministic archival paper stock assigned without DB schema migration */
+  paper_stock?: PaperStockId;
 }
 
 export interface NoteSubmissionInput {
@@ -186,4 +190,13 @@ export function formatLatestDispatchLine(
   const combined = `${author}: "${body}"`;
   if (combined.length <= maxChars) return combined;
   return `${combined.slice(0, Math.max(8, maxChars - 1)).trimEnd()}…"`;
+}
+
+/**
+ * Formats the pinned note count for the architectural pinboard telemetry strip:
+ * e.g. 6 -> "06 PINNED", 18 -> "18 PINNED".
+ */
+export function formatPinboardCountTag(count: number): string {
+  const safe = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+  return `${String(safe).padStart(2, '0')} PINNED`;
 }

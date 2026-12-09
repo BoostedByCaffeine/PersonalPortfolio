@@ -160,6 +160,28 @@ export class AudioSynth {
     this.playTone(960, 1140, 0.065, 'triangle', 0.05, 0.065);
   }
 
+  public playPrinterFeed(): void {
+    // Subtle rhythmic thermal stepper-motor ticks across the 750ms paper feed stage
+    const steps = [0, 0.11, 0.22, 0.34, 0.46, 0.58];
+    for (let i = 0; i < steps.length; i++) {
+      const delay = steps[i];
+      this.playFilteredNoise(0.022, 1850 + (i % 2) * 260, 3.2, 0.026, delay);
+      this.playTone(260 + (i % 2) * 40, 195, 0.024, 'triangle', 0.018, delay);
+    }
+  }
+
+  public playPaperTear(): void {
+    // Crisp brief archival paper tear across the serrated platinum tear bar
+    this.playFilteredNoise(0.052, 2600, 1.8, 0.036, 0);
+    this.playTone(620, 380, 0.03, 'triangle', 0.016, 0.012);
+  }
+
+  public playPinSnap(): void {
+    // Tactile low-mid steel pushpin / drafting-tape settle snap
+    this.playTone(320, 138, 0.026, 'triangle', 0.036, 0);
+    this.playFilteredNoise(0.016, 1500, 2.2, 0.024, 0);
+  }
+
   public playBlip(freq = 540, duration = 0.065): void {
     this.playTone(freq, freq * 1.18, duration, 'square', 0.055, 0);
   }

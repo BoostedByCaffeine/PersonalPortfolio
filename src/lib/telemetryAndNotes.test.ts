@@ -19,10 +19,31 @@ import {
   selectMobileBiosDisks,
 } from './mobileBiosMenu';
 import {
+  ARCHIVAL_PAPER_STOCK_IDS,
+  ARCHIVAL_PAPER_STOCKS,
+  NOTE_MAX_TILT_DEG,
+  NOTE_STOCK_CACHE_MAX_ENTRIES,
+  PRINT_FEED_DURATION_MS,
+  PRINT_FLIGHT_DURATION_MS,
+  PRINT_PIN_SNAP_DURATION_MS,
+  PRINTER_DPR_CAP,
+  PRINTER_ESTIMATED_TRIANGLES,
+  PRINTER_MAX_TRIANGLE_BUDGET,
+  computeFlightArcKeyframes,
+  computeNotePinPresentation,
+  computePrinterStepperPose,
+  deriveDeterministicPaperStock,
+  readStoredNotePaperStocks,
+  resolveNotePaperStock,
+  saveSubmittedNotePaperStock,
+  transitionPrintSequenceState,
+} from './notePrinter';
+import {
   containsBlockedLanguage,
   containsBlockedUrl,
   formatEditorialNoteDate,
   formatLatestDispatchLine,
+  formatPinboardCountTag,
   isHoneypotTripped,
   validateNoteSubmission,
   VISITOR_NOTE_ROLES,
@@ -176,6 +197,128 @@ test('notesValidation formats editorial dates and CRT latest dispatch lines clea
     44,
   );
   assert.ok(longLine !== null && longLine.length <= 45 && longLine.endsWith('…"'));
+
+  assert.equal(formatPinboardCountTag(0), '00 PINNED');
+  assert.equal(formatPinboardCountTag(6), '06 PINNED');
+  assert.equal(formatPinboardCountTag(18), '18 PINNED');
+});
+
+test('notePrinter defines 4 curated archival stocks, deterministic ID seeding, and zero-migration localStorage overrides', () => {
+  assert.deepEqual(ARCHIVAL_PAPER_STOCK_IDS, [
+    'vellum',
+    'cream',
+    'slate',
+    'charcoal',
+  ]);
+  assert.equal(ARCHIVAL_PAPER_STOCKS.vellum.bgHex, '#EFEADF');
+  assert.equal(ARCHIVAL_PAPER_STOCKS.cream.bgHex, '#EAE0C8');
+  assert.equal(ARCHIVAL_PAPER_STOCKS.slate.bgHex, '#DDE2E8');
+  assert.equal(ARCHIVAL_PAPER_STOCKS.charcoal.bgHex, '#1B1B1F');
+  assert.equal(ARCHIVAL_PAPER_STOCKS.charcoal.isDarkStock, true);
+  assert.equal(ARCHIVAL_PAPER_STOCKS.vellum.isDarkStock, false);
+
+  // Determinism & coverage across IDs
+  const seenStocks = new Set<string>();
+  const seenFasteners = new Set<string>();
+  for (let i = 0; i < 40; i++) {
+    const id = `note-uuid-${i}-archival`;
+    const stockA = deriveDeterministicPaperStock(id);
+    const stockB = deriveDeterministicPaperStock(id);
+    assert.equal(stockA, stockB);
+    seenStocks.add(stockA);
+
+    const pin = computeNotePinPresentation(id);
+    assert.equal(pin.defaultStock, stockA);
+    assert.ok(
+      Math.abs(pin.tiltDeg) <= NOTE_MAX_TILT_DEG && Math.abs(pin.tiltDeg) >= 0.45,
+      `tiltDeg ${pin.tiltDeg} must stay within ±2.5°`,
+    );
+    seenFasteners.add(pin.fastener);
+  }
+  assert.equal(seenStocks.size, 4);
+  assert.equal(seenFasteners.size, 2);
+
+  // Zero-breakage localStorage override cache takes priority over deterministic/server stock
+  const mem = new Map<string, string>();
+  const mockStorage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      mem.set(k, v);
+    },
+  };
+  const saved = saveSubmittedNotePaperStock(mockStorage, 'note-abc', 'charcoal');
+  assert.equal(saved['note-abc'], 'charcoal');
+  const reloaded = readStoredNotePaperStocks(mockStorage);
+  assert.equal(reloaded['note-abc'], 'charcoal');
+  assert.equal(resolveNotePaperStock('note-abc', reloaded, 'vellum'), 'charcoal');
+  assert.equal(resolveNotePaperStock('note-other', reloaded, 'slate'), 'slate');
+  assert.equal(
+    resolveNotePaperStock('note-other', reloaded, null),
+    deriveDeterministicPaperStock('note-other'),
+  );
+
+  // Cache caps gracefully at NOTE_STOCK_CACHE_MAX_ENTRIES
+  for (let i = 0; i < NOTE_STOCK_CACHE_MAX_ENTRIES + 8; i++) {
+    saveSubmittedNotePaperStock(mockStorage, `cap-${i}`, 'cream');
+  }
+  assert.equal(
+    Object.keys(readStoredNotePaperStocks(mockStorage)).length,
+    NOTE_STOCK_CACHE_MAX_ENTRIES,
+  );
+});
+
+test('notePrinter enforces <450 triangle & 1.5x DPR budgets, 3-stage FLIP print state machine, and curved arc keyframes', () => {
+  assert.equal(PRINTER_MAX_TRIANGLE_BUDGET, 450);
+  assert.ok(PRINTER_ESTIMATED_TRIANGLES < PRINTER_MAX_TRIANGLE_BUDGET);
+  assert.equal(PRINTER_DPR_CAP, 1.5);
+  assert.equal(PRINT_FEED_DURATION_MS, 750);
+  assert.equal(PRINT_FLIGHT_DURATION_MS, 600);
+  assert.equal(PRINT_PIN_SNAP_DURATION_MS, 180);
+
+  // Standard 3-stage progression: idle -> feeding -> flying -> pinning -> idle
+  let stage = transitionPrintSequenceState('idle', { type: 'start-print' }, false);
+  assert.equal(stage, 'feeding');
+  // Duplicate submissions mid-flight are ignored cleanly
+  assert.equal(
+    transitionPrintSequenceState(stage, { type: 'start-print' }, false),
+    'feeding',
+  );
+  stage = transitionPrintSequenceState(stage, { type: 'feed-complete' }, false);
+  assert.equal(stage, 'flying');
+  stage = transitionPrintSequenceState(stage, { type: 'flight-complete' }, false);
+  assert.equal(stage, 'pinning');
+  stage = transitionPrintSequenceState(stage, { type: 'pin-complete' }, false);
+  assert.equal(stage, 'idle');
+
+  // Reduced motion bypasses animation stages immediately
+  assert.equal(
+    transitionPrintSequenceState('idle', { type: 'start-print' }, true),
+    'idle',
+  );
+
+  // Stepper pose advances feedRatio 0 -> 1 with bounded vibration & LED pulse
+  const startPose = computePrinterStepperPose(0);
+  const midPose = computePrinterStepperPose(0.5);
+  const endPose = computePrinterStepperPose(1);
+  assert.equal(startPose.feedRatio, 0);
+  assert.ok(midPose.feedRatio > 0.5 && midPose.feedRatio < 1);
+  assert.equal(endPose.feedRatio, 1);
+  assert.ok(midPose.ledPulse >= 0 && midPose.ledPulse <= 1);
+
+  // Curved flight keyframes start at Start Rect, lift upward mid-arc, and land cleanly at Target Rect + tilt
+  const startRect = { left: 120, top: 220, width: 140, height: 110 };
+  const targetRect = { left: 480, top: 520, width: 320, height: 170 };
+  const keyframes = computeFlightArcKeyframes(startRect, targetRect, -1.85);
+  assert.equal(keyframes.length, 4);
+  assert.equal(keyframes[0].offset, 0);
+  assert.equal(keyframes[3].offset, 1);
+  assert.equal(keyframes[3].x, 0);
+  assert.equal(keyframes[3].y, 0);
+  assert.equal(keyframes[3].scaleX, 1);
+  assert.equal(keyframes[3].scaleY, 1);
+  assert.equal(keyframes[3].rotateDeg, -1.85);
+  // Tear-off bounce at offset 0.22 lifts above the straight line
+  assert.ok(keyframes[1].y < keyframes[0].y);
 });
 
 test('telemetry formats editorial visit counts, BIOS session tags, bot detection, and sessionStorage deduplication', () => {

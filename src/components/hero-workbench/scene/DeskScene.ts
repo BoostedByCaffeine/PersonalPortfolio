@@ -28,6 +28,7 @@ import {
   WORKBENCH_ACTIVITY_EVENT,
   WORKBENCH_AUDIO_CUE_EVENT,
   type WorkbenchActivityDetail,
+  type WorkbenchAudioCueDetail,
 } from '../../../lib/telemetry';
 import {
   clampMobileOverviewYaw,
@@ -1406,9 +1407,18 @@ export class DeskScene {
     this.wakeInteraction();
   }
 
-  private handleWorkbenchAudioCue = (): void => {
+  private handleWorkbenchAudioCue = (event: Event): void => {
     if (this.disposed) return;
-    this.audio.playSwitchClick();
+    const cue = (event as CustomEvent<WorkbenchAudioCueDetail>).detail?.cue;
+    if (cue === 'printer-feed') {
+      this.audio.playPrinterFeed();
+    } else if (cue === 'paper-tear') {
+      this.audio.playPaperTear();
+    } else if (cue === 'pin-snap') {
+      this.audio.playPinSnap();
+    } else {
+      this.audio.playSwitchClick();
+    }
   };
 
   private triggerAquaFlaskSpin(): void {

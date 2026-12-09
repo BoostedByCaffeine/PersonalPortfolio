@@ -8,7 +8,12 @@ export interface WorkbenchActivityDetail {
   mobile: boolean;
 }
 
-export type WorkbenchAudioCue = 'switch-click' | 'frost-click';
+export type WorkbenchAudioCue =
+  | 'switch-click'
+  | 'frost-click'
+  | 'printer-feed'
+  | 'paper-tear'
+  | 'pin-snap';
 
 export interface WorkbenchAudioCueDetail {
   cue: WorkbenchAudioCue;
