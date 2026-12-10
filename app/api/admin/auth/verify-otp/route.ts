@@ -70,7 +70,10 @@ export async function POST(req: NextRequest) {
 
   const challengeToken =
     typeof body.challengeToken === 'string' ? body.challengeToken : '';
-  const rawOtp = typeof body.otp === 'string' ? body.otp.trim() : '';
+  const cleanOtp =
+    typeof body.otp === 'string' || typeof body.otp === 'number'
+      ? String(body.otp).replace(/\s+/g, '').trim()
+      : '';
 
   const verified = verifyAdminChallengeToken(
     challengeToken,
@@ -84,7 +87,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (!isValidSixDigitOtp(rawOtp)) {
+  if (!isValidSixDigitOtp(cleanOtp)) {
     return NextResponse.json(
       { error: 'Enter the 6-digit verification code from your email.' },
       { status: 400, headers: NO_STORE_HEADERS },
@@ -103,13 +106,42 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { data, error } = await authClient.auth.verifyOtp({
+    let verifyResult = await authClient.auth.verifyOtp({
       email: verified.email,
-      token: rawOtp,
+      token: cleanOtp,
       type: 'email',
     });
 
-    if (error || !data?.user) {
+    if (verifyResult.error || !verifyResult.data?.user) {
+      if (verifyResult.error) {
+        console.error('[api/admin/auth/verify-otp] verifyOtp(type="email") failed:', {
+          message: verifyResult.error.message,
+          status: verifyResult.error.status,
+          code: verifyResult.error.code,
+        });
+      }
+
+      const fallbackResult = await authClient.auth.verifyOtp({
+        email: verified.email,
+        token: cleanOtp,
+        type: 'magiclink',
+      });
+
+      if (fallbackResult.error) {
+        console.error(
+          '[api/admin/auth/verify-otp] verifyOtp(type="magiclink") failed:',
+          {
+            message: fallbackResult.error.message,
+            status: fallbackResult.error.status,
+            code: fallbackResult.error.code,
+          },
+        );
+      }
+
+      verifyResult = fallbackResult;
+    }
+
+    if (verifyResult.error || !verifyResult.data?.user) {
       return NextResponse.json(
         { error: 'Invalid or expired verification code.' },
         { status: 401, headers: NO_STORE_HEADERS },
