@@ -35,7 +35,7 @@ export interface ToolItem {
 }
 
 export interface ContactLinkItem {
-  id: 'github' | 'facebook' | 'instagram';
+  id: string;
   label: string;
   handle: string;
   href: string;

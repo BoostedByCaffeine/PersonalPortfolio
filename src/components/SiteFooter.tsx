@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowUpRight, Check, Copy } from 'lucide-react';
-import { CONTACT_LINKS, PROFILE } from '../data/profile';
+import type { CmsProfileData } from '../lib/cmsTypes';
+import { getDefaultCmsProfile } from '../lib/cmsValidation';
 import { formatEditorialVisitCount } from '../lib/telemetry';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import { getColophonStampQuip, getCopyEmailQuip } from '../lib/witty';
@@ -14,7 +15,15 @@ import EditorialReveal, {
 } from './EditorialReveal';
 import { usePortfolioTelemetry } from './PortfolioTelemetryProvider';
 
-export default function SiteFooter() {
+const DEFAULT_PROFILE = getDefaultCmsProfile();
+
+interface SiteFooterProps {
+  profile?: CmsProfileData;
+}
+
+export default function SiteFooter({
+  profile = DEFAULT_PROFILE,
+}: SiteFooterProps) {
   const prefersReducedMotion = useSafeReducedMotion();
   const { visits } = usePortfolioTelemetry();
   const [copied, setCopied] = useState(false);
@@ -82,10 +91,10 @@ export default function SiteFooter() {
   const handleCopyEmail = async () => {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(PROFILE.email);
+        await navigator.clipboard.writeText(profile.email);
       } else {
         const tempInput = document.createElement('textarea');
-        tempInput.value = PROFILE.email;
+        tempInput.value = profile.email;
         tempInput.setAttribute('readonly', '');
         tempInput.style.position = 'fixed';
         tempInput.style.opacity = '0';
@@ -133,16 +142,15 @@ export default function SiteFooter() {
                 Contact &amp; Collaborations
               </p>
               <h2 className="mt-4 font-serif text-balance text-2xl font-medium tracking-[-0.02em] text-white sm:text-4xl lg:leading-[1.15]">
-                Open for UI/UX design, rapid system prototyping, and agentic
-                web/3D collaborations.
+                {profile.contactHeadline}
               </h2>
 
               <div className="mt-8 flex flex-wrap items-center gap-4">
                 <a
-                  href={`mailto:${PROFILE.email}`}
+                  href={`mailto:${profile.email}`}
                   className="break-all font-mono text-base tracking-tight text-white underline decoration-[#3F3F46] underline-offset-8 transition-colors hover:decoration-white sm:break-normal sm:text-xl"
                 >
-                  {PROFILE.email}
+                  {profile.email}
                 </a>
 
                 <MagneticHover>
@@ -177,7 +185,7 @@ export default function SiteFooter() {
                 data-testid="footer-contact-links"
                 className="divide-y divide-[#27272A] border-t border-b border-[#27272A]"
               >
-                {CONTACT_LINKS.map((item) => (
+                {profile.contactLinks.map((item) => (
                   <li key={item.id}>
                     <a
                       href={item.href}
@@ -218,7 +226,7 @@ export default function SiteFooter() {
               </motion.button>
 
               <p className="text-xs text-[#A1A1AA]">
-                © 2026 {PROFILE.fullName}
+                © 2026 {profile.fullName}
               </p>
 
               <AnimatePresence mode="wait">
@@ -266,7 +274,7 @@ export default function SiteFooter() {
                 /
               </span>
               <span>
-                {PROFILE.degreeShort} · {PROFILE.universityShort}
+                {profile.degreeShort} · {profile.universityShort}
               </span>
             </div>
           </div>

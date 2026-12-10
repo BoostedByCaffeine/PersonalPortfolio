@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 import Image from 'next/image';
+import { isExternalHttpUrl } from '../lib/cmsValidation';
 
 interface ThemeAwareImageProps {
   lightSrc: string;
@@ -39,6 +40,61 @@ function getServerDarkSnapshot(): boolean {
   return false;
 }
 
+function AdaptiveImg({
+  src,
+  alt,
+  width,
+  height,
+  sizes,
+  priority,
+  loading,
+  variant,
+  className,
+}: {
+  src: string;
+  alt: string;
+  width: number;
+  height: number;
+  sizes: string;
+  priority: boolean;
+  loading: 'eager' | 'lazy';
+  variant: string;
+  className: string;
+}) {
+  if (isExternalHttpUrl(src)) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt={alt}
+        width={width}
+        height={height}
+        loading={loading}
+        decoding="async"
+        referrerPolicy="no-referrer"
+        data-theme-variant={variant}
+        className={className}
+      />
+    );
+  }
+
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      width={width}
+      height={height}
+      sizes={sizes}
+      priority={priority}
+      loading={loading}
+      decoding="async"
+      referrerPolicy="no-referrer"
+      data-theme-variant={variant}
+      className={className}
+    />
+  );
+}
+
 /**
  * Renders paired Light and Dark screenshots.
  * - Default mode uses CSS (`dark:hidden` / `hidden dark:block`) to avoid hydration flash on SSR/static pages.
@@ -68,7 +124,7 @@ export default function ThemeAwareImage({
   if (lightSrc === darkSrc) {
     return (
       <div className={`relative w-full overflow-hidden ${className}`}>
-        <Image
+        <AdaptiveImg
           src={lightSrc}
           alt={alt}
           width={width}
@@ -76,9 +132,7 @@ export default function ThemeAwareImage({
           sizes={sizes}
           priority={priority}
           loading={loadingMode}
-          decoding="async"
-          referrerPolicy="no-referrer"
-          data-theme-variant="shared"
+          variant="shared"
           className={imgClassName}
         />
       </div>
@@ -92,7 +146,7 @@ export default function ThemeAwareImage({
 
     return (
       <div className={`relative w-full overflow-hidden ${className}`}>
-        <Image
+        <AdaptiveImg
           src={activeSrc}
           alt={activeAlt}
           width={width}
@@ -100,9 +154,7 @@ export default function ThemeAwareImage({
           sizes={sizes}
           priority={priority}
           loading={loadingMode}
-          decoding="async"
-          referrerPolicy="no-referrer"
-          data-theme-variant={activeVariant}
+          variant={activeVariant}
           className={imgClassName}
         />
       </div>
@@ -111,7 +163,7 @@ export default function ThemeAwareImage({
 
   return (
     <div className={`relative w-full overflow-hidden ${className}`}>
-      <Image
+      <AdaptiveImg
         src={lightSrc}
         alt={`${alt} (Light theme)`}
         width={width}
@@ -119,12 +171,10 @@ export default function ThemeAwareImage({
         sizes={sizes}
         priority={priority}
         loading={loadingMode}
-        decoding="async"
-        referrerPolicy="no-referrer"
-        data-theme-variant="light"
+        variant="light"
         className={`block dark:hidden ${imgClassName}`}
       />
-      <Image
+      <AdaptiveImg
         src={darkSrc}
         alt={`${alt} (Dark theme)`}
         width={width}
@@ -132,9 +182,7 @@ export default function ThemeAwareImage({
         sizes={sizes}
         priority={priority}
         loading={loadingMode}
-        decoding="async"
-        referrerPolicy="no-referrer"
-        data-theme-variant="dark"
+        variant="dark"
         className={`hidden dark:block ${imgClassName}`}
       />
     </div>

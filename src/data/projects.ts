@@ -118,6 +118,7 @@ export interface ProjectItem {
   liveLabel?: string;
   liveStatusLabel?: string;
   repoUrl?: string;
+  crtDiskId?: string | null;
 }
 
 export const PROJECTS: ProjectItem[] = [

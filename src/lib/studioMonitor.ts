@@ -224,12 +224,96 @@ export function resolveChannelProject(
 }
 
 export function getStudioScreenTabLabel(
-  channel: StudioMonitorChannel,
+  channel: Pick<StudioMonitorChannel, 'screenTabLabels'>,
   screenIndex: number,
   fallbackTitle: string,
 ): string {
   const custom = channel.screenTabLabels[screenIndex];
   return custom ?? fallbackTitle;
+}
+
+export interface DynamicStudioMonitorChannel {
+  channelNumber: string;
+  slug: string;
+  shortTitle: string;
+  group: StudioChannelGroup;
+  osCode: string;
+  statusLabel: string;
+  heroDiskId: DiskId | null;
+  diskFileName: string | null;
+  screenTabLabels: readonly string[];
+}
+
+const DISK_FILE_BY_ID: Partial<Record<DiskId, string>> = {
+  'bloomhub-pos': 'BLOOMHUB_POS.DSK',
+  'klasik-3d': 'KLASIK_3D.DSK',
+  'lilo-garden': 'LILO_GARDEN.DSK',
+  'aseet-view': 'ASEET_VIEW.DSK',
+};
+
+const VALID_WORK_DISK_IDS: ReadonlySet<string> = new Set([
+  'bloomhub-pos',
+  'klasik-3d',
+  'lilo-garden',
+  'aseet-view',
+]);
+
+/**
+ * Dynamically maps visible Client (`major`) and Hobbyist (`hobbyist`) CMS projects
+ * into ordered Studio Monitor channels, preserving bespoke channel metadata and
+ * Hero CRT floppy links for known slugs while supporting newly added CMS projects.
+ */
+export function buildStudioMonitorChannels(
+  projects: readonly ProjectItem[],
+): DynamicStudioMonitorChannel[] {
+  const monitorProjects = projects.filter(
+    (p) => p.tier === 'major' || p.tier === 'hobbyist',
+  );
+  const ordered = [
+    ...monitorProjects.filter((p) => p.tier === 'major'),
+    ...monitorProjects.filter((p) => p.tier === 'hobbyist'),
+  ];
+
+  return ordered.map((project, idx) => {
+    const channelNumber = String(idx + 1).padStart(2, '0');
+    const known = STUDIO_MONITOR_CHANNELS.find((c) => c.slug === project.slug);
+    const group: StudioChannelGroup =
+      project.tier === 'major' ? 'client-flagship' : 'hobbyist-lab';
+
+    let heroDiskId: DiskId | null = known ? known.heroDiskId : null;
+    if (project.crtDiskId !== undefined) {
+      heroDiskId =
+        project.crtDiskId && VALID_WORK_DISK_IDS.has(project.crtDiskId)
+          ? (project.crtDiskId as DiskId)
+          : null;
+    }
+
+    const diskFileName = heroDiskId
+      ? (DISK_FILE_BY_ID[heroDiskId] ?? known?.diskFileName ?? null)
+      : null;
+
+    const cleanCodeSlug = project.slug
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '_')
+      .slice(0, 18);
+
+    return {
+      channelNumber,
+      slug: project.slug,
+      shortTitle: known ? (project.title.length <= 22 ? project.title : known.shortTitle) : project.title,
+      group,
+      osCode: known
+        ? known.osCode.replace(/^CH \d+/, `CH ${channelNumber}`)
+        : `CH ${channelNumber} // ${cleanCodeSlug || 'PROJECT'}`,
+      statusLabel:
+        project.liveStatusLabel?.toUpperCase() ??
+        known?.statusLabel ??
+        (group === 'client-flagship' ? 'PRODUCTION' : 'LAB BUILD'),
+      heroDiskId,
+      diskFileName,
+      screenTabLabels: known?.screenTabLabels ?? [],
+    };
+  });
 }
 
 function clamp(value: number, min: number, max: number): number {

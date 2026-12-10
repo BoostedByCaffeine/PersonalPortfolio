@@ -23,18 +23,14 @@ import {
 } from 'lucide-react';
 import type { ProjectItem } from '../data/projects';
 import {
+  buildStudioMonitorChannels,
   computeMonitorPointerTilt,
   computeMonitorScrollStaging,
-  cycleStudioChannel,
   DEFAULT_STUDIO_CHANNEL_SLUG,
   dispatchStudioMonitorActiveChannel,
-  getStudioChannelBySlug,
-  getStudioChannelsByGroup,
   getStudioScreenTabLabel,
   requestWorkbenchDiskBoot,
   resolveChannelFromHash,
-  resolveChannelProject,
-  STUDIO_MONITOR_CHANNELS,
   STUDIO_MONITOR_SELECT_EVENT,
   toggleStudioViewMode,
   type MonitorScrollStagingPose,
@@ -53,9 +49,6 @@ interface StudioMonitorSectionProps {
   projects: readonly ProjectItem[];
   onSelect: (project: ProjectItem) => void;
 }
-
-const FLAGSHIP_CHANNELS = getStudioChannelsByGroup('client-flagship');
-const LAB_CHANNELS = getStudioChannelsByGroup('hobbyist-lab');
 
 function subscribeMobileViewport(callback: () => void) {
   const mql = window.matchMedia('(max-width: 767px)');
@@ -82,13 +75,27 @@ const StudioMonitorSection = memo(function StudioMonitorSection({
     getServerMobileViewportSnapshot,
   );
 
-  const [activeSlug, setActiveSlug] = useState<StudioChannelSlug>(
+  const channels = useMemo(
+    () => buildStudioMonitorChannels(projects),
+    [projects],
+  );
+  const flagshipChannels = useMemo(
+    () => channels.filter((c) => c.group === 'client-flagship'),
+    [channels],
+  );
+  const labChannels = useMemo(
+    () => channels.filter((c) => c.group === 'hobbyist-lab'),
+    [channels],
+  );
+
+  const [activeSlug, setActiveSlug] = useState<string>(
     DEFAULT_STUDIO_CHANNEL_SLUG,
   );
   const [activeScreenIndex, setActiveScreenIndex] = useState(0);
   const [viewMode, setViewMode] = useState<StudioMonitorViewMode>('overview');
-  const [bootRequestedSlug, setBootRequestedSlug] =
-    useState<StudioChannelSlug | null>(null);
+  const [bootRequestedSlug, setBootRequestedSlug] = useState<string | null>(
+    null,
+  );
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const chassisRef = useRef<HTMLDivElement | null>(null);
@@ -119,15 +126,17 @@ const StudioMonitorSection = memo(function StudioMonitorSection({
   const scheduleComposeRef = useRef<(() => void) | null>(null);
 
   const activeChannel = useMemo(
-    () => getStudioChannelBySlug(activeSlug),
-    [activeSlug],
+    () => channels.find((c) => c.slug === activeSlug) ?? channels[0] ?? null,
+    [channels, activeSlug],
   );
-  const activeProject = useMemo(
-    () =>
-      resolveChannelProject(projects, activeChannel.slug) ??
-      resolveChannelProject(projects, DEFAULT_STUDIO_CHANNEL_SLUG),
-    [projects, activeChannel.slug],
-  );
+  const activeProject = useMemo(() => {
+    if (!activeChannel) return null;
+    return (
+      projects.find((p) => p.slug === activeChannel.slug) ??
+      projects.find((p) => p.tier === 'major' || p.tier === 'hobbyist') ??
+      null
+    );
+  }, [projects, activeChannel]);
 
   const screens = activeProject?.galleryScreens ?? [];
   const safeScreenIndex =
@@ -136,8 +145,12 @@ const StudioMonitorSection = memo(function StudioMonitorSection({
 
   // Broadcast active channel group so SiteHeader scroll-spy distinguishes Work vs Projects
   useEffect(() => {
-    dispatchStudioMonitorActiveChannel(activeChannel.slug, activeChannel.group);
-  }, [activeChannel.slug, activeChannel.group]);
+    if (!activeChannel) return;
+    dispatchStudioMonitorActiveChannel(
+      activeChannel.slug as StudioChannelSlug,
+      activeChannel.group,
+    );
+  }, [activeChannel]);
 
   // Listen to navbar channel select events and URL hash (#work / #projects)
   useEffect(() => {
@@ -379,17 +392,26 @@ const StudioMonitorSection = memo(function StudioMonitorSection({
     scheduleComposeRef.current?.();
   }, []);
 
-  const handleSwitchChannel = useCallback((slug: StudioChannelSlug) => {
+  const handleSwitchChannel = useCallback((slug: string) => {
     dispatchWorkbenchAudioCue('switch-click');
     setActiveSlug(slug);
     setActiveScreenIndex(0);
   }, []);
 
-  const handleStepChannel = useCallback((direction: -1 | 1) => {
-    dispatchWorkbenchAudioCue('switch-click');
-    setActiveSlug((prev) => cycleStudioChannel(prev, direction).slug);
-    setActiveScreenIndex(0);
-  }, []);
+  const handleStepChannel = useCallback(
+    (direction: -1 | 1) => {
+      if (channels.length === 0) return;
+      dispatchWorkbenchAudioCue('switch-click');
+      setActiveSlug((prev) => {
+        const idx = channels.findIndex((c) => c.slug === prev);
+        const safeIdx = idx >= 0 ? idx : 0;
+        const nextIdx = (safeIdx + direction + channels.length) % channels.length;
+        return channels[nextIdx].slug;
+      });
+      setActiveScreenIndex(0);
+    },
+    [channels],
+  );
 
   const handleToggleView = useCallback(() => {
     dispatchWorkbenchAudioCue('switch-click');
@@ -402,6 +424,7 @@ const StudioMonitorSection = memo(function StudioMonitorSection({
   }, []);
 
   const handleBootOnHeroCrt = useCallback(() => {
+    if (!activeChannel?.heroDiskId) return;
     dispatchWorkbenchAudioCue('switch-click');
     setBootRequestedSlug(activeChannel.slug);
     if (bootFeedbackTimerRef.current !== null) {
@@ -411,8 +434,11 @@ const StudioMonitorSection = memo(function StudioMonitorSection({
       setBootRequestedSlug(null);
       bootFeedbackTimerRef.current = null;
     }, 1200);
-    requestWorkbenchDiskBoot(activeChannel.heroDiskId, activeChannel.slug);
-  }, [activeChannel.heroDiskId, activeChannel.slug]);
+    requestWorkbenchDiskBoot(
+      activeChannel.heroDiskId,
+      activeChannel.slug as StudioChannelSlug,
+    );
+  }, [activeChannel]);
 
   const handleChannelKeyDown = useCallback(
     (event: KeyboardEvent<HTMLElement>) => {
@@ -427,7 +453,7 @@ const StudioMonitorSection = memo(function StudioMonitorSection({
     [handleStepChannel],
   );
 
-  if (!activeProject) return null;
+  if (!activeProject || !activeChannel) return null;
 
   const isAdaptiveThemeMedia = Boolean(
     activeScreen && activeScreen.lightSrc !== activeScreen.darkSrc,
@@ -520,9 +546,11 @@ const StudioMonitorSection = memo(function StudioMonitorSection({
               </div>
 
               <div className="flex shrink-0 items-center gap-2.5 tabular-nums">
-                <span className="hidden text-[#71717A] md:inline dark:text-[#71717A]">
-                  {activeChannel.diskFileName}
-                </span>
+                {activeChannel.diskFileName ? (
+                  <span className="hidden text-[#71717A] md:inline dark:text-[#71717A]">
+                    {activeChannel.diskFileName}
+                  </span>
+                ) : null}
                 <span className="inline-flex items-center gap-1.5 text-[#18181B] dark:text-[#D4D4D8]">
                   <span
                     aria-hidden="true"
@@ -568,26 +596,28 @@ const StudioMonitorSection = memo(function StudioMonitorSection({
                   </span>
                 </div>
 
-                {/* Top OS Quick Actions: Boot on Hero CRT, Live Site, Full Case Study */}
+                {/* Top OS Quick Actions: Boot on Hero CRT (if linked), Live Site, Full Case Study */}
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                  <button
-                    type="button"
-                    onClick={handleBootOnHeroCrt}
-                    data-testid="monitor-boot-crt-btn"
-                    title={`Scroll up to Hero 3D Workbench and boot ${activeChannel.diskFileName}`}
-                    className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-[2px] border border-[#D4D4D8] bg-white px-2.5 py-1 font-mono text-[10.5px] font-medium text-[#18181B] transition-colors duration-150 hover:border-[#09090B] hover:bg-[#09090B] hover:text-white active:translate-y-[1px] dark:border-[#2E2E36] dark:bg-[#18181E] dark:text-[#E4E4E7] dark:hover:border-[#FAFAFA] dark:hover:bg-[#FAFAFA] dark:hover:text-[#09090B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
-                  >
-                    <Disc3 className="h-3 w-3 shrink-0" strokeWidth={1.65} />
-                    <span className="hidden sm:inline">
-                      {isBootingThisChannel
-                        ? 'Booting on CRT...'
-                        : 'Boot Mini-Disk on CRT'}
-                    </span>
-                    <span className="sm:hidden">
-                      {isBootingThisChannel ? 'Booting...' : 'Boot on CRT'}
-                    </span>
-                    <ArrowUp className="h-3 w-3 shrink-0" strokeWidth={1.7} />
-                  </button>
+                  {activeChannel.heroDiskId ? (
+                    <button
+                      type="button"
+                      onClick={handleBootOnHeroCrt}
+                      data-testid="monitor-boot-crt-btn"
+                      title={`Scroll up to Hero 3D Workbench and boot ${activeChannel.diskFileName ?? activeChannel.heroDiskId}`}
+                      className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-[2px] border border-[#D4D4D8] bg-white px-2.5 py-1 font-mono text-[10.5px] font-medium text-[#18181B] transition-colors duration-150 hover:border-[#09090B] hover:bg-[#09090B] hover:text-white active:translate-y-[1px] dark:border-[#2E2E36] dark:bg-[#18181E] dark:text-[#E4E4E7] dark:hover:border-[#FAFAFA] dark:hover:bg-[#FAFAFA] dark:hover:text-[#09090B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
+                    >
+                      <Disc3 className="h-3 w-3 shrink-0" strokeWidth={1.65} />
+                      <span className="hidden sm:inline">
+                        {isBootingThisChannel
+                          ? 'Booting on CRT...'
+                          : 'Boot Mini-Disk on CRT'}
+                      </span>
+                      <span className="sm:hidden">
+                        {isBootingThisChannel ? 'Booting...' : 'Boot on CRT'}
+                      </span>
+                      <ArrowUp className="h-3 w-3 shrink-0" strokeWidth={1.7} />
+                    </button>
+                  ) : null}
 
                   {activeProject.liveUrl ? (
                     <a
@@ -623,7 +653,7 @@ const StudioMonitorSection = memo(function StudioMonitorSection({
                 onKeyDown={handleChannelKeyDown}
                 className="relative z-10 flex items-center gap-1.5 overflow-x-auto border-b border-[#E4E4E7] bg-[#F2F0EA]/90 px-3 py-2 dark:border-[#222228] dark:bg-[#111115] lg:hidden"
               >
-                {STUDIO_MONITOR_CHANNELS.map((channel) => {
+                {channels.map((channel) => {
                   const isActive = channel.slug === activeChannel.slug;
                   return (
                     <button
@@ -671,7 +701,7 @@ const StudioMonitorSection = memo(function StudioMonitorSection({
                         Client Flagship
                       </p>
                       <div className="space-y-1">
-                        {FLAGSHIP_CHANNELS.map((channel) => {
+                        {flagshipChannels.map((channel) => {
                           const isActive = channel.slug === activeChannel.slug;
                           return (
                             <button
@@ -723,7 +753,7 @@ const StudioMonitorSection = memo(function StudioMonitorSection({
                         Hobbyist Lab
                       </p>
                       <div className="space-y-1">
-                        {LAB_CHANNELS.map((channel) => {
+                        {labChannels.map((channel) => {
                           const isActive = channel.slug === activeChannel.slug;
                           return (
                             <button
@@ -774,7 +804,7 @@ const StudioMonitorSection = memo(function StudioMonitorSection({
                       AV // PROJECT OS
                     </p>
                     <p className="mt-0.5 tabular-nums">
-                      04 CHANNELS · ←/→ SWITCH
+                      {String(channels.length).padStart(2, '0')} CHANNELS · ←/→ SWITCH
                     </p>
                   </div>
                 </aside>
@@ -949,7 +979,8 @@ const StudioMonitorSection = memo(function StudioMonitorSection({
                           </div>
 
                           <span className="font-mono text-[10px] tabular-nums text-[#71717A] dark:text-[#71717A]">
-                            CH {activeChannel.channelNumber} / 04
+                            CH {activeChannel.channelNumber} /{' '}
+                            {String(channels.length).padStart(2, '0')}
                           </span>
                         </div>
 

@@ -1,11 +1,20 @@
 'use client';
 
 import { ArrowDownRight, ArrowRight } from 'lucide-react';
-import { PROFILE } from '../data/profile';
+import type { CmsProfileData } from '../lib/cmsTypes';
+import { getDefaultCmsProfile } from '../lib/cmsValidation';
 import { MagneticHover } from './EditorialReveal';
 import HeroCanvasSlot from './HeroCanvasSlot';
 
-export default function HeroSection() {
+const DEFAULT_PROFILE = getDefaultCmsProfile();
+
+interface HeroSectionProps {
+  profile?: CmsProfileData;
+}
+
+export default function HeroSection({
+  profile = DEFAULT_PROFILE,
+}: HeroSectionProps) {
   return (
     <section
       id="top"
@@ -26,7 +35,7 @@ export default function HeroSection() {
                   className="inline-block h-px w-5 bg-[#18181B] dark:bg-[#E4E4E7]"
                 />
                 <span className="font-sans font-medium text-[#18181B] dark:text-[#FAFAFA]">
-                  {PROFILE.fullName}
+                  {profile.fullName}
                 </span>
                 <span
                   aria-hidden="true"
@@ -35,15 +44,19 @@ export default function HeroSection() {
                   ·
                 </span>
                 <span>
-                  Age {PROFILE.age} · {PROFILE.degreeShort},{' '}
-                  {PROFILE.universityShort}
+                  Age {profile.age} · {profile.degreeShort},{' '}
+                  {profile.universityShort}
                 </span>
               </div>
 
               <h1 className="font-serif text-balance text-[1.75rem] leading-[1.14] font-medium tracking-[-0.025em] text-[#09090B] dark:text-[#FAFAFA] sm:text-4xl lg:text-[2.65rem] lg:leading-[1.08]">
-                Designing web systems,{' '}
-                <em className="italic font-normal">tactile</em> UI/UX, and
-                agentic 3D web experiences.
+                {profile.heroHeadlinePrefix}{' '}
+                {profile.heroHeadlineEmphasis ? (
+                  <em className="italic font-normal">
+                    {profile.heroHeadlineEmphasis}
+                  </em>
+                ) : null}{' '}
+                {profile.heroHeadlineSuffix}
               </h1>
             </div>
 
@@ -82,19 +95,19 @@ export default function HeroSection() {
                     Education
                   </dt>
                   <dd className="text-[#18181B] dark:text-[#E4E4E7]">
-                    BSIT · {PROFILE.universityShort}
+                    BSIT · {profile.universityShort}
                   </dd>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <dt className="text-[#A1A1AA] dark:text-[#71717A]">Focus</dt>
                   <dd className="text-[#18181B] dark:text-[#E4E4E7]">
-                    UI/UX · System Prototyping · Agentic 3D
+                    {profile.heroFocusSummary}
                   </dd>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <dt className="text-[#A1A1AA] dark:text-[#71717A]">GitHub</dt>
                   <dd className="text-[#18181B] dark:text-[#E4E4E7]">
-                    @{PROFILE.githubUsername}
+                    @{profile.githubUsername}
                   </dd>
                 </div>
               </dl>

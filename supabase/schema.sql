@@ -165,3 +165,109 @@ $$;
 
 revoke all on function public.create_visitor_note(text, text, text, text) from public;
 grant execute on function public.create_visitor_note(text, text, text, text) to anon, authenticated, service_role;
+
+-- ============================================================================
+-- PASS 2: PORTFOLIO CMS TABLES & SUPABASE STORAGE (portfolio-media)
+-- Idempotent migration: safe to re-run in Supabase SQL Editor without data loss.
+-- ============================================================================
+
+-- 7. Portfolio Profile (Single-Row JSONB Document: Hero, Bio, Workflow, Skills, Tools, Avatar)
+create table if not exists public.portfolio_profile (
+  id text primary key default 'main',
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+-- 8. Portfolio Projects (Client, Hobbyist, Editorial)
+create table if not exists public.portfolio_projects (
+  id text primary key,
+  section text not null check (section in ('client', 'hobbyist', 'editorial')),
+  sort_order int not null default 0,
+  is_visible boolean not null default true,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_portfolio_projects_section_order
+  on public.portfolio_projects (section, sort_order asc);
+
+create index if not exists idx_portfolio_projects_visible_order
+  on public.portfolio_projects (sort_order asc)
+  where is_visible = true;
+
+-- 9. Portfolio Certificates (E-Certificates & PDF Credentials)
+create table if not exists public.portfolio_certificates (
+  id text primary key,
+  sort_order int not null default 0,
+  is_visible boolean not null default true,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_portfolio_certificates_visible_order
+  on public.portfolio_certificates (sort_order asc)
+  where is_visible = true;
+
+-- 10. Explicit Table Privileges for CMS Tables
+-- Public/anon reads visible portfolio data; writes strictly occur via server-side service_role key.
+grant select on table
+  public.portfolio_profile,
+  public.portfolio_projects,
+  public.portfolio_certificates
+  to anon, authenticated;
+
+grant all on table
+  public.portfolio_profile,
+  public.portfolio_projects,
+  public.portfolio_certificates
+  to service_role;
+
+-- 11. Row Level Security (RLS) for CMS Tables
+alter table public.portfolio_profile enable row level security;
+alter table public.portfolio_projects enable row level security;
+alter table public.portfolio_certificates enable row level security;
+
+drop policy if exists "Public can read portfolio profile" on public.portfolio_profile;
+create policy "Public can read portfolio profile"
+  on public.portfolio_profile
+  for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "Public can read visible portfolio projects" on public.portfolio_projects;
+create policy "Public can read visible portfolio projects"
+  on public.portfolio_projects
+  for select
+  to anon, authenticated
+  using (is_visible = true);
+
+drop policy if exists "Public can read visible portfolio certificates" on public.portfolio_certificates;
+create policy "Public can read visible portfolio certificates"
+  on public.portfolio_certificates
+  for select
+  to anon, authenticated
+  using (is_visible = true);
+
+-- 12. Supabase Storage Bucket: portfolio-media (Public Read, Server-Only Service-Role Writes)
+-- Uploads are validated (webp, png, jpg/jpeg, pdf; <= 5MB + magic-byte checks) and performed
+-- exclusively inside POST /api/admin/upload using SUPABASE_SERVICE_ROLE_KEY.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'portfolio-media',
+  'portfolio-media',
+  true,
+  5242880,
+  array['image/webp', 'image/png', 'image/jpeg', 'application/pdf']
+)
+on conflict (id) do update set
+  public = true,
+  file_size_limit = 5242880,
+  allowed_mime_types = array['image/webp', 'image/png', 'image/jpeg', 'application/pdf'];
+
+drop policy if exists "Public can view portfolio media" on storage.objects;
+create policy "Public can view portfolio media"
+  on storage.objects
+  for select
+  to anon, authenticated
+  using (bucket_id = 'portfolio-media');
+

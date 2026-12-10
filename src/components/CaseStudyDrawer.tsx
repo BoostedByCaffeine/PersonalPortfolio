@@ -118,16 +118,28 @@ function EditorialSpreadViewer({
             aria-label={`Inspect ${currentSpread.title} full screen`}
             className="group relative block aspect-[16/10] w-full cursor-zoom-in overflow-hidden border border-[#E4E4E7] bg-white dark:border-[#27272A] dark:bg-[#09090B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA]"
           >
-            <Image
-              src={currentSpread.imageSrc}
-              alt={currentSpread.alt}
-              fill
-              sizes="(max-width: 768px) 100vw, 600px"
-              loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              className="object-contain"
-            />
+            {/^https?:\/\//i.test(currentSpread.imageSrc) ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={currentSpread.imageSrc}
+                alt={currentSpread.alt}
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-contain"
+              />
+            ) : (
+              <Image
+                src={currentSpread.imageSrc}
+                alt={currentSpread.alt}
+                fill
+                sizes="(max-width: 768px) 100vw, 600px"
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                className="object-contain"
+              />
+            )}
             <span
               aria-hidden="true"
               className="pointer-events-none absolute right-3 bottom-3 inline-flex items-center gap-1.5 border border-[#09090B]/20 bg-white/95 px-2.5 py-1 font-mono text-[10px] text-[#09090B] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 dark:border-[#FAFAFA]/20 dark:bg-[#09090B]/95 dark:text-[#FAFAFA]"

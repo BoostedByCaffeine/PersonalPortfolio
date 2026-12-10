@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { PROFILE, SKILL_ITEMS, TOOL_ITEMS } from '../data/profile';
+import type { CmsProfileData } from '../lib/cmsTypes';
+import { getDefaultCmsProfile } from '../lib/cmsValidation';
 import type { HeatmapRange } from '../lib/github';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import { SKILL_QUIPS } from '../lib/witty';
@@ -9,6 +10,8 @@ import EditorialReveal, { KineticSectionNumber } from './EditorialReveal';
 import GitHubActivitySection from './GitHubActivitySection';
 import InteractiveAvatarPortrait from './InteractiveAvatarPortrait';
 import TechSkillIcon, { ToolBrandIcon } from './TechSkillIcon';
+
+const DEFAULT_PROFILE = getDefaultCmsProfile();
 
 const BIO_STEPS = [
   { id: '01', domId: 'bio-step-01', label: 'Bio & Positioning' },
@@ -20,7 +23,13 @@ const BIO_STEPS = [
 
 type BioStepId = (typeof BIO_STEPS)[number]['id'];
 
-export default function WorkflowSection() {
+interface WorkflowSectionProps {
+  profile?: CmsProfileData;
+}
+
+export default function WorkflowSection({
+  profile = DEFAULT_PROFILE,
+}: WorkflowSectionProps) {
   const prefersReducedMotion = useSafeReducedMotion();
   const [activeStep, setActiveStep] = useState<BioStepId>('01');
   const [activeSkillId, setActiveSkillId] = useState<string | null>(null);
@@ -127,19 +136,30 @@ export default function WorkflowSection() {
             <div className="max-w-[332px]">
               <figure className="group/avatar">
                 <EditorialReveal variant="curtain" delay={0.04}>
-                  <InteractiveAvatarPortrait />
+                  <InteractiveAvatarPortrait
+                    avatar={profile.avatar}
+                    fullName={profile.fullName}
+                    portraitAlt={profile.portraitAlt}
+                    portraitNoEyesSrc={profile.portraitNoEyesSrc}
+                    portraitWackyNoEyesSrc={profile.portraitWackyNoEyesSrc}
+                  />
                 </EditorialReveal>
                 <figcaption className="mt-3 flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E4E4E7] pb-2.5 dark:border-[#27272A]">
                   <span className="text-sm font-medium text-[#09090B] dark:text-[#FAFAFA]">
-                    {PROFILE.fullName}
+                    {profile.fullName}
                   </span>
                   <span className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                    Age {PROFILE.age} · {PROFILE.universityShort}
+                    Age {profile.age} · {profile.universityShort}
                   </span>
                 </figcaption>
-                <p className="mt-1.5 font-mono text-[10px] text-[#A1A1AA] transition-colors duration-150 group-hover/avatar:text-[#52525B] dark:text-[#71717A] dark:group-hover/avatar:text-[#A1A1AA]">
-                  Click portrait for a quick face-flip.
-                </p>
+                {!(
+                  profile.avatar.mode === 'custom_photo' &&
+                  profile.avatar.customAvatarUrl
+                ) ? (
+                  <p className="mt-1.5 font-mono text-[10px] text-[#A1A1AA] transition-colors duration-150 group-hover/avatar:text-[#52525B] dark:text-[#71717A] dark:group-hover/avatar:text-[#A1A1AA]">
+                    Click portrait for a quick face-flip.
+                  </p>
+                ) : null}
               </figure>
 
               {/* Compact Active Step Rail (01–05) sized to stay inside calc(100vh - 6rem) */}
@@ -211,12 +231,11 @@ export default function WorkflowSection() {
                   01 · Bio &amp; Positioning
                 </div>
                 <h3 className="mt-3 font-serif text-balance text-2xl font-medium tracking-[-0.02em] text-[#09090B] dark:text-[#FAFAFA] sm:text-3xl lg:leading-[1.22]">
-                  Interface clarity first, backed by deliberate system design
-                  and agentic 3D web prototyping.
+                  {profile.bioHeadline}
                 </h3>
 
                 <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#52525B] dark:text-[#D4D4D8]">
-                  {PROFILE.bio}
+                  {profile.bio}
                 </p>
               </EditorialReveal>
             </div>
@@ -233,16 +252,10 @@ export default function WorkflowSection() {
                   02 · Systems &amp; Agentic Workflow
                 </div>
                 <h4 className="mt-2.5 font-serif text-xl font-medium tracking-[-0.015em] text-[#09090B] dark:text-[#FAFAFA]">
-                  How I Build
+                  {profile.workflowHeading}
                 </h4>
                 <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#52525B] dark:text-[#D4D4D8] sm:text-[15px]">
-                  Great software starts with clear system design and strong
-                  communication, not just typing syntax. My workflow pairs
-                  visual prototyping in Figma with agentic orchestration across
-                  Google AI Studio, Antigravity, and VS Code. I own the product
-                  direction, data modeling, UI/UX layout, and hands-on QA
-                  testing—collaborating smoothly with teammates and iterating
-                  rapidly until every screen feels intentional and usable.
+                  {profile.workflowCopy}
                 </p>
               </EditorialReveal>
             </div>
@@ -259,15 +272,10 @@ export default function WorkflowSection() {
                   03 · Build Philosophy
                 </div>
                 <h4 className="mt-2.5 font-serif text-xl font-medium tracking-[-0.015em] text-[#09090B] dark:text-[#FAFAFA]">
-                  Transparent Build Philosophy
+                  {profile.philosophyHeading}
                 </h4>
                 <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#52525B] dark:text-[#D4D4D8] sm:text-[15px]">
-                  All UI/UX direction, relational schema design, visual
-                  hierarchy, and quality assurance are led manually with direct
-                  product accountability. Agentic AI workflows are used openly
-                  to accelerate implementation, rapid prototyping, and
-                  regression checks without trading away clarity or interaction
-                  craft.
+                  {profile.philosophyCopy}
                 </p>
               </EditorialReveal>
             </div>
@@ -285,7 +293,7 @@ export default function WorkflowSection() {
                     04 · Core Skills &amp; Stack
                   </div>
                   <span className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#71717A]">
-                    {SKILL_ITEMS.length} technologies
+                    {profile.skills.length} technologies
                   </span>
                 </div>
 
@@ -313,7 +321,7 @@ export default function WorkflowSection() {
                   data-testid="skills-icon-grid"
                   className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-3"
                 >
-                  {SKILL_ITEMS.map((skill, idx) => {
+                  {profile.skills.map((skill, idx) => {
                     const quip = SKILL_QUIPS[skill.id];
                     const isSelected = activeSkillId === skill.id;
                     return (
@@ -379,7 +387,7 @@ export default function WorkflowSection() {
                       Tools &amp; Agentic Environment
                     </div>
                     <span className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#71717A]">
-                      {String(TOOL_ITEMS.length).padStart(2, '0')} core tools
+                      {String(profile.tools.length).padStart(2, '0')} core tools
                     </span>
                   </div>
 
@@ -387,7 +395,7 @@ export default function WorkflowSection() {
                     data-testid="tools-icon-grid"
                     className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2"
                   >
-                    {TOOL_ITEMS.map((tool, idx) => {
+                    {profile.tools.map((tool, idx) => {
                       const quip = SKILL_QUIPS[tool.id];
                       const isSelected = activeSkillId === tool.id;
                       return (
@@ -466,7 +474,7 @@ export default function WorkflowSection() {
               data-testid="github-timeframe-subtitle"
               className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]"
             >
-              @{PROFILE.githubUsername} · Live profile &amp; {githubWeeksLabel}{' '}
+              @{profile.githubUsername} · Live profile &amp; {githubWeeksLabel}{' '}
               monochrome matrix
             </p>
           </div>

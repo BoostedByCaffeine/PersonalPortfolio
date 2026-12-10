@@ -9,6 +9,7 @@ import {
   readAdminAuthConfig,
 } from '../../src/lib/adminAuth';
 import { getServerAdminSession } from '../../src/lib/adminSessionServer';
+import { getAdminCmsSnapshot } from '../../src/lib/cmsData';
 import {
   getSupabaseKeyKind,
   getSupabaseServerClient,
@@ -52,6 +53,8 @@ export default async function AdminPage() {
   let initialNotes: AdminVisitorNote[] = [];
   let notesCountLoaded = false;
 
+  const initialCms = await getAdminCmsSnapshot();
+
   if (supabase) {
     try {
       const [visitsRes, notesRes] = await Promise.all([
@@ -91,6 +94,7 @@ export default async function AdminPage() {
     supabaseKeyKind,
     authClientReady,
     notesCountLoaded,
+    cmsTablesReady: initialCms.cmsTablesReady,
   };
 
   return (
@@ -98,6 +102,7 @@ export default async function AdminPage() {
       adminEmail={session.email}
       initialVisits={initialVisits}
       initialNotes={initialNotes}
+      initialCms={initialCms}
       diagnostics={diagnostics}
     />
   );

@@ -10,6 +10,8 @@ import {
   computeHeadTilt,
   getNextBlinkDelayMs,
 } from '../lib/avatarRig';
+import type { CmsAvatarConfig } from '../lib/cmsTypes';
+import { isExternalHttpUrl } from '../lib/cmsValidation';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import AvatarSantaHat from './AvatarSantaHat';
 import { EDITORIAL_EASE } from './EditorialReveal';
@@ -33,11 +35,29 @@ const LEFT_IRIS_REST = { cx: 419, cy: 439, r: 25.5 };
 const RIGHT_IRIS_REST = { cx: 580, cy: 439, r: 25.5 };
 const WACKY_RIGHT_IRIS_REST = { cx: 581, cy: 438, r: 25.5 };
 
-export default function InteractiveAvatarPortrait() {
+export interface InteractiveAvatarPortraitProps {
+  avatar?: CmsAvatarConfig;
+  fullName?: string;
+  portraitAlt?: string;
+  portraitNoEyesSrc?: string;
+  portraitWackyNoEyesSrc?: string;
+}
+
+export default function InteractiveAvatarPortrait({
+  avatar,
+  fullName = PROFILE.fullName,
+  portraitAlt = PROFILE.portraitAlt,
+  portraitNoEyesSrc = PROFILE.portraitNoEyesSrc,
+  portraitWackyNoEyesSrc = PROFILE.portraitWackyNoEyesSrc,
+}: InteractiveAvatarPortraitProps = {}) {
   const prefersReducedMotion = useSafeReducedMotion();
   const cardRef = useRef<HTMLButtonElement | null>(null);
   const wackyTimerRef = useRef<number | null>(null);
   const blinkTimersRef = useRef<number[]>([]);
+
+  const isCustomPhotoMode = Boolean(
+    avatar?.mode === 'custom_photo' && avatar.customAvatarUrl,
+  );
 
   const [isWacky, setIsWacky] = useState(false);
   const [isBlinking, setIsBlinking] = useState(false);
@@ -56,7 +76,7 @@ export default function InteractiveAvatarPortrait() {
 
   // Global viewport pointer tracking so eyeballs follow cursor smoothly everywhere
   useEffect(() => {
-    if (prefersReducedMotion) {
+    if (prefersReducedMotion || isCustomPhotoMode) {
       rawGazeX.set(0);
       rawGazeY.set(0);
       return;
@@ -96,11 +116,11 @@ export default function InteractiveAvatarPortrait() {
       window.removeEventListener('pointermove', handleGlobalPointerMove);
       document.removeEventListener('mouseleave', handlePointerLeaveWindow);
     };
-  }, [prefersReducedMotion, rawGazeX, rawGazeY, rawRotateX, rawRotateY]);
+  }, [prefersReducedMotion, isCustomPhotoMode, rawGazeX, rawGazeY, rawRotateX, rawRotateY]);
 
   // Organic auto-blink loop (natural 3.1s-6.4s cadence with occasional double-blink)
   useEffect(() => {
-    if (prefersReducedMotion) return;
+    if (prefersReducedMotion || isCustomPhotoMode) return;
 
     let cancelled = false;
     const clearAll = () => {
@@ -148,7 +168,7 @@ export default function InteractiveAvatarPortrait() {
       cancelled = true;
       clearAll();
     };
-  }, [prefersReducedMotion]);
+  }, [prefersReducedMotion, isCustomPhotoMode]);
 
   // Clean up wacky timer on unmount
   useEffect(() => {
@@ -193,6 +213,48 @@ export default function InteractiveAvatarPortrait() {
 
   const blinkActive = isBlinking && !isWacky;
 
+  if (isCustomPhotoMode && avatar?.customAvatarUrl) {
+    const customUrl = avatar.customAvatarUrl;
+    return (
+      <div
+        data-testid="custom-avatar-portrait"
+        className="relative block aspect-square w-full overflow-hidden border border-[#E4E4E7] bg-[#F4F4F5] transition-colors duration-150 dark:border-[#27272A] dark:bg-[radial-gradient(circle_at_50%_38%,#1D1D22_0%,#141417_58%,#0F0F11_100%)] dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.03)]"
+      >
+        {isExternalHttpUrl(customUrl) ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={customUrl}
+            alt={`Portrait of ${fullName}`}
+            width={1024}
+            height={1024}
+            loading="eager"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            className="h-full w-full select-none object-cover object-top"
+          />
+        ) : (
+          <Image
+            src={customUrl}
+            alt={`Portrait of ${fullName}`}
+            width={1024}
+            height={1024}
+            sizes="(max-width: 1024px) 100vw, 332px"
+            referrerPolicy="no-referrer"
+            priority
+            className="h-full w-full select-none object-cover object-top"
+          />
+        )}
+
+        {avatar.showSantaHatOnCustomPhoto ? (
+          <AvatarSantaHat
+            isWacky={false}
+            prefersReducedMotion={prefersReducedMotion}
+          />
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div style={{ perspective: 900 }}>
       <motion.button
@@ -201,7 +263,7 @@ export default function InteractiveAvatarPortrait() {
         onClick={handleTriggerWacky}
         onPointerMove={handleCardPointerMove}
         onPointerLeave={handleCardPointerLeave}
-        aria-label="Interactive 3D avatar portrait of Dominique Anton E. Valois — click for a quick surprise expression"
+        aria-label={`Interactive 3D avatar portrait of ${fullName} — click for a quick surprise expression`}
         aria-pressed={isWacky}
         data-testid="interactive-avatar-portrait"
         style={
@@ -228,8 +290,8 @@ export default function InteractiveAvatarPortrait() {
       >
         {/* Base Layer 1: Neutral No-Eyes Portrait (transparent WebP, preloaded, instant swap) */}
         <Image
-          src={PROFILE.portraitNoEyesSrc}
-          alt={PROFILE.portraitAlt}
+          src={portraitNoEyesSrc}
+          alt={portraitAlt}
           width={1024}
           height={1024}
           sizes="(max-width: 1024px) 100vw, 332px"
@@ -242,7 +304,7 @@ export default function InteractiveAvatarPortrait() {
 
         {/* Base Layer 2: Wacky Peace-Sign No-Eyes Portrait (transparent WebP, preloaded for zero-flicker flash) */}
         <Image
-          src={PROFILE.portraitWackyNoEyesSrc}
+          src={portraitWackyNoEyesSrc}
           alt=""
           aria-hidden="true"
           width={1024}

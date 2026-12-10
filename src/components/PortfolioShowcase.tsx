@@ -25,44 +25,58 @@ function subscribeUrlProject(callback: () => void) {
   };
 }
 
-function getUrlProjectSnapshot(): string | null {
-  return parseProjectSlugFromSearch(window.location.search, PROJECTS);
+function getRawUrlProjectSearchSnapshot(): string {
+  return window.location.search;
 }
 
-function getServerUrlProjectSnapshot(): string | null {
-  return null;
+function getServerUrlProjectSearchSnapshot(): string {
+  return '';
 }
 
-export default function PortfolioShowcase() {
+interface PortfolioShowcaseProps {
+  projects?: readonly ProjectItem[];
+}
+
+export default function PortfolioShowcase({
+  projects = PROJECTS,
+}: PortfolioShowcaseProps) {
   const [hasOpenedDrawer, setHasOpenedDrawer] = useState(false);
-  const activeSlug = useSyncExternalStore(
+  const rawSearch = useSyncExternalStore(
     subscribeUrlProject,
-    getUrlProjectSnapshot,
-    getServerUrlProjectSnapshot,
+    getRawUrlProjectSearchSnapshot,
+    getServerUrlProjectSearchSnapshot,
+  );
+
+  const activeSlug = useMemo(
+    () => parseProjectSlugFromSearch(rawSearch, projects),
+    [rawSearch, projects],
   );
 
   const activeProject = useMemo(
-    () => getProjectBySlug(PROJECTS, activeSlug),
-    [activeSlug],
+    () => getProjectBySlug(projects, activeSlug),
+    [projects, activeSlug],
   );
   const { previous, next } = useMemo(
     () =>
       activeProject
-        ? getAdjacentProjects(PROJECTS, activeProject.slug)
+        ? getAdjacentProjects(projects, activeProject.slug)
         : { previous: null, next: null },
-    [activeProject],
+    [projects, activeProject],
   );
 
-  const handleSelectProject = useCallback((project: ProjectItem) => {
-    setHasOpenedDrawer(true);
-    // Push when opening from closed so Back closes the drawer; replace when cycling inside
-    const currentSlug = parseProjectSlugFromSearch(
-      window.location.search,
-      PROJECTS,
-    );
-    const mode = currentSlug === null ? 'push' : 'replace';
-    syncProjectDrawerUrl(project.slug, mode);
-  }, []);
+  const handleSelectProject = useCallback(
+    (project: ProjectItem) => {
+      setHasOpenedDrawer(true);
+      // Push when opening from closed so Back closes the drawer; replace when cycling inside
+      const currentSlug = parseProjectSlugFromSearch(
+        window.location.search,
+        projects,
+      );
+      const mode = currentSlug === null ? 'push' : 'replace';
+      syncProjectDrawerUrl(project.slug, mode);
+    },
+    [projects],
+  );
 
   const handleCloseDrawer = useCallback(() => {
     syncProjectDrawerUrl(null, 'replace');
@@ -70,15 +84,15 @@ export default function PortfolioShowcase() {
 
   return (
     <>
-      {/* 02. Selected Work — Floating 3D-Bezel Studio Monitor (BloomHub + Klasik 3D + Lilo's Garden + aSEEt) */}
+      {/* 02. Selected Work — Floating 3D-Bezel Studio Monitor */}
       <StudioMonitorSection
-        projects={PROJECTS}
+        projects={projects}
         onSelect={handleSelectProject}
       />
 
-      {/* 03. Design & Editorial — Archival Light-Table (School Magazine, 3 Figma Studies & Frontend Prototype) */}
+      {/* 03. Design & Editorial — Archival Light-Table */}
       <DesignEditorialSection
-        projects={PROJECTS}
+        projects={projects}
         onSelect={handleSelectProject}
       />
 

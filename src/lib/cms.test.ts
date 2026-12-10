@@ -1,0 +1,311 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { CERTIFICATES } from '../data/certificates';
+import { PROJECTS } from '../data/projects';
+import {
+  CMS_UPLOAD_MAX_BYTES,
+  computeMissingSeedCounts,
+  getDefaultCmsProfile,
+  getDefaultSeedCertificates,
+  getDefaultSeedProjects,
+  isSafeMediaOrLinkUrl,
+  resolvePortfolioCmsDataFromRows,
+  sanitizeCertificatePayload,
+  sanitizeProfilePayload,
+  sanitizeProjectPayload,
+  sanitizeUploadFolder,
+  validateUploadFile,
+} from './cmsValidation';
+import { buildStudioMonitorChannels } from './studioMonitor';
+
+test('resolvePortfolioCmsDataFromRows falls back cleanly when all tables are empty', () => {
+  const result = resolvePortfolioCmsDataFromRows({
+    profileRow: null,
+    projectRows: [],
+    certificateRows: [],
+  });
+
+  assert.equal(result.sources.profile, 'fallback');
+  assert.equal(result.sources.projects, 'fallback');
+  assert.equal(result.sources.certificates, 'fallback');
+  assert.equal(result.profile.fullName, getDefaultCmsProfile().fullName);
+  assert.equal(result.projects.length, PROJECTS.length);
+  assert.equal(result.certificates.length, CERTIFICATES.length);
+  assert.equal(result.profile.avatar.mode, 'interactive_3d');
+  assert.equal(result.profile.avatar.showSantaHatOnCustomPhoto, false);
+});
+
+test('resolvePortfolioCmsDataFromRows merges partial Supabase tables and filters hidden records', () => {
+  const result = resolvePortfolioCmsDataFromRows({
+    profileRow: {
+      data: {
+        fullName: 'Anton Valois Live',
+        avatar: {
+          mode: 'custom_photo',
+          customAvatarUrl: 'https://example.supabase.co/storage/v1/object/public/portfolio-media/avatar/studio.webp',
+          showSantaHatOnCustomPhoto: true,
+        },
+      },
+    },
+    projectRows: [
+      {
+        id: 'proj-hidden',
+        section: 'client',
+        sort_order: 0,
+        is_visible: false,
+        data: { title: 'Hidden Client Work', slug: 'hidden-work', summary: 'Should be hidden from public.' },
+      },
+      {
+        id: 'proj-second',
+        section: 'client',
+        sort_order: 2,
+        is_visible: true,
+        data: { title: 'Second Visible', slug: 'second-visible', summary: 'Ordered second.' },
+      },
+      {
+        id: 'proj-first',
+        section: 'client',
+        sort_order: 1,
+        is_visible: true,
+        data: { title: 'First Visible', slug: 'first-visible', summary: 'Ordered first.' },
+      },
+    ],
+    certificateRows: [],
+  });
+
+  assert.equal(result.sources.profile, 'supabase');
+  assert.equal(result.sources.projects, 'supabase');
+  assert.equal(result.sources.certificates, 'fallback');
+  assert.equal(result.profile.fullName, 'Anton Valois Live');
+  assert.equal(result.profile.avatar.mode, 'custom_photo');
+  assert.equal(result.profile.avatar.showSantaHatOnCustomPhoto, true);
+  assert.equal(result.projects.length, 2);
+  assert.equal(result.projects[0].title, 'First Visible');
+  assert.equal(result.projects[0].index, '01');
+  assert.equal(result.projects[1].title, 'Second Visible');
+  assert.equal(result.projects[1].index, '02');
+  assert.equal(result.certificates.length, CERTIFICATES.length);
+});
+
+test('computeMissingSeedCounts detects missing defaults without counting already imported records', () => {
+  const allProjects = getDefaultSeedProjects();
+  const allCerts = getDefaultSeedCertificates();
+
+  const empty = computeMissingSeedCounts({
+    profileExists: false,
+    existingProjectIds: [],
+    existingCertificateIds: [],
+  });
+  assert.equal(empty.hasMissing, true);
+  assert.equal(empty.profile, 1);
+  assert.equal(empty.projects, allProjects.length);
+  assert.equal(empty.certificates, allCerts.length);
+
+  const partial = computeMissingSeedCounts({
+    profileExists: true,
+    existingProjectIds: [allProjects[0].id, allProjects[1].id],
+    existingCertificateIds: [allCerts[0].id],
+  });
+  assert.equal(partial.hasMissing, true);
+  assert.equal(partial.profile, 0);
+  assert.equal(partial.projects, allProjects.length - 2);
+  assert.equal(partial.certificates, allCerts.length - 1);
+
+  const complete = computeMissingSeedCounts({
+    profileExists: true,
+    existingProjectIds: allProjects.map((p) => p.id),
+    existingCertificateIds: allCerts.map((c) => c.id),
+  });
+  assert.equal(complete.hasMissing, false);
+  assert.equal(complete.profile, 0);
+  assert.equal(complete.projects, 0);
+  assert.equal(complete.certificates, 0);
+});
+
+test('validateUploadFile accepts valid WebP, PNG, JPEG, and PDF magic bytes and rejects spoofed or oversized files', () => {
+  const validPng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
+  const pngRes = validateUploadFile({
+    name: '../../weird folder/My Portrait!.PNG',
+    mimeType: 'image/png',
+    size: validPng.byteLength,
+    bytes: validPng,
+  });
+  assert.equal(pngRes.ok, true);
+  if (pngRes.ok) {
+    assert.equal(pngRes.file.extension, 'png');
+    assert.equal(pngRes.file.contentType, 'image/png');
+    assert.equal(pngRes.file.safeBaseName, 'my-portrait');
+  }
+
+  const validWebp = new Uint8Array([
+    0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+  ]);
+  assert.equal(
+    validateUploadFile({
+      name: 'cover.webp',
+      mimeType: 'image/webp',
+      size: validWebp.byteLength,
+      bytes: validWebp,
+    }).ok,
+    true,
+  );
+
+  const validJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+  assert.equal(
+    validateUploadFile({
+      name: 'photo.jpg',
+      mimeType: 'image/jpeg',
+      size: validJpeg.byteLength,
+      bytes: validJpeg,
+    }).ok,
+    true,
+  );
+
+  const validPdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
+  assert.equal(
+    validateUploadFile({
+      name: 'cert.pdf',
+      mimeType: 'application/pdf',
+      size: validPdf.byteLength,
+      bytes: validPdf,
+    }).ok,
+    true,
+  );
+
+  // Spoofed HTML disguised as PNG
+  const spoofed = new TextEncoder().encode('<script>alert(1)</script>');
+  assert.equal(
+    validateUploadFile({
+      name: 'evil.png',
+      mimeType: 'image/png',
+      size: spoofed.byteLength,
+      bytes: spoofed,
+    }).ok,
+    false,
+  );
+
+  // Disallowed SVG MIME
+  assert.equal(
+    validateUploadFile({
+      name: 'vector.svg',
+      mimeType: 'image/svg+xml',
+      size: spoofed.byteLength,
+      bytes: spoofed,
+    }).ok,
+    false,
+  );
+
+  // Exceeds 5 MB cap
+  assert.equal(
+    validateUploadFile({
+      name: 'huge.png',
+      mimeType: 'image/png',
+      size: CMS_UPLOAD_MAX_BYTES + 1,
+      bytes: validPng,
+    }).ok,
+    false,
+  );
+
+  // Folder sanitization blocks traversal
+  assert.equal(sanitizeUploadFolder('avatar'), 'avatar');
+  assert.equal(sanitizeUploadFolder('../etc'), 'media');
+  assert.equal(sanitizeUploadFolder('projects'), 'projects');
+});
+
+test('isSafeMediaOrLinkUrl allows safe http(s) and root-relative paths while blocking XSS schemes', () => {
+  assert.equal(isSafeMediaOrLinkUrl('https://example.com/file.webp'), true);
+  assert.equal(isSafeMediaOrLinkUrl('/assets/images/portrait.webp'), true);
+  assert.equal(isSafeMediaOrLinkUrl('javascript:alert(1)'), false);
+  assert.equal(isSafeMediaOrLinkUrl('data:text/html;base64,PHNjcmlwdD4='), false);
+  assert.equal(isSafeMediaOrLinkUrl('//evil.com/payload.png'), false);
+  assert.equal(isSafeMediaOrLinkUrl('/assets/../secret.txt'), false);
+  assert.equal(
+    isSafeMediaOrLinkUrl('/assets/local.png', { allowRelative: false }),
+    false,
+  );
+});
+
+test('payload sanitizers reject unsafe URLs and invalid metadata', () => {
+  const badProfile = sanitizeProfilePayload({
+    email: 'not-an-email',
+  });
+  assert.equal(badProfile.ok, false);
+
+  const badAvatarUrl = sanitizeProfilePayload({
+    avatar: {
+      mode: 'custom_photo',
+      customAvatarUrl: 'javascript:alert(1)',
+    },
+  });
+  assert.equal(badAvatarUrl.ok, false);
+
+  const badProject = sanitizeProjectPayload({
+    section: 'unknown',
+    data: { title: 'Test', summary: 'Long enough summary here.' },
+  });
+  assert.equal(badProject.ok, false);
+
+  const goodProject = sanitizeProjectPayload({
+    section: 'client',
+    sort_order: 3,
+    is_visible: true,
+    data: {
+      title: 'Custom Studio Build',
+      summary: 'A complete custom project created from the live CMS console.',
+      liveUrl: 'https://example.com',
+      crtDiskId: null,
+    },
+  });
+  assert.equal(goodProject.ok, true);
+
+  const goodCert = sanitizeCertificatePayload({
+    data: {
+      title: 'Systems Architecture Workshop',
+      issuer: 'University Tech Institute',
+      previewSrc: 'https://example.supabase.co/storage/v1/object/public/portfolio-media/certificates/sample.webp',
+      pdfSrc: 'https://example.supabase.co/storage/v1/object/public/portfolio-media/certificates/sample.pdf',
+    },
+  });
+  assert.equal(goodCert.ok, true);
+});
+
+test('buildStudioMonitorChannels dynamically includes CMS projects and omits CRT disk boot when unlinked', () => {
+  const defaultProjects = getDefaultSeedProjects().map((p) => p.data);
+  const customProject = {
+    ...defaultProjects[0],
+    id: 'project-new-cms',
+    slug: 'new-cms-project',
+    title: 'New CMS Project',
+    tier: 'hobbyist' as const,
+    crtDiskId: null,
+  };
+
+  const channels = buildStudioMonitorChannels([defaultProjects[0], customProject]);
+  assert.equal(channels.length, 2);
+  assert.equal(channels[0].heroDiskId, 'bloomhub-pos');
+  assert.equal(channels[1].heroDiskId, null);
+});
+
+test('all Pass 2 admin CMS API routes enforce requireAdminSession and no-store cache headers', () => {
+  const routeFiles = [
+    'app/api/admin/seed/route.ts',
+    'app/api/admin/profile/route.ts',
+    'app/api/admin/projects/route.ts',
+    'app/api/admin/certificates/route.ts',
+    'app/api/admin/upload/route.ts',
+  ];
+
+  for (const relPath of routeFiles) {
+    const content = fs.readFileSync(path.resolve(process.cwd(), relPath), 'utf8');
+    assert.ok(
+      content.includes('requireAdminSession'),
+      `${relPath} must call requireAdminSession()`,
+    );
+    assert.ok(
+      content.includes('no-store'),
+      `${relPath} must include no-store Cache-Control headers`,
+    );
+  }
+});

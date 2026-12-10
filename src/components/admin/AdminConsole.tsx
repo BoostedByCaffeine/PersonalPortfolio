@@ -1,18 +1,18 @@
 'use client';
 
 import {
+  ArrowRight,
   ArrowUpRight,
   Award,
   Check,
+  Database,
   Eye,
   EyeOff,
-  FileText,
   FolderKanban,
   LayoutDashboard,
   Loader2,
   LogOut,
   MessageSquareText,
-  Palette,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -24,12 +24,21 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CERTIFICATES } from '../../data/certificates';
-import { PROFILE, SKILL_ITEMS, TOOL_ITEMS } from '../../data/profile';
 import { PROJECTS } from '../../data/projects';
+import type {
+  AdminCmsSnapshot,
+  CmsCertificateRecord,
+  CmsProfileData,
+  CmsProjectRecord,
+} from '../../lib/cmsTypes';
+import { computeMissingSeedCounts } from '../../lib/cmsValidation';
 import { formatEditorialNoteDate } from '../../lib/notesValidation';
 import { formatEditorialVisitCount } from '../../lib/telemetry';
 import type { AdminVisitorNote } from '../../../app/api/admin/notes/route';
 import ThemeToggle from '../ThemeToggle';
+import BioAvatarEditor from './BioAvatarEditor';
+import CertificatesEditor from './CertificatesEditor';
+import ProjectsEditorialEditor from './ProjectsEditorialEditor';
 
 export interface AdminConfigDiagnostics {
   readonly adminAuthConfigured: boolean;
@@ -37,22 +46,23 @@ export interface AdminConfigDiagnostics {
   readonly supabaseKeyKind: 'service_role' | 'anon' | 'unknown';
   readonly authClientReady: boolean;
   readonly notesCountLoaded: boolean;
+  readonly cmsTablesReady: boolean;
 }
 
 export interface AdminConsoleProps {
   readonly adminEmail: string;
   readonly initialVisits: number | null;
   readonly initialNotes: readonly AdminVisitorNote[];
+  readonly initialCms: AdminCmsSnapshot;
   readonly diagnostics: AdminConfigDiagnostics;
 }
 
 type AdminTabId =
   | 'overview'
+  | 'notes'
   | 'bio'
   | 'projects'
-  | 'design'
-  | 'certificates'
-  | 'notes';
+  | 'certificates';
 
 type NotesFilter = 'all' | 'visible' | 'hidden';
 
@@ -63,10 +73,9 @@ const NAV_ITEMS: readonly {
 }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'notes', label: 'Notes Moderation', badge: 'LIVE' },
-  { id: 'bio', label: 'Bio & Avatar', badge: 'P2' },
-  { id: 'projects', label: 'Projects', badge: 'P2' },
-  { id: 'design', label: 'Design & Editorial', badge: 'P2' },
-  { id: 'certificates', label: 'Certificates', badge: 'P2' },
+  { id: 'bio', label: 'Bio & Avatar', badge: 'LIVE' },
+  { id: 'projects', label: 'Projects & Editorial', badge: 'LIVE' },
+  { id: 'certificates', label: 'Certificates', badge: 'LIVE' },
 ];
 
 function renderNavIcon(id: AdminTabId) {
@@ -77,8 +86,6 @@ function renderNavIcon(id: AdminTabId) {
       return <UserRound className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
     case 'projects':
       return <FolderKanban className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
-    case 'design':
-      return <Palette className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
     case 'certificates':
       return <Award className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
     case 'notes':
@@ -92,10 +99,15 @@ export default function AdminConsole({
   adminEmail,
   initialVisits,
   initialNotes,
+  initialCms,
   diagnostics,
 }: AdminConsoleProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<AdminTabId>('overview');
+  const [cms, setCms] = useState<AdminCmsSnapshot>(() => initialCms);
+  const [seeding, setSeeding] = useState(false);
+  const [seedNotice, setSeedNotice] = useState<string | null>(null);
+  const [seedError, setSeedError] = useState<string | null>(null);
   const [notes, setNotes] = useState<AdminVisitorNote[]>(() => [
     ...initialNotes,
   ]);
@@ -136,15 +148,147 @@ export default function AdminConsole({
     });
   }, [notes, notesFilter, searchQuery]);
 
-  const featuredAndLabProjects = useMemo(
-    () => PROJECTS.filter((p) => p.tier === 'major' || p.tier === 'hobbyist'),
+  const cmsCatalogStats = useMemo(() => {
+    const hasDbProjects = cms.projects.length > 0;
+    const clientCount = hasDbProjects
+      ? cms.projects.filter((p) => p.section === 'client').length
+      : PROJECTS.filter((p) => p.tier === 'major').length;
+    const hobbyistCount = hasDbProjects
+      ? cms.projects.filter((p) => p.section === 'hobbyist').length
+      : PROJECTS.filter((p) => p.tier === 'hobbyist').length;
+    const editorialCount = hasDbProjects
+      ? cms.projects.filter((p) => p.section === 'editorial').length
+      : PROJECTS.filter((p) => p.tier === 'design').length;
+    const totalProjects = hasDbProjects ? cms.projects.length : PROJECTS.length;
+    const totalCerts =
+      cms.certificates.length > 0 ? cms.certificates.length : CERTIFICATES.length;
+
+    return {
+      hasDbProjects,
+      hasDbCerts: cms.certificates.length > 0,
+      totalProjects,
+      monitorCount: clientCount + hobbyistCount,
+      editorialCount,
+      totalCerts,
+    };
+  }, [cms.certificates.length, cms.projects]);
+
+  const handleAuthExpired = useCallback(() => {
+    router.push('/');
+    router.refresh();
+  }, [router]);
+
+  const updateCmsWithRecomputedMissing = useCallback(
+    (updater: (prev: AdminCmsSnapshot) => AdminCmsSnapshot) => {
+      setCms((prev) => {
+        const next = updater(prev);
+        const missing = computeMissingSeedCounts({
+          profileExists: next.profileExistsInDb,
+          existingProjectIds: next.projects.map((p) => p.id),
+          existingCertificateIds: next.certificates.map((c) => c.id),
+        });
+        return {
+          ...next,
+          hasMissingSeedData: missing.hasMissing,
+          missingCounts: {
+            profile: missing.profile,
+            projects: missing.projects,
+            certificates: missing.certificates,
+          },
+        };
+      });
+    },
     [],
   );
 
-  const designProjects = useMemo(
-    () => PROJECTS.filter((p) => p.tier === 'design'),
-    [],
+  const handleProfileSaved = useCallback(
+    (updatedProfile: CmsProfileData) => {
+      updateCmsWithRecomputedMissing((prev) => ({
+        ...prev,
+        profile: updatedProfile,
+        profileExistsInDb: true,
+        cmsTablesReady: true,
+      }));
+    },
+    [updateCmsWithRecomputedMissing],
   );
+
+  const handleProjectsChange = useCallback(
+    (nextProjects: CmsProjectRecord[]) => {
+      updateCmsWithRecomputedMissing((prev) => ({
+        ...prev,
+        projects: nextProjects,
+        cmsTablesReady: true,
+      }));
+    },
+    [updateCmsWithRecomputedMissing],
+  );
+
+  const handleCertificatesChange = useCallback(
+    (nextCertificates: CmsCertificateRecord[]) => {
+      updateCmsWithRecomputedMissing((prev) => ({
+        ...prev,
+        certificates: nextCertificates,
+        cmsTablesReady: true,
+      }));
+    },
+    [updateCmsWithRecomputedMissing],
+  );
+
+  const handleSeedPortfolio = useCallback(async () => {
+    if (seeding || !diagnostics.supabaseConfigured) return;
+    setSeeding(true);
+    setSeedNotice(null);
+    setSeedError(null);
+
+    try {
+      const res = await fetch('/api/admin/seed', {
+        method: 'POST',
+      });
+
+      if (res.status === 401) {
+        handleAuthExpired();
+        return;
+      }
+
+      const payload = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        inserted?: { profile: number; projects: number; certificates: number };
+        snapshot?: AdminCmsSnapshot;
+        error?: string;
+        hint?: string;
+      };
+
+      if (!res.ok || !payload.ok) {
+        setSeedError(
+          payload.hint
+            ? `${payload.error ?? 'Import failed.'} ${payload.hint}`
+            : (payload.error ?? 'Import failed.'),
+        );
+        return;
+      }
+
+      if (payload.snapshot) {
+        setCms(payload.snapshot);
+      }
+
+      const ins = payload.inserted ?? {
+        profile: 0,
+        projects: 0,
+        certificates: 0,
+      };
+      const totalInserted = ins.profile + ins.projects + ins.certificates;
+      setSeedNotice(
+        totalInserted > 0
+          ? `Imported ${ins.profile} profile, ${ins.projects} projects, and ${ins.certificates} certificates into Supabase (existing edits preserved).`
+          : 'All default portfolio records are already present in Supabase.',
+      );
+    } catch {
+      setSeedError('Network error while importing portfolio data.');
+    } finally {
+      setSeeding(false);
+    }
+  }, [diagnostics.supabaseConfigured, handleAuthExpired, seeding]);
 
   const handleSignOut = useCallback(async () => {
     if (signingOut) return;
@@ -309,6 +453,15 @@ export default function AdminConsole({
       ok: diagnostics.authClientReady,
       detail: diagnostics.authClientReady ? 'Ready' : 'Unavailable',
     },
+    {
+      label: 'Pass 2 CMS Tables (portfolio_profile, projects, certificates)',
+      ok: cms.cmsTablesReady,
+      detail: cms.cmsTablesReady
+        ? cms.hasMissingSeedData
+          ? 'Ready (Unseeded defaults available)'
+          : 'Ready & Synced'
+        : 'Run supabase/schema.sql',
+    },
   ];
 
   return (
@@ -363,7 +516,7 @@ export default function AdminConsole({
         <aside className="border-b border-[#E4E4E7] bg-[#F6F5F2] dark:border-[#27272A] dark:bg-[#0F0F11] lg:min-h-[calc(100vh-3.5rem)] lg:border-r lg:border-b-0">
           <div className="hidden border-b border-[#E4E4E7] px-5 py-4 dark:border-[#27272A] lg:block">
             <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A] dark:text-[#A1A1AA]">
-              PASS 01 // CONSOLE SHELL
+              STUDIO CMS // LIVE
             </p>
             <p className="mt-1 font-mono text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
               2FA Verified · Zero-3D Mode
@@ -432,6 +585,65 @@ export default function AdminConsole({
                 </button>
               </div>
 
+              {/* One-Click Portfolio Data Importer Banner (Insert Missing Only) */}
+              {diagnostics.supabaseConfigured && cms.hasMissingSeedData ? (
+                <section className="flex flex-col gap-4 border border-[#09090B] bg-white p-5 sm:flex-row sm:items-center sm:justify-between dark:border-[#FAFAFA] dark:bg-[#141417]">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#09090B] dark:text-[#FAFAFA]">
+                      <Database className="h-3.5 w-3.5" strokeWidth={1.7} />
+                      <span>One-Click Portfolio Seeder</span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
+                      Missing default records detected ({cms.missingCounts.profile}{' '}
+                      profile, {cms.missingCounts.projects} projects,{' '}
+                      {cms.missingCounts.certificates} certificates). Importing
+                      inserts missing records only and never overwrites existing
+                      edits.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleSeedPortfolio}
+                    disabled={seeding}
+                    className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 border border-[#09090B] bg-[#09090B] px-4 font-mono text-xs font-medium text-white transition-colors hover:bg-[#27272A] disabled:opacity-50 dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
+                  >
+                    {seeding ? (
+                      <Loader2
+                        className="h-3.5 w-3.5 animate-spin"
+                        strokeWidth={1.7}
+                      />
+                    ) : (
+                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.7} />
+                    )}
+                    <span>
+                      {seeding
+                        ? 'Importing...'
+                        : 'Import Current Portfolio Data'}
+                    </span>
+                  </button>
+                </section>
+              ) : null}
+
+              {seedNotice ? (
+                <p
+                  role="status"
+                  className="flex items-center gap-2 border border-[#D4D4D8] bg-white px-4 py-2.5 font-mono text-xs text-[#18181B] dark:border-[#27272A] dark:bg-[#141417] dark:text-[#E4E4E7]"
+                >
+                  <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />
+                  <span>{seedNotice}</span>
+                </p>
+              ) : null}
+
+              {seedError ? (
+                <p
+                  role="alert"
+                  className="border border-[#09090B] bg-[#09090B]/[0.05] px-4 py-2.5 font-mono text-xs text-[#09090B] dark:border-[#FAFAFA] dark:bg-[#FAFAFA]/[0.07] dark:text-[#FAFAFA]"
+                >
+                  {seedError}
+                </p>
+              ) : null}
+
               {/* KPI Grid */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <div className="border border-[#E4E4E7] bg-white p-5 dark:border-[#27272A] dark:bg-[#141417]">
@@ -467,11 +679,12 @@ export default function AdminConsole({
                     Portfolio Catalog
                   </p>
                   <p className="mt-3 font-mono text-3xl font-medium tabular-nums text-[#09090B] dark:text-[#FAFAFA]">
-                    {PROJECTS.length}
+                    {cmsCatalogStats.totalProjects}
                   </p>
                   <p className="mt-2 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                    {featuredAndLabProjects.length} monitor ·{' '}
-                    {designProjects.length} editorial
+                    {cmsCatalogStats.monitorCount} monitor ·{' '}
+                    {cmsCatalogStats.editorialCount} editorial (
+                    {cmsCatalogStats.hasDbProjects ? 'live' : 'fallback'})
                   </p>
                 </div>
 
@@ -480,10 +693,11 @@ export default function AdminConsole({
                     E-Certificates
                   </p>
                   <p className="mt-3 font-mono text-3xl font-medium tabular-nums text-[#09090B] dark:text-[#FAFAFA]">
-                    {CERTIFICATES.length}
+                    {cmsCatalogStats.totalCerts}
                   </p>
                   <p className="mt-2 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                    {SKILL_ITEMS.length} skills · {TOOL_ITEMS.length} tools
+                    {cms.profile.skills.length} skills · {cms.profile.tools.length}{' '}
+                    tools ({cmsCatalogStats.hasDbCerts ? 'live' : 'fallback'})
                   </p>
                 </div>
               </div>
@@ -726,152 +940,31 @@ export default function AdminConsole({
               )}
             </div>
           ) : activeTab === 'bio' ? (
-            <PlaceholderSection
-              eyebrow="PASS 02 // QUEUED EDITOR"
-              title="Bio & Avatar"
-              description="Live Supabase profile editing, avatar upload, and stack management will activate in Pass 2. Current static source snapshot:"
-            >
-              <div className="space-y-4 border border-[#E4E4E7] bg-white p-5 dark:border-[#27272A] dark:bg-[#141417]">
-                <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A]">
-                    Full Name &amp; Role
-                  </p>
-                  <p className="mt-1 font-medium text-sm text-[#09090B] dark:text-[#FAFAFA]">
-                    {PROFILE.fullName}
-                  </p>
-                  <p className="mt-0.5 font-mono text-xs text-[#52525B] dark:text-[#A1A1AA]">
-                    {PROFILE.role}
-                  </p>
-                </div>
-                <div className="border-t border-[#E4E4E7] pt-4 dark:border-[#27272A]">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A]">
-                    Current Bio Copy
-                  </p>
-                  <p className="mt-1.5 text-sm leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
-                    {PROFILE.bio}
-                  </p>
-                </div>
-              </div>
-            </PlaceholderSection>
+            <BioAvatarEditor
+              key={cms.profileExistsInDb ? 'profile-live' : 'profile-fallback'}
+              profile={cms.profile}
+              profileExistsInDb={cms.profileExistsInDb}
+              supabaseConfigured={diagnostics.supabaseConfigured}
+              onSaved={handleProfileSaved}
+              onAuthExpired={handleAuthExpired}
+            />
           ) : activeTab === 'projects' ? (
-            <PlaceholderSection
-              eyebrow="PASS 02 // QUEUED EDITOR"
-              title="Projects"
-              description="Full CRUD management for Studio Monitor flagship and hobbyist channels will activate in Pass 2. Active entries:"
-            >
-              <div className="divide-y divide-[#E4E4E7] border border-[#E4E4E7] bg-white dark:divide-[#27272A] dark:border-[#27272A] dark:bg-[#141417]">
-                {featuredAndLabProjects.map((project, idx) => (
-                  <div
-                    key={project.slug}
-                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5"
-                  >
-                    <div>
-                      <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#71717A]">
-                        CH 0{idx + 1} · {project.tier}
-                      </p>
-                      <p className="mt-0.5 text-sm font-medium text-[#09090B] dark:text-[#FAFAFA]">
-                        {project.title}
-                      </p>
-                    </div>
-                    <span className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
-                      {project.liveStatusLabel ?? project.slug}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </PlaceholderSection>
-          ) : activeTab === 'design' ? (
-            <PlaceholderSection
-              eyebrow="PASS 02 // QUEUED EDITOR"
-              title="Design & Editorial"
-              description="Archival Light-Table gallery items and contact-sheet metadata editing will activate in Pass 2. Active frames:"
-            >
-              <div className="divide-y divide-[#E4E4E7] border border-[#E4E4E7] bg-white dark:divide-[#27272A] dark:border-[#27272A] dark:bg-[#141417]">
-                {designProjects.map((project, idx) => (
-                  <div
-                    key={project.slug}
-                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5"
-                  >
-                    <div>
-                      <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#71717A]">
-                        FRAME 0{idx + 1}A · {project.designCategory ?? 'editorial'}
-                      </p>
-                      <p className="mt-0.5 text-sm font-medium text-[#09090B] dark:text-[#FAFAFA]">
-                        {project.title}
-                      </p>
-                    </div>
-                    <span className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
-                      {project.liveStatusLabel ?? project.slug}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </PlaceholderSection>
+            <ProjectsEditorialEditor
+              projects={cms.projects}
+              supabaseConfigured={diagnostics.supabaseConfigured}
+              onProjectsChange={handleProjectsChange}
+              onAuthExpired={handleAuthExpired}
+            />
           ) : (
-            <PlaceholderSection
-              eyebrow="PASS 02 // QUEUED EDITOR"
-              title="Certificates"
-              description="E-Certificate PDF/preview uploads and issuer records will activate in Pass 2. Current archived certificates:"
-            >
-              <div className="divide-y divide-[#E4E4E7] border border-[#E4E4E7] bg-white dark:divide-[#27272A] dark:border-[#27272A] dark:bg-[#141417]">
-                {CERTIFICATES.map((cert) => (
-                  <div
-                    key={cert.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5"
-                  >
-                    <div className="flex items-start gap-3">
-                      <FileText
-                        className="mt-0.5 h-4 w-4 shrink-0 text-[#71717A]"
-                        strokeWidth={1.6}
-                      />
-                      <div>
-                        <p className="text-sm font-medium text-[#09090B] dark:text-[#FAFAFA]">
-                          {cert.shortTitle}
-                        </p>
-                        <p className="mt-0.5 font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
-                          {cert.issuer} · {cert.dateIssued}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="font-mono text-[10.5px] text-[#71717A]">
-                      #{cert.index}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </PlaceholderSection>
+            <CertificatesEditor
+              certificates={cms.certificates}
+              supabaseConfigured={diagnostics.supabaseConfigured}
+              onCertificatesChange={handleCertificatesChange}
+              onAuthExpired={handleAuthExpired}
+            />
           )}
         </main>
       </div>
-    </div>
-  );
-}
-
-function PlaceholderSection({
-  eyebrow,
-  title,
-  description,
-  children,
-}: {
-  readonly eyebrow: string;
-  readonly title: string;
-  readonly description: string;
-  readonly children: React.ReactNode;
-}) {
-  return (
-    <div className="space-y-6">
-      <div className="border-b border-[#E4E4E7] pb-5 dark:border-[#27272A]">
-        <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#71717A] dark:text-[#A1A1AA]">
-          {eyebrow}
-        </p>
-        <h1 className="mt-1.5 font-serif text-3xl font-normal tracking-tight text-[#09090B] dark:text-[#FAFAFA]">
-          {title}
-        </h1>
-        <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-[#71717A] dark:text-[#A1A1AA]">
-          {description}
-        </p>
-      </div>
-      {children}
     </div>
   );
 }

@@ -9,23 +9,26 @@ import SiteHeader from '@/src/components/SiteHeader';
 import WittyExperienceController from '@/src/components/WittyExperienceController';
 import WorkbenchNotesSection from '@/src/components/WorkbenchNotesSection';
 import WorkflowSection from '@/src/components/WorkflowSection';
+import { getPortfolioCmsData } from '@/src/lib/cmsData';
 
-export default function HomePage() {
+export default async function HomePage() {
+  const cms = await getPortfolioCmsData();
+
   return (
     <PortfolioTelemetryProvider>
       <div className="min-h-screen overflow-x-clip bg-[#FAFAFA] text-[#18181B] transition-colors duration-200 dark:bg-[#09090B] dark:text-[#E4E4E7]">
         <SiteHeader />
         <SiteBackdrop />
         <main>
-          <HeroSection />
+          <HeroSection profile={cms.profile} />
           <div className="relative z-10">
-            <PortfolioShowcase />
-            <WorkflowSection />
-            <CertificatesSection />
+            <PortfolioShowcase projects={cms.projects} />
+            <WorkflowSection profile={cms.profile} />
+            <CertificatesSection certificates={cms.certificates} />
             <WorkbenchNotesSection />
           </div>
         </main>
-        <SiteFooter />
+        <SiteFooter profile={cms.profile} />
         <RocketScrollTop />
         <WittyExperienceController />
       </div>

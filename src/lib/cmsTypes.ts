@@ -1,0 +1,89 @@
+import type { CertificateItem } from '../data/certificates';
+import type { ContactLinkItem, SkillItem, ToolItem } from '../data/profile';
+import type { ProjectItem } from '../data/projects';
+
+export type AvatarMode = 'interactive_3d' | 'custom_photo';
+
+export interface CmsAvatarConfig {
+  mode: AvatarMode;
+  customAvatarUrl: string | null;
+  showSantaHatOnCustomPhoto: boolean;
+}
+
+export interface CmsProfileData {
+  fullName: string;
+  shortName: string;
+  age: number;
+  degree: string;
+  degreeShort: string;
+  university: string;
+  universityShort: string;
+  role: string;
+  email: string;
+  githubUsername: string;
+  heroHeadlinePrefix: string;
+  heroHeadlineEmphasis: string;
+  heroHeadlineSuffix: string;
+  heroFocusSummary: string;
+  bioHeadline: string;
+  bio: string;
+  workflowHeading: string;
+  workflowCopy: string;
+  philosophyHeading: string;
+  philosophyCopy: string;
+  contactHeadline: string;
+  portraitSrc: string;
+  portraitNoEyesSrc: string;
+  portraitWackyNoEyesSrc: string;
+  portraitAlt: string;
+  avatar: CmsAvatarConfig;
+  skills: SkillItem[];
+  tools: ToolItem[];
+  contactLinks: ContactLinkItem[];
+}
+
+export type CmsProjectSection = 'client' | 'hobbyist' | 'editorial';
+
+export interface CmsProjectRecord {
+  id: string;
+  section: CmsProjectSection;
+  sort_order: number;
+  is_visible: boolean;
+  data: ProjectItem;
+  updated_at?: string;
+}
+
+export interface CmsCertificateRecord {
+  id: string;
+  sort_order: number;
+  is_visible: boolean;
+  data: CertificateItem;
+  updated_at?: string;
+}
+
+export interface PortfolioCmsSources {
+  profile: 'supabase' | 'fallback';
+  projects: 'supabase' | 'fallback';
+  certificates: 'supabase' | 'fallback';
+}
+
+export interface PortfolioCmsData {
+  profile: CmsProfileData;
+  projects: ProjectItem[];
+  certificates: CertificateItem[];
+  sources: PortfolioCmsSources;
+}
+
+export interface AdminCmsSnapshot {
+  profile: CmsProfileData;
+  profileExistsInDb: boolean;
+  projects: CmsProjectRecord[];
+  certificates: CmsCertificateRecord[];
+  hasMissingSeedData: boolean;
+  missingCounts: {
+    profile: number;
+    projects: number;
+    certificates: number;
+  };
+  cmsTablesReady: boolean;
+}

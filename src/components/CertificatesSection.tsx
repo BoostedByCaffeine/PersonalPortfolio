@@ -18,6 +18,7 @@ import {
   getCertificateById,
   resolveCertificatePdfHref,
 } from '../lib/certificates';
+import { isExternalHttpUrl } from '../lib/cmsValidation';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import { CERTIFICATE_QUIPS } from '../lib/witty';
 import EditorialReveal, {
@@ -25,16 +26,22 @@ import EditorialReveal, {
   KineticSectionNumber,
 } from './EditorialReveal';
 
-export default function CertificatesSection() {
+interface CertificatesSectionProps {
+  certificates?: readonly CertificateItem[];
+}
+
+export default function CertificatesSection({
+  certificates = CERTIFICATES,
+}: CertificatesSectionProps) {
   const prefersReducedMotion = useSafeReducedMotion();
   const [activeId, setActiveId] = useState<string | null>(null);
 
   const activeCertificate: CertificateItem | null = getCertificateById(
-    CERTIFICATES,
+    certificates,
     activeId,
   );
   const { previous, next } = activeCertificate
-    ? getAdjacentCertificates(CERTIFICATES, activeCertificate.id)
+    ? getAdjacentCertificates(certificates, activeCertificate.id)
     : { previous: null, next: null };
 
   const handleClose = useCallback(() => {
@@ -101,7 +108,7 @@ export default function CertificatesSection() {
             </div>
             <EditorialReveal delay={0.08} yOffset={10}>
               <p className="font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                {CERTIFICATES.length} verified DICT credentials
+                {certificates.length} verified credentials
               </p>
             </EditorialReveal>
           </div>
@@ -126,7 +133,7 @@ export default function CertificatesSection() {
           </div>
 
           <ul className="divide-y divide-[#E4E4E7] dark:divide-[#27272A]">
-            {CERTIFICATES.map((cert) => {
+            {certificates.map((cert) => {
               const pdfHref = resolveCertificatePdfHref(cert);
               return (
                 <li
@@ -257,7 +264,7 @@ export default function CertificatesSection() {
                 <div className="flex min-w-0 items-baseline gap-3">
                   <span className="shrink-0 font-mono text-xs tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
                     {activeCertificate.index} /{' '}
-                    {String(CERTIFICATES.length).padStart(2, '0')}
+                    {String(certificates.length).padStart(2, '0')}
                   </span>
                   <h3
                     id="certificate-lightbox-title"
@@ -301,15 +308,38 @@ export default function CertificatesSection() {
               {/* High-Resolution Certificate Plate */}
               <div className="flex-1 overflow-y-auto">
                 <div className="flex items-center justify-center bg-[#F4F4F5] p-4 dark:bg-[#09090B] sm:p-6">
-                  <Image
-                    src={activeCertificate.previewSrc}
-                    alt={activeCertificate.alt}
-                    width={activeCertificate.previewWidth}
-                    height={activeCertificate.previewHeight}
-                    sizes="(max-width: 1024px) 95vw, 960px"
-                    referrerPolicy="no-referrer"
-                    className="max-h-[58vh] w-auto border border-[#E4E4E7] bg-white object-contain shadow-sm dark:border-[#27272A]"
-                  />
+                  {activeCertificate.previewSrc ? (
+                    isExternalHttpUrl(activeCertificate.previewSrc) ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={activeCertificate.previewSrc}
+                        alt={activeCertificate.alt}
+                        width={activeCertificate.previewWidth}
+                        height={activeCertificate.previewHeight}
+                        referrerPolicy="no-referrer"
+                        className="max-h-[58vh] w-auto border border-[#E4E4E7] bg-white object-contain shadow-sm dark:border-[#27272A]"
+                      />
+                    ) : (
+                      <Image
+                        src={activeCertificate.previewSrc}
+                        alt={activeCertificate.alt}
+                        width={activeCertificate.previewWidth}
+                        height={activeCertificate.previewHeight}
+                        sizes="(max-width: 1024px) 95vw, 960px"
+                        referrerPolicy="no-referrer"
+                        className="max-h-[58vh] w-auto border border-[#E4E4E7] bg-white object-contain shadow-sm dark:border-[#27272A]"
+                      />
+                    )
+                  ) : (
+                    <div className="flex min-h-[220px] w-full max-w-xl flex-col items-center justify-center border border-[#E4E4E7] bg-white p-8 text-center dark:border-[#27272A] dark:bg-[#111113]">
+                      <p className="font-mono text-xs text-[#71717A] dark:text-[#A1A1AA]">
+                        PDF Document Credential
+                      </p>
+                      <p className="mt-2 font-serif text-base text-[#09090B] dark:text-[#FAFAFA]">
+                        {activeCertificate.title}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 {/* Verified Metadata & PDF Actions */}
