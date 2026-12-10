@@ -8,22 +8,83 @@ import {
   type MouseEvent,
 } from 'react';
 import { AnimatePresence, motion, useScroll } from 'motion/react';
+import {
+  dispatchStudioMonitorSelect,
+  STUDIO_MONITOR_ACTIVE_CHANNEL_EVENT,
+  type StudioChannelGroup,
+  type StudioChannelSlug,
+  type StudioMonitorActiveChannelDetail,
+} from '../lib/studioMonitor';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import BrandMark from './BrandMark';
 import { EDITORIAL_EASE } from './EditorialReveal';
 import ThemeToggle from './ThemeToggle';
 import WinterToggle from './WinterToggle';
 
-const NAV_LINKS = [
-  { id: 'work', label: 'Work', href: '#work' },
-  { id: 'projects', label: 'Projects', href: '#projects' },
-  { id: 'design', label: 'Design', href: '#design' },
-  { id: 'bio', label: 'Bio', href: '#bio' },
-  { id: 'certificates', label: 'Certificates', href: '#certificates' },
-  { id: 'notes', label: 'Notes', href: '#notes' },
+interface NavLinkItem {
+  id: 'work' | 'projects' | 'design' | 'bio' | 'certificates' | 'notes';
+  label: string;
+  href: string;
+  sectionNumber: string;
+  scrollTargetId: 'work' | 'design' | 'bio' | 'certificates' | 'notes';
+  monitorSlug?: StudioChannelSlug;
+}
+
+const NAV_LINKS: readonly NavLinkItem[] = [
+  {
+    id: 'work',
+    label: 'Work',
+    href: '#work',
+    sectionNumber: '02',
+    scrollTargetId: 'work',
+    monitorSlug: 'bloomhub',
+  },
+  {
+    id: 'projects',
+    label: 'Projects',
+    href: '#projects',
+    sectionNumber: '02',
+    scrollTargetId: 'work',
+    monitorSlug: 'klasik-3d',
+  },
+  {
+    id: 'design',
+    label: 'Design',
+    href: '#design',
+    sectionNumber: '03',
+    scrollTargetId: 'design',
+  },
+  {
+    id: 'bio',
+    label: 'Bio',
+    href: '#bio',
+    sectionNumber: '04',
+    scrollTargetId: 'bio',
+  },
+  {
+    id: 'certificates',
+    label: 'Certificates',
+    href: '#certificates',
+    sectionNumber: '05',
+    scrollTargetId: 'certificates',
+  },
+  {
+    id: 'notes',
+    label: 'Notes',
+    href: '#notes',
+    sectionNumber: '06',
+    scrollTargetId: 'notes',
+  },
 ] as const;
 
-type NavSectionId = (typeof NAV_LINKS)[number]['id'];
+type ObservedSectionId = NavLinkItem['scrollTargetId'];
+const OBSERVED_SECTION_IDS: readonly ObservedSectionId[] = [
+  'work',
+  'design',
+  'bio',
+  'certificates',
+  'notes',
+];
 
 const HEADER_COMPRESS_THRESHOLD = 120;
 
@@ -46,7 +107,10 @@ export default function SiteHeader() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [brandHovered, setBrandHovered] = useState(false);
   const [brandFocused, setBrandFocused] = useState(false);
-  const [activeSection, setActiveSection] = useState<NavSectionId | null>(null);
+  const [observedSection, setObservedSection] =
+    useState<ObservedSectionId | null>(null);
+  const [monitorGroup, setMonitorGroup] =
+    useState<StudioChannelGroup>('client-flagship');
 
   const isCompressed = useSyncExternalStore(
     subscribeScroll,
@@ -79,6 +143,27 @@ export default function SiteHeader() {
     };
   }, [mobileMenuOpen]);
 
+  // Sync active Studio Monitor channel group so scroll-spy distinguishes Work vs Projects
+  useEffect(() => {
+    const handleMonitorChannelChange = (event: Event) => {
+      const detail = (event as CustomEvent<StudioMonitorActiveChannelDetail>)
+        .detail;
+      if (detail?.group) {
+        setMonitorGroup(detail.group);
+      }
+    };
+    window.addEventListener(
+      STUDIO_MONITOR_ACTIVE_CHANNEL_EVENT,
+      handleMonitorChannelChange,
+    );
+    return () => {
+      window.removeEventListener(
+        STUDIO_MONITOR_ACTIVE_CHANNEL_EVENT,
+        handleMonitorChannelChange,
+      );
+    };
+  }, []);
+
   // Scroll-spy syncing top navigation anchor highlight with work-first sections
   useEffect(() => {
     if (
@@ -88,19 +173,18 @@ export default function SiteHeader() {
       return;
     }
 
-    const sectionIds = NAV_LINKS.map((link) => link.id);
-    const elements = sectionIds
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => el !== null);
+    const elements = OBSERVED_SECTION_IDS.map((id) =>
+      document.getElementById(id),
+    ).filter((el): el is HTMLElement => el !== null);
 
     if (elements.length === 0) return;
 
-    const visibleSet = new Set<NavSectionId>();
+    const visibleSet = new Set<ObservedSectionId>();
 
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          const id = entry.target.id as NavSectionId;
+          const id = entry.target.id as ObservedSectionId;
           if (entry.isIntersecting) {
             visibleSet.add(id);
           } else {
@@ -109,13 +193,15 @@ export default function SiteHeader() {
         });
 
         if (window.scrollY < 160) {
-          setActiveSection(null);
+          setObservedSection(null);
           return;
         }
 
-        const firstVisible = sectionIds.find((id) => visibleSet.has(id));
+        const firstVisible = OBSERVED_SECTION_IDS.find((id) =>
+          visibleSet.has(id),
+        );
         if (firstVisible) {
-          setActiveSection(firstVisible);
+          setObservedSection(firstVisible);
         }
       },
       {
@@ -128,7 +214,7 @@ export default function SiteHeader() {
 
     const handleTopCheck = () => {
       if (window.scrollY < 160) {
-        setActiveSection(null);
+        setObservedSection(null);
       }
     };
     window.addEventListener('scroll', handleTopCheck, { passive: true });
@@ -139,23 +225,39 @@ export default function SiteHeader() {
     };
   }, []);
 
+  const activeNavId: NavLinkItem['id'] | null =
+    observedSection === 'work'
+      ? monitorGroup === 'hobbyist-lab'
+        ? 'projects'
+        : 'work'
+      : observedSection;
+
   const barTransition = prefersReducedMotion
     ? { duration: 0 }
     : { duration: 0.24, ease: EDITORIAL_EASE };
 
-  const handleMobileNavClick = (
+  const scrollToNavLink = (
     event: MouseEvent<HTMLAnchorElement>,
-    sectionId: NavSectionId,
-    href: string,
+    link: NavLinkItem,
+    closeMobileDrawer: boolean,
   ) => {
     event.preventDefault();
-    setMobileMenuOpen(false);
-    setActiveSection(sectionId);
+    if (closeMobileDrawer) {
+      setMobileMenuOpen(false);
+    }
 
-    const targetEl = document.getElementById(sectionId);
+    if (link.monitorSlug) {
+      dispatchStudioMonitorSelect(link.monitorSlug);
+      setMonitorGroup(
+        link.monitorSlug === 'bloomhub' ? 'client-flagship' : 'hobbyist-lab',
+      );
+    }
+    setObservedSection(link.scrollTargetId);
+
+    const targetEl = document.getElementById(link.scrollTargetId);
     if (!targetEl) {
       try {
-        window.history.replaceState(null, '', href);
+        window.history.replaceState(null, '', link.href);
       } catch {
         // Ignore restricted history environments
       }
@@ -172,7 +274,7 @@ export default function SiteHeader() {
     );
 
     try {
-      window.history.replaceState(null, '', href);
+      window.history.replaceState(null, '', link.href);
     } catch {
       // Ignore restricted history environments
     }
@@ -242,11 +344,12 @@ export default function SiteHeader() {
           className="hidden items-center gap-7 md:flex lg:gap-8"
         >
           {NAV_LINKS.map((link, idx) => {
-            const isActive = activeSection === link.id;
+            const isActive = activeNavId === link.id;
             return (
               <motion.a
                 key={link.href}
                 href={link.href}
+                onClick={(event) => scrollToNavLink(event, link, false)}
                 aria-current={isActive ? 'location' : undefined}
                 initial={prefersReducedMotion ? false : { opacity: 0, y: -6 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -358,15 +461,13 @@ export default function SiteHeader() {
           >
             <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6">
               <ul className="divide-y divide-[#E4E4E7]/75 dark:divide-[#27272A]/75">
-                {NAV_LINKS.map((link, idx) => {
-                  const isActive = activeSection === link.id;
+                {NAV_LINKS.map((link) => {
+                  const isActive = activeNavId === link.id;
                   return (
                     <li key={link.href}>
                       <a
                         href={link.href}
-                        onClick={(event) =>
-                          handleMobileNavClick(event, link.id, link.href)
-                        }
+                        onClick={(event) => scrollToNavLink(event, link, true)}
                         aria-current={isActive ? 'location' : undefined}
                         className={`flex min-h-11 touch-manipulation items-center justify-between py-2 text-sm font-medium transition-colors duration-150 ${
                           isActive
@@ -376,7 +477,7 @@ export default function SiteHeader() {
                       >
                         <span>{link.label}</span>
                         <span className="font-mono text-[11px] tabular-nums text-[#A1A1AA] dark:text-[#71717A]">
-                          0{idx + 2}
+                          {link.sectionNumber}
                         </span>
                       </a>
                     </li>

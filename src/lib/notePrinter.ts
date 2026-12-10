@@ -84,9 +84,21 @@ export const NOTE_STOCK_CACHE_MAX_ENTRIES = 32;
 export const PRINTER_MAX_TRIANGLE_BUDGET = 450;
 // Exact triangle sum of WorkbenchPrinter3D procedural geometry:
 // plinth(12) + chassis(108) + deck(12) + slotRails(48) + slotCavity(2) + tearBar(40)
-// + roller(24) + badge(12) + feedKey(12) + ledBezel(40) + ledCore(10) + paperSlip(20) + contactShadow(2) = 342
-export const PRINTER_ESTIMATED_TRIANGLES = 342;
+// + roller(24) + badge(12) + feedKeyCollar(12) + feedKey(12) + ledBezel(40) + ledCore(10)
+// + paperSlip(20) + contactShadow(2) = 354 (hit proxy uses material.visible = false: 0 GPU tris)
+export const PRINTER_ESTIMATED_TRIANGLES = 354;
 export const PRINTER_DPR_CAP = 1.5;
+
+// Scroll-driven 3D staging & direct hardware interaction parameters
+export const PRINTER_ENTRY_YAW_DEG = 28;
+export const PRINTER_HERO_YAW_DEG = 6;
+export const PRINTER_ENTRY_PITCH_DEG = 7.5;
+export const PRINTER_HERO_PITCH_DEG = 2;
+export const PRINTER_MAX_DRAG_DEG = 35;
+export const PRINTER_CLICK_DRAG_THRESHOLD_PX = 6;
+export const PRINTER_BUTTON_PRESS_MS = 210;
+
+const DEG_TO_RAD = Math.PI / 180;
 
 // 3-Stage FLIP Print, Tear & Pin timings
 export const PRINT_FEED_DURATION_MS = 750;
@@ -113,6 +125,160 @@ export function isPaperStockId(value: unknown): value is PaperStockId {
     typeof value === 'string' &&
     (ARCHIVAL_PAPER_STOCK_IDS as readonly string[]).includes(value)
   );
+}
+
+/**
+ * Cycles sequentially through the 4 archival paper stocks:
+ * Vellum -> Cream -> Slate -> Charcoal -> Vellum.
+ */
+export function cyclePaperStock(current: PaperStockId): PaperStockId {
+  const idx = ARCHIVAL_PAPER_STOCK_IDS.indexOf(current);
+  const nextIdx = (idx >= 0 ? idx + 1 : 0) % ARCHIVAL_PAPER_STOCK_IDS.length;
+  return ARCHIVAL_PAPER_STOCK_IDS[nextIdx];
+}
+
+export interface PrinterScrollStagingPose {
+  readonly progress: number;
+  readonly yawRad: number;
+  readonly pitchRad: number;
+  readonly slipEmergence: number;
+  readonly isSettled: boolean;
+}
+
+/**
+ * Computes scroll-driven 3D staging for UNIT 07 // PRINTER as Section 06 enters
+ * from the bottom of the viewport:
+ * - Entry (progress = 0): dynamic ~28deg 3/4 profile yaw, slight downward tilt, tucked slip
+ * - Center view (progress = 1): heroic ~6deg front-facing operating angle, READY slip position
+ * Scroll rotation is disabled cleanly under prefers-reduced-motion.
+ */
+export function computePrinterScrollStaging(
+  rectTop: number,
+  rectHeight: number,
+  viewportHeight: number,
+  prefersReducedMotion: boolean,
+): PrinterScrollStagingPose {
+  const heroYawRad = PRINTER_HERO_YAW_DEG * DEG_TO_RAD;
+  const heroPitchRad = PRINTER_HERO_PITCH_DEG * DEG_TO_RAD;
+
+  if (
+    prefersReducedMotion ||
+    !Number.isFinite(rectTop) ||
+    !Number.isFinite(rectHeight) ||
+    !Number.isFinite(viewportHeight) ||
+    viewportHeight <= 0
+  ) {
+    return {
+      progress: 1,
+      yawRad: heroYawRad,
+      pitchRad: heroPitchRad,
+      slipEmergence: 1,
+      isSettled: true,
+    };
+  }
+
+  const startTop = viewportHeight * 0.96;
+  const endTop = Math.max(96, viewportHeight * 0.3);
+  const span = Math.max(120, startTop - endTop);
+  const raw = Math.max(0, Math.min(1, (startTop - rectTop) / span));
+  const eased = 1 - Math.pow(1 - raw, 3);
+  const isSettled = eased >= 0.988;
+  const progress = isSettled ? 1 : eased;
+
+  const yawDeg =
+    PRINTER_ENTRY_YAW_DEG + (PRINTER_HERO_YAW_DEG - PRINTER_ENTRY_YAW_DEG) * progress;
+  const pitchDeg =
+    PRINTER_ENTRY_PITCH_DEG +
+    (PRINTER_HERO_PITCH_DEG - PRINTER_ENTRY_PITCH_DEG) * progress;
+  const slipEmergence = 0.18 + 0.82 * progress;
+
+  return {
+    progress,
+    yawRad: yawDeg * DEG_TO_RAD,
+    pitchRad: pitchDeg * DEG_TO_RAD,
+    slipEmergence,
+    isSettled,
+  };
+}
+
+/**
+ * Maps horizontal pointer drag distance into a smoothly soft-clamped inspection
+ * rotation strictly bounded within ±35deg (±PRINTER_MAX_DRAG_DEG).
+ */
+export function clampPrinterDragYaw(
+  deltaPx: number,
+  containerWidth: number,
+): number {
+  if (!Number.isFinite(deltaPx) || !Number.isFinite(containerWidth)) {
+    return 0;
+  }
+  const maxRad = PRINTER_MAX_DRAG_DEG * DEG_TO_RAD;
+  const safeWidth = Math.max(containerWidth, 160);
+  const rawRad = (deltaPx / safeWidth) * 1.5;
+  return maxRad * Math.tanh(rawRad / maxRad);
+}
+
+export interface PrinterSpringStepResult {
+  readonly offsetRad: number;
+  readonly velocityRadPerSec: number;
+  readonly settled: boolean;
+}
+
+/**
+ * Deterministic underdamped elastic spring-back integrator invoked after the visitor
+ * releases a drag inspection on the 3D printer.
+ */
+export function stepPrinterDragSpring(
+  offsetRad: number,
+  velocityRadPerSec: number,
+  dtSec: number,
+): PrinterSpringStepResult {
+  if (
+    !Number.isFinite(offsetRad) ||
+    !Number.isFinite(velocityRadPerSec) ||
+    !Number.isFinite(dtSec) ||
+    dtSec <= 0
+  ) {
+    return { offsetRad: 0, velocityRadPerSec: 0, settled: true };
+  }
+
+  const dt = Math.min(dtSec, 0.05);
+  const stiffness = 175;
+  const damping = 16;
+  const accel = -stiffness * offsetRad - damping * velocityRadPerSec;
+  const nextVel = velocityRadPerSec + accel * dt;
+  const nextOffset = offsetRad + nextVel * dt;
+
+  if (Math.abs(nextOffset) < 0.0008 && Math.abs(nextVel) < 0.004) {
+    return { offsetRad: 0, velocityRadPerSec: 0, settled: true };
+  }
+
+  return {
+    offsetRad: nextOffset,
+    velocityRadPerSec: nextVel,
+    settled: false,
+  };
+}
+
+/**
+ * Computes 0..1..0 tactile micro-press depression depth for the physical 3D
+ * front stock-switch keycap over PRINTER_BUTTON_PRESS_MS (210ms).
+ */
+export function computePrinterButtonPress(elapsedMs: number): number {
+  if (
+    !Number.isFinite(elapsedMs) ||
+    elapsedMs < 0 ||
+    elapsedMs >= PRINTER_BUTTON_PRESS_MS
+  ) {
+    return 0;
+  }
+  const pressPeakMs = 65;
+  if (elapsedMs <= pressPeakMs) {
+    return Math.sin((elapsedMs / pressPeakMs) * (Math.PI / 2));
+  }
+  const reboundRatio =
+    (elapsedMs - pressPeakMs) / (PRINTER_BUTTON_PRESS_MS - pressPeakMs);
+  return Math.cos(reboundRatio * (Math.PI / 2));
 }
 
 /**

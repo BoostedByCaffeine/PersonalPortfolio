@@ -9,11 +9,20 @@ import {
 } from 'react';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   ARCHIVAL_PAPER_STOCKS,
   PRINT_FEED_DURATION_MS,
+  PRINTER_BUTTON_PRESS_MS,
+  PRINTER_CLICK_DRAG_THRESHOLD_PX,
   PRINTER_DPR_CAP,
+  PRINTER_HERO_PITCH_DEG,
+  PRINTER_HERO_YAW_DEG,
+  clampPrinterDragYaw,
+  computePrinterButtonPress,
+  computePrinterScrollStaging,
   computePrinterStepperPose,
+  stepPrinterDragSpring,
   type PaperStockId,
   type PrintSequenceStage,
   type ViewportRectLike,
@@ -24,6 +33,7 @@ import {
 } from '../lib/notesValidation';
 import {
   WORKBENCH_ACTIVITY_EVENT,
+  dispatchWorkbenchAudioCue,
   type WorkbenchActivityDetail,
 } from '../lib/telemetry';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
@@ -39,6 +49,10 @@ export interface WorkbenchPrinter3DProps {
   message: string;
   paperStock: PaperStockId;
   printStage: PrintSequenceStage;
+  /** Invoked when the visitor clicks the physical metallic key on the 3D printer front bezel */
+  onCyclePaperStock?: () => void;
+  /** Disables direct stock-switch clicks while a print/submission is in flight */
+  disabled?: boolean;
   /** Optional frozen snapshot shown on the 3D slip during active printing/feeding */
   printingSnapshot?: {
     authorName: string;
@@ -52,9 +66,16 @@ const SLIP_WIDTH = 0.94;
 const SLIP_SEGMENTS_Y = 10;
 const SLOT_THROAT_Y = 0.255;
 const SLOT_THROAT_Z = -0.1;
-const SLIP_IDLE_EXPOSED_H = 0.34;
+const SLIP_IDLE_EXPOSED_H = 0.36;
 const SLIP_FEED_MAX_EXPOSED_H = 0.86;
 const SLIP_HIDDEN_EXPOSED_H = 0.04;
+const DECK_TILT_RAD = 0.28;
+const DEG_TO_RAD = Math.PI / 180;
+
+// Module-scope reusable scratch objects (zero per-frame / per-event GC allocation)
+const _projCorner = new THREE.Vector3();
+const _raycaster = new THREE.Raycaster();
+const _pointerNdc = new THREE.Vector2();
 
 function readDocumentDarkTheme(): boolean {
   if (typeof document === 'undefined') return false;
@@ -92,13 +113,10 @@ function buildSerratedTearBarGeometry(width = 1.06, teeth = 14): THREE.BufferGeo
     const x0 = startX + i * toothW;
     const x1 = x0 + toothW;
     const xMid = (x0 + x1) * 0.5;
-    // Front tooth face (+Z)
     pushTri(x0, baseY, zFront, x1, baseY, zFront, xMid, tipY, 0);
-    // Back tooth face (-Z)
     pushTri(x1, baseY, zBack, x0, baseY, zBack, xMid, tipY, 0);
   }
 
-  // Thin spine bar beneath the teeth (12 tris)
   const spineH = 0.022;
   const y0 = baseY - spineH;
   const y1 = baseY;
@@ -121,7 +139,6 @@ function buildSerratedTearBarGeometry(width = 1.06, teeth = 14): THREE.BufferGeo
     pushTri(ax, ay, az, bx, by, bz, cx, cy, cz);
     pushTri(ax, ay, az, cx, cy, cz, dx, dy, dz);
   };
-  // +Z, -Z, +Y, -Y, -X, +X
   pushQuad(xL, y0, zFront, xR, y0, zFront, xR, y1, zFront, xL, y1, zFront);
   pushQuad(xR, y0, zBack, xL, y0, zBack, xL, y1, zBack, xR, y1, zBack);
   pushQuad(xL, y1, zFront, xR, y1, zFront, xR, y1, zBack, xL, y1, zBack);
@@ -144,17 +161,17 @@ function createStudioBadgeTexture(): THREE.CanvasTexture {
   canvas.height = 64;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#202026';
+    ctx.fillStyle = '#24252C';
     ctx.fillRect(0, 0, 256, 64);
-    ctx.strokeStyle = 'rgba(228, 228, 231, 0.35)';
+    ctx.strokeStyle = 'rgba(228, 228, 236, 0.48)';
     ctx.lineWidth = 2;
     ctx.strokeRect(4, 4, 248, 56);
-    ctx.fillStyle = '#E4E4E7';
+    ctx.fillStyle = '#F4F4F6';
     ctx.font = 'bold 20px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText('AV // PRN-07', 16, 33);
-    ctx.fillStyle = '#A1A1AA';
+    ctx.fillStyle = '#B4B4BE';
     ctx.font = '600 12px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = 'right';
     ctx.fillText('DISPATCH', 238, 33);
@@ -174,9 +191,9 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const grad = ctx.createRadialGradient(64, 64, 12, 64, 64, 62);
-    grad.addColorStop(0, 'rgba(0, 0, 0, 0.34)');
-    grad.addColorStop(0.6, 'rgba(0, 0, 0, 0.12)');
+    const grad = ctx.createRadialGradient(64, 64, 10, 64, 64, 62);
+    grad.addColorStop(0, 'rgba(0, 0, 0, 0.38)');
+    grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.14)');
     grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 128, 128);
@@ -206,7 +223,6 @@ function wrapCanvasLines(
     if (ctx.measureText(testLine).width <= maxWidth) {
       current = testLine;
     } else if (!current) {
-      // Break overly long unspaced token cleanly
       let slice = word;
       while (slice.length > 1 && ctx.measureText(`${slice}…`).width > maxWidth) {
         slice = slice.slice(0, -1);
@@ -245,11 +261,9 @@ function drawPaperSlipCanvas(
   const H = canvas.height;
   const stock = ARCHIVAL_PAPER_STOCKS[params.paperStock];
 
-  // Paper stock fill
   ctx.fillStyle = stock.bgHex;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle deterministic archival paper grain dots (zero external assets)
   ctx.fillStyle = stock.isDarkStock
     ? 'rgba(255, 255, 255, 0.032)'
     : 'rgba(24, 24, 27, 0.032)';
@@ -262,12 +276,10 @@ function drawPaperSlipCanvas(
     ctx.fillRect(gx, gy, 2, 2);
   }
 
-  // Crisp inner archival perimeter hairline
   ctx.strokeStyle = stock.ruleHex;
   ctx.lineWidth = 2;
   ctx.strokeRect(18, 18, W - 36, H - 36);
 
-  // Top perforation marks & dispatch serial
   ctx.fillStyle = stock.mutedInkHex;
   ctx.font = '600 18px ui-monospace, SFMono-Regular, Menlo, monospace';
   ctx.textAlign = 'left';
@@ -277,7 +289,6 @@ function drawPaperSlipCanvas(
   ctx.textAlign = 'right';
   ctx.fillText(formatEditorialNoteDate(new Date().toISOString()), W - 36, 36);
 
-  // Rubber-stamp role box
   const roleLabel = params.role.toUpperCase();
   ctx.font = 'bold 20px ui-monospace, SFMono-Regular, Menlo, monospace';
   const roleWidth = ctx.measureText(roleLabel).width + 28;
@@ -289,7 +300,6 @@ function drawPaperSlipCanvas(
   ctx.textBaseline = 'middle';
   ctx.fillText(roleLabel, 50, 96);
 
-  // Author name
   const displayAuthor = params.authorName.trim() || 'YOUR NAME';
   ctx.fillStyle = params.authorName.trim() ? stock.inkHex : stock.mutedInkHex;
   ctx.font = 'bold 28px ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -297,11 +307,9 @@ function drawPaperSlipCanvas(
   ctx.textBaseline = 'top';
   ctx.fillText(displayAuthor.toUpperCase().slice(0, 24), 36, 136, W - 72);
 
-  // Hairline divider
   ctx.fillStyle = stock.ruleHex;
   ctx.fillRect(36, 180, W - 72, 2);
 
-  // Live wrapped message body
   const hasMessage = params.message.trim().length > 0;
   ctx.fillStyle = hasMessage ? stock.inkHex : stock.mutedInkHex;
   ctx.font = hasMessage
@@ -315,7 +323,6 @@ function drawPaperSlipCanvas(
     ctx.fillText(line, 36, 206 + idx * 38);
   });
 
-  // Footer stock metadata bar
   ctx.fillStyle = stock.ruleHex;
   ctx.fillRect(36, H - 84, W - 72, 2);
   ctx.fillStyle = stock.mutedInkHex;
@@ -333,8 +340,8 @@ function drawPaperSlipCanvas(
 
 /**
  * Updates the 10-segment paper slip geometry in place (zero per-frame GC allocation)
- * so the bottom always stays tucked inside the top slot while the exposed top arcs
- * forward gently over the serrated platinum tear bar.
+ * so the bottom stays tucked inside the top slot while the exposed top arcs forward
+ * gently over the serrated platinum tear bar.
  */
 function updatePaperSlipRibbonGeometry(
   geometry: THREE.PlaneGeometry,
@@ -346,17 +353,13 @@ function updatePaperSlipRibbonGeometry(
   const safeH = Math.max(0.02, exposedHeight);
   const exposedFraction = Math.min(1, safeH / SLIP_FEED_MAX_EXPOSED_H);
 
-  // PlaneGeometry(w, h, 1, SLIP_SEGMENTS_Y) lays out (SLIP_SEGMENTS_Y + 1) rows x 2 cols,
-  // row 0 at top -> row SLIP_SEGMENTS_Y at bottom.
   for (let row = 0; row <= SLIP_SEGMENTS_Y; row++) {
-    const fracFromTop = row / SLIP_SEGMENTS_Y; // 0 = top edge, 1 = slot throat
-    const fracFromSlot = 1 - fracFromTop; // 0 = slot throat, 1 = top edge
+    const fracFromTop = row / SLIP_SEGMENTS_Y;
+    const fracFromSlot = 1 - fracFromTop;
     const y = SLOT_THROAT_Y - 0.02 + fracFromSlot * safeH;
-    // Natural forward paper curl above the serrated tear bar
     const z =
       SLOT_THROAT_Z +
       Math.pow(fracFromSlot, 1.85) * curlAmount * (0.35 + exposedFraction * 0.65);
-    // Progressive UV reveal from top (v=1) downward so text feeds out line-by-line
     const v = 1 - fracFromTop * exposedFraction;
 
     for (let col = 0; col < 2; col++) {
@@ -375,10 +378,15 @@ interface PrinterSceneHandle {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
+  envRT: THREE.WebGLRenderTarget | null;
   printerRoot: THREE.Group;
   chassisMat: THREE.MeshStandardMaterial;
   deckMat: THREE.MeshStandardMaterial;
   platinumMat: THREE.MeshStandardMaterial;
+  feedKeyMat: THREE.MeshStandardMaterial;
+  feedKeyMesh: THREE.Mesh;
+  feedKeyHitMesh: THREE.Mesh;
+  feedKeyRestPos: THREE.Vector3;
   rollerMesh: THREE.Mesh;
   ledMat: THREE.MeshStandardMaterial;
   paperSlipGeo: THREE.PlaneGeometry;
@@ -389,6 +397,7 @@ interface PrinterSceneHandle {
   hemiLight: THREE.HemisphereLight;
   keyLight: THREE.DirectionalLight;
   rimLight: THREE.DirectionalLight;
+  edgeLight: THREE.DirectionalLight;
   geometries: THREE.BufferGeometry[];
   materials: THREE.Material[];
   textures: THREE.Texture[];
@@ -419,7 +428,7 @@ function createPrinterScene(
 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.18;
   renderer.shadowMap.enabled = false;
   renderer.setClearColor(0x000000, 0);
   renderer.setPixelRatio(
@@ -431,25 +440,47 @@ function createPrinterScene(
   renderer.setSize(Math.max(width, 160), Math.max(height, 140), false);
 
   const scene = new THREE.Scene();
+
+  // Compact studio PMREM RoomEnvironment so beveled anodized edges, platinum tear bar,
+  // and front stock button catch realistic highlights against both light & dark modes
+  let envRT: THREE.WebGLRenderTarget | null = null;
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    envRT = pmrem.fromScene(roomEnv, 0.04);
+    roomEnv.dispose();
+    pmrem.dispose();
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.88;
+  } catch {
+    envRT = null;
+  }
+
   const camera = new THREE.PerspectiveCamera(
     32,
     Math.max(width, 160) / Math.max(height, 140),
     0.1,
     20,
   );
-  camera.position.set(0.0, 1.38, 2.75);
+  // Generous borderless framing with headroom for peak-fed paper slip & ±35° drag inspection
+  camera.position.set(0.0, 1.32, 3.12);
   camera.lookAt(0, 0.32, -0.02);
 
-  const hemiLight = new THREE.HemisphereLight('#FFFFFF', '#52525B', 1.35);
+  // Calibrated 3-point studio lighting: hemisphere fill + top key + dual cool rim kickers
+  const hemiLight = new THREE.HemisphereLight('#FFFFFF', '#4B4E5C', 1.45);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight('#FFFBF2', 2.05);
-  keyLight.position.set(2.2, 3.4, 2.6);
+  const keyLight = new THREE.DirectionalLight('#FFFDF7', 2.35);
+  keyLight.position.set(1.85, 3.85, 2.8);
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight('#E2E8F0', 1.55);
-  rimLight.position.set(-2.6, 2.0, -1.6);
+  const rimLight = new THREE.DirectionalLight('#DCEBFF', 2.75);
+  rimLight.position.set(-2.7, 2.3, -2.0);
   scene.add(rimLight);
+
+  const edgeLight = new THREE.DirectionalLight('#D4E4FF', 1.95);
+  edgeLight.position.set(2.7, 1.5, -1.6);
+  scene.add(edgeLight);
 
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
@@ -471,26 +502,35 @@ function createPrinterScene(
   const printerRoot = new THREE.Group();
   scene.add(printerRoot);
 
-  // Calibrated monochrome hardware materials
+  // Calibrated monochrome satin-anodized & brushed-platinum materials
   const chassisMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#18181D',
-      roughness: 0.42,
-      metalness: 0.3,
+      color: '#202128',
+      roughness: 0.36,
+      metalness: 0.38,
     }),
   );
   const deckMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#111115',
-      roughness: 0.56,
-      metalness: 0.24,
+      color: '#131318',
+      roughness: 0.52,
+      metalness: 0.28,
     }),
   );
   const platinumMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#D4D4DC',
-      roughness: 0.26,
-      metalness: 0.82,
+      color: '#E2E2EC',
+      roughness: 0.22,
+      metalness: 0.85,
+    }),
+  );
+  const feedKeyMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#ECECF4',
+      emissive: new THREE.Color('#E2E8F0'),
+      emissiveIntensity: 0.0,
+      roughness: 0.2,
+      metalness: 0.86,
     }),
   );
   const slotCavityMat = trackMat(
@@ -498,9 +538,9 @@ function createPrinterScene(
   );
   const rollerMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#27272E',
-      roughness: 0.86,
-      metalness: 0.08,
+      color: '#2B2B34',
+      roughness: 0.82,
+      metalness: 0.1,
     }),
   );
 
@@ -511,11 +551,11 @@ function createPrinterScene(
       map: shadowTex,
       transparent: true,
       depthWrite: false,
-      opacity: 0.72,
+      opacity: 0.58,
     }),
   );
   const contactShadow = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(1.88, 1.3)),
+    trackGeo(new THREE.PlaneGeometry(1.94, 1.34)),
     contactShadowMat,
   );
   contactShadow.rotation.x = -Math.PI / 2;
@@ -530,9 +570,9 @@ function createPrinterScene(
   plinth.position.set(0, -0.26, 0);
   printerRoot.add(plinth);
 
-  // 3. Matte obsidian anodized main chassis (108 tris, segments=1 chamfer)
+  // 3. Satin anodized obsidian main chassis (108 tris, segments=1 chamfer)
   const chassis = new THREE.Mesh(
-    trackGeo(new RoundedBoxGeometry(1.56, 0.52, 1.04, 1, 0.045)),
+    trackGeo(new RoundedBoxGeometry(1.56, 0.52, 1.04, 1, 0.048)),
     chassisMat,
   );
   chassis.position.set(0, 0.01, 0);
@@ -544,7 +584,7 @@ function createPrinterScene(
     deckMat,
   );
   deck.position.set(0, -0.02, 0.395);
-  deck.rotation.x = 0.28;
+  deck.rotation.x = DECK_TILT_RAD;
   printerRoot.add(deck);
 
   // 5. Brushed platinum top paper-exit slot surround (4 rails = 48 tris) + cavity (2 tris)
@@ -611,8 +651,8 @@ function createPrinterScene(
   const badgeMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: badgeTex,
-      roughness: 0.36,
-      metalness: 0.55,
+      roughness: 0.34,
+      metalness: 0.52,
     }),
   );
   const badge = new THREE.Mesh(
@@ -620,17 +660,38 @@ function createPrinterScene(
     badgeMat,
   );
   badge.position.set(-0.44, 0.015, 0.545);
-  badge.rotation.x = 0.28;
+  badge.rotation.x = DECK_TILT_RAD;
   printerRoot.add(badge);
 
-  // 9. Tactile rectangular manual-feed key (12 tris)
-  const feedKey = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.11, 0.032, 0.062)),
-    platinumMat,
+  // 9. Recessed collar (12 tris) + clickable tactile metallic stock-switch keycap (12 tris)
+  const feedKeyCollar = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.185, 0.024, 0.105)),
+    deckMat,
   );
-  feedKey.position.set(0.36, 0.015, 0.55);
-  feedKey.rotation.x = 0.28;
-  printerRoot.add(feedKey);
+  feedKeyCollar.position.set(0.34, 0.012, 0.542);
+  feedKeyCollar.rotation.x = DECK_TILT_RAD;
+  printerRoot.add(feedKeyCollar);
+
+  const feedKeyRestPos = new THREE.Vector3(0.34, 0.022, 0.556);
+  const feedKeyMesh = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.148, 0.042, 0.078)),
+    feedKeyMat,
+  );
+  feedKeyMesh.position.copy(feedKeyRestPos);
+  feedKeyMesh.rotation.x = DECK_TILT_RAD;
+  printerRoot.add(feedKeyMesh);
+
+  // Generous invisible raycast hit proxy (material.visible = false -> 0 rendered GPU tris)
+  const feedKeyHitMat = trackMat(
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  const feedKeyHitMesh = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.28, 0.15, 0.18)),
+    feedKeyHitMat,
+  );
+  feedKeyHitMesh.position.set(0.34, 0.024, 0.562);
+  feedKeyHitMesh.rotation.x = DECK_TILT_RAD;
+  printerRoot.add(feedKeyHitMesh);
 
   // 10. Recessed front status LED bezel (40 tris) + emissive core (10 tris)
   const ledBezel = new THREE.Mesh(
@@ -638,7 +699,7 @@ function createPrinterScene(
     platinumMat,
   );
   ledBezel.position.set(0.55, 0.015, 0.548);
-  ledBezel.rotation.x = Math.PI / 2 + 0.28;
+  ledBezel.rotation.x = Math.PI / 2 + DECK_TILT_RAD;
   printerRoot.add(ledBezel);
 
   const ledMat = trackMat(
@@ -655,7 +716,7 @@ function createPrinterScene(
     ledMat,
   );
   ledCore.position.set(0.55, 0.018, 0.556);
-  ledCore.rotation.x = 0.28;
+  ledCore.rotation.x = DECK_TILT_RAD;
   printerRoot.add(ledCore);
 
   // 11. Live 3D archival paper slip mesh (20 tris, 1x10 ribbon)
@@ -670,7 +731,12 @@ function createPrinterScene(
   paperTexture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
   const paperSlipGeo = trackGeo(
-    new THREE.PlaneGeometry(SLIP_WIDTH, SLIP_FEED_MAX_EXPOSED_H, 1, SLIP_SEGMENTS_Y),
+    new THREE.PlaneGeometry(
+      SLIP_WIDTH,
+      SLIP_FEED_MAX_EXPOSED_H,
+      1,
+      SLIP_SEGMENTS_Y,
+    ),
   );
   updatePaperSlipRibbonGeometry(paperSlipGeo, SLIP_IDLE_EXPOSED_H, 0.09);
 
@@ -689,10 +755,15 @@ function createPrinterScene(
     renderer,
     scene,
     camera,
+    envRT,
     printerRoot,
     chassisMat,
     deckMat,
     platinumMat,
+    feedKeyMat,
+    feedKeyMesh,
+    feedKeyHitMesh,
+    feedKeyRestPos,
     rollerMesh,
     ledMat,
     paperSlipGeo,
@@ -703,6 +774,7 @@ function createPrinterScene(
     hemiLight,
     keyLight,
     rimLight,
+    edgeLight,
     geometries,
     materials,
     textures,
@@ -710,6 +782,7 @@ function createPrinterScene(
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
       for (const t of textures) t.dispose();
+      envRT?.dispose();
       renderer.dispose();
     },
   };
@@ -717,45 +790,63 @@ function createPrinterScene(
 
 function applyThemeToPrinter(handle: PrinterSceneHandle, isDark: boolean): void {
   if (isDark) {
-    handle.chassisMat.color.set('#18181D');
-    handle.chassisMat.roughness = 0.4;
-    handle.chassisMat.metalness = 0.34;
-    handle.deckMat.color.set('#111115');
-    handle.platinumMat.color.set('#D8D8E2');
-    handle.contactShadowMat.opacity = 0.8;
+    // Satin graphite-obsidian with bright cool rim separation against #09090B dark mode
+    handle.chassisMat.color.set('#202128');
+    handle.chassisMat.roughness = 0.36;
+    handle.chassisMat.metalness = 0.38;
+    handle.deckMat.color.set('#131318');
+    handle.platinumMat.color.set('#E6E6F0');
+    handle.feedKeyMat.color.set('#F2F2FA');
+    handle.contactShadowMat.opacity = 0.65;
+    handle.scene.environmentIntensity = 0.96;
     handle.hemiLight.color.set('#FFFFFF');
-    handle.hemiLight.groundColor.set('#27272A');
-    handle.hemiLight.intensity = 1.3;
-    handle.keyLight.intensity = 2.25;
-    handle.rimLight.intensity = 1.7;
+    handle.hemiLight.groundColor.set('#3A3D4A');
+    handle.hemiLight.intensity = 1.45;
+    handle.keyLight.intensity = 2.45;
+    handle.rimLight.color.set('#DCEBFF');
+    handle.rimLight.intensity = 2.95;
+    handle.edgeLight.color.set('#D4E4FF');
+    handle.edgeLight.intensity = 2.15;
   } else {
-    handle.chassisMat.color.set('#222228');
-    handle.chassisMat.roughness = 0.38;
-    handle.chassisMat.metalness = 0.28;
-    handle.deckMat.color.set('#16161B');
-    handle.platinumMat.color.set('#CFCFD8');
-    handle.contactShadowMat.opacity = 0.42;
+    // Crisp dark anodized hardware contrasting sharply against #FAFAFA light studio
+    handle.chassisMat.color.set('#23242B');
+    handle.chassisMat.roughness = 0.35;
+    handle.chassisMat.metalness = 0.32;
+    handle.deckMat.color.set('#16161C');
+    handle.platinumMat.color.set('#D8D8E2');
+    handle.feedKeyMat.color.set('#E8E8F0');
+    handle.contactShadowMat.opacity = 0.34;
+    handle.scene.environmentIntensity = 0.72;
     handle.hemiLight.color.set('#FFFFFF');
     handle.hemiLight.groundColor.set('#DDDAD2');
-    handle.hemiLight.intensity = 1.5;
-    handle.keyLight.intensity = 2.0;
-    handle.rimLight.intensity = 1.45;
+    handle.hemiLight.intensity = 1.55;
+    handle.keyLight.intensity = 2.15;
+    handle.rimLight.color.set('#E2E8F0');
+    handle.rimLight.intensity = 1.75;
+    handle.edgeLight.color.set('#E2E8F0');
+    handle.edgeLight.intensity = 1.25;
   }
 }
 
-const _projCorner = new THREE.Vector3();
-
 /**
- * Dedicated ultra-lightweight (< 450 triangles, 1.5x DPR cap, zero .glb files)
- * procedural Three.js Studio Dispatch Printer docked beside/above the note composer.
- * Pauses automatically via IntersectionObserver and sleeps when idle, waking cleanly
- * on hover, live typing/stock edits, theme changes, or active printing.
+ * Unboxed floating procedural Three.js Studio Dispatch Printer (< 450 tris, 1.5x DPR cap,
+ * transparent borderless canvas). Features scroll-driven 28°->6° 3D staging, ±35° drag
+ * inspection with elastic spring-back, and a raycast front hardware stock-switch key.
  */
 const WorkbenchPrinter3D = forwardRef<
   WorkbenchPrinter3DHandle,
   WorkbenchPrinter3DProps
 >(function WorkbenchPrinter3D(
-  { authorName, role, message, paperStock, printStage, printingSnapshot },
+  {
+    authorName,
+    role,
+    message,
+    paperStock,
+    printStage,
+    onCyclePaperStock,
+    disabled = false,
+    printingSnapshot,
+  },
   ref,
 ) {
   const prefersReducedMotion = useSafeReducedMotion();
@@ -765,17 +856,51 @@ const WorkbenchPrinter3D = forwardRef<
   const sceneRef = useRef<PrinterSceneHandle | null>(null);
 
   const [webglFailed, setWebglFailed] = useState(false);
+  const [cursorMode, setCursorMode] = useState<'grab' | 'grabbing' | 'pointer'>(
+    'grab',
+  );
 
   const visibleRef = useRef(false);
   const mobileArcadeActiveRef = useRef(false);
   const reducedMotionRef = useRef(prefersReducedMotion);
   const stageRef = useRef<PrintSequenceStage>(printStage);
+  const disabledRef = useRef(disabled);
+  const onCyclePaperStockRef = useRef(onCyclePaperStock);
   const stageStartMsRef = useRef(0);
   const awakeUntilRef = useRef(0);
   const rafIdRef = useRef<number | null>(null);
+  const lastFrameMsRef = useRef(0);
+
+  // Scroll staging target & damped current pose
+  const scrollTargetRef = useRef({
+    yawRad: PRINTER_HERO_YAW_DEG * DEG_TO_RAD,
+    pitchRad: PRINTER_HERO_PITCH_DEG * DEG_TO_RAD,
+    slipEmergence: 1,
+  });
+  const scrollCurrentRef = useRef({
+    yawRad: PRINTER_HERO_YAW_DEG * DEG_TO_RAD,
+    pitchRad: PRINTER_HERO_PITCH_DEG * DEG_TO_RAD,
+    slipEmergence: 1,
+  });
+
+  // Hover parallax, drag inspection (±35° clamped + spring-back), and physical key micro-press
   const hoverTargetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const hoverCurrentRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const hoverActiveRef = useRef(false);
+  const keyHoveredRef = useRef(false);
+  const buttonPressStartMsRef = useRef(-1000);
+  const dragRef = useRef({
+    active: false,
+    pointerId: -1,
+    pointerType: 'mouse',
+    captured: false,
+    startX: 0,
+    startY: 0,
+    maxTravelPx: 0,
+    offsetRad: 0,
+    velocityRad: 0,
+  });
+
   const lastExposedHeightRef = useRef(SLIP_IDLE_EXPOSED_H);
   const typingPulseRef = useRef(0);
   const scheduleRenderRef = useRef<((wakeMs?: number) => void) | null>(null);
@@ -785,6 +910,14 @@ const WorkbenchPrinter3D = forwardRef<
       ? printingSnapshot
       : { authorName, role, message, paperStock };
   const activeStockMeta = ARCHIVAL_PAPER_STOCKS[activePreview.paperStock];
+
+  useEffect(() => {
+    disabledRef.current = disabled;
+  }, [disabled]);
+
+  useEffect(() => {
+    onCyclePaperStockRef.current = onCyclePaperStock;
+  }, [onCyclePaperStock]);
 
   useImperativeHandle(
     ref,
@@ -821,8 +954,10 @@ const WorkbenchPrinter3D = forwardRef<
                 .set(cx, cy, cz)
                 .applyMatrix4(handle.paperSlipMesh.matrixWorld)
                 .project(handle.camera);
-              const vx = canvasRect.left + (_projCorner.x * 0.5 + 0.5) * canvasRect.width;
-              const vy = canvasRect.top + (-_projCorner.y * 0.5 + 0.5) * canvasRect.height;
+              const vx =
+                canvasRect.left + (_projCorner.x * 0.5 + 0.5) * canvasRect.width;
+              const vy =
+                canvasRect.top + (-_projCorner.y * 0.5 + 0.5) * canvasRect.height;
               if (vx < minX) minX = vx;
               if (vx > maxX) maxX = vx;
               if (vy < minY) minY = vy;
@@ -837,7 +972,6 @@ const WorkbenchPrinter3D = forwardRef<
           }
         }
 
-        // Fallback rect when WebGL is disabled
         const fallbackEl = fallbackSlipRef.current ?? containerRef.current;
         if (!fallbackEl) return null;
         const rect = fallbackEl.getBoundingClientRect();
@@ -854,9 +988,25 @@ const WorkbenchPrinter3D = forwardRef<
 
   useEffect(() => {
     reducedMotionRef.current = prefersReducedMotion;
+    if (prefersReducedMotion) {
+      const heroPose = computePrinterScrollStaging(0, 0, 900, true);
+      scrollTargetRef.current = {
+        yawRad: heroPose.yawRad,
+        pitchRad: heroPose.pitchRad,
+        slipEmergence: 1,
+      };
+      scrollCurrentRef.current = {
+        yawRad: heroPose.yawRad,
+        pitchRad: heroPose.pitchRad,
+        slipEmergence: 1,
+      };
+      dragRef.current.offsetRad = 0;
+      dragRef.current.velocityRad = 0;
+      scheduleRenderRef.current?.(80);
+    }
   }, [prefersReducedMotion]);
 
-  // Mount Three.js scene once, obey IntersectionObserver + idle sleep, dispose completely on unmount
+  // Mount Three.js scene once, obey IntersectionObserver + passive scroll wake + idle sleep, dispose cleanly
   useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
@@ -864,8 +1014,8 @@ const WorkbenchPrinter3D = forwardRef<
 
     const handle = createPrinterScene(
       canvas,
-      container.clientWidth || 280,
-      container.clientHeight || 220,
+      container.clientWidth || 320,
+      container.clientHeight || 260,
     );
     if (!handle) {
       queueMicrotask(() => setWebglFailed(true));
@@ -883,11 +1033,31 @@ const WorkbenchPrinter3D = forwardRef<
     });
     handle.paperTexture.needsUpdate = true;
 
+    const readScrollTarget = () => {
+      const rect = container.getBoundingClientRect();
+      const staging = computePrinterScrollStaging(
+        rect.top,
+        rect.height,
+        window.innerHeight,
+        reducedMotionRef.current,
+      );
+      scrollTargetRef.current = {
+        yawRad: staging.yawRad,
+        pitchRad: staging.pitchRad,
+        slipEmergence: staging.slipEmergence,
+      };
+    };
+
+    // Initialize current staging immediately so first paint has zero jump
+    readScrollTarget();
+    scrollCurrentRef.current = { ...scrollTargetRef.current };
+
     const stopLoop = () => {
       if (rafIdRef.current !== null) {
         cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = null;
       }
+      lastFrameMsRef.current = 0;
     };
 
     const isAllowedToRender = () =>
@@ -899,34 +1069,117 @@ const WorkbenchPrinter3D = forwardRef<
       rafIdRef.current = null;
       if (!sceneRef.current || !isAllowedToRender()) return;
 
+      const dtSec =
+        lastFrameMsRef.current > 0
+          ? Math.min(0.05, Math.max(0.001, (now - lastFrameMsRef.current) / 1000))
+          : 1 / 60;
+      lastFrameMsRef.current = now;
+
       const stage = stageRef.current;
       const reduced = reducedMotionRef.current;
       let keepAnimating = false;
 
-      // Smooth subtle hover parallax tilt (snaps to neutral under reduced motion)
-      const targetRotY = reduced ? 0 : hoverTargetRef.current.x * 0.14;
-      const targetRotX = reduced ? 0 : hoverTargetRef.current.y * 0.07;
+      // 1. Damped scroll-driven 3/4 -> front-facing operating angle + slip emergence
+      const sTarget = scrollTargetRef.current;
+      const sCur = scrollCurrentRef.current;
+      if (reduced) {
+        sCur.yawRad = sTarget.yawRad;
+        sCur.pitchRad = sTarget.pitchRad;
+        sCur.slipEmergence = 1;
+      } else {
+        const sLerp = 0.14;
+        sCur.yawRad += (sTarget.yawRad - sCur.yawRad) * sLerp;
+        sCur.pitchRad += (sTarget.pitchRad - sCur.pitchRad) * sLerp;
+        sCur.slipEmergence +=
+          (sTarget.slipEmergence - sCur.slipEmergence) * sLerp;
+
+        if (
+          Math.abs(sTarget.yawRad - sCur.yawRad) > 0.0008 ||
+          Math.abs(sTarget.pitchRad - sCur.pitchRad) > 0.0008 ||
+          Math.abs(sTarget.slipEmergence - sCur.slipEmergence) > 0.002
+        ) {
+          keepAnimating = true;
+        } else {
+          sCur.yawRad = sTarget.yawRad;
+          sCur.pitchRad = sTarget.pitchRad;
+          sCur.slipEmergence = sTarget.slipEmergence;
+        }
+      }
+
+      // 2. Subtle hover parallax tilt (suppressed during drag & reduced motion)
+      const drag = dragRef.current;
+      const targetHoverY =
+        reduced || drag.active ? 0 : hoverTargetRef.current.x * 0.1;
+      const targetHoverX =
+        reduced || drag.active ? 0 : hoverTargetRef.current.y * 0.055;
       if (reduced) {
         hoverCurrentRef.current.x = 0;
         hoverCurrentRef.current.y = 0;
       } else {
-        hoverCurrentRef.current.x += (targetRotY - hoverCurrentRef.current.x) * 0.12;
-        hoverCurrentRef.current.y += (targetRotX - hoverCurrentRef.current.y) * 0.12;
+        hoverCurrentRef.current.x +=
+          (targetHoverY - hoverCurrentRef.current.x) * 0.12;
+        hoverCurrentRef.current.y +=
+          (targetHoverX - hoverCurrentRef.current.y) * 0.12;
         if (
-          Math.abs(targetRotY - hoverCurrentRef.current.x) > 0.001 ||
-          Math.abs(targetRotX - hoverCurrentRef.current.y) > 0.001
+          Math.abs(targetHoverY - hoverCurrentRef.current.x) > 0.0008 ||
+          Math.abs(targetHoverX - hoverCurrentRef.current.y) > 0.0008
         ) {
           keepAnimating = true;
+        } else {
+          hoverCurrentRef.current.x = targetHoverY;
+          hoverCurrentRef.current.y = targetHoverX;
         }
       }
 
-      // Decay subtle typing paper nudge
+      // 3. Elastic spring-back after drag release (or smooth settle to upright during feeding)
+      if (!drag.active) {
+        if (reduced) {
+          drag.offsetRad = 0;
+          drag.velocityRad = 0;
+        } else if (
+          Math.abs(drag.offsetRad) > 0.0005 ||
+          Math.abs(drag.velocityRad) > 0.004
+        ) {
+          const spring = stepPrinterDragSpring(
+            drag.offsetRad,
+            drag.velocityRad,
+            dtSec,
+          );
+          drag.offsetRad = spring.offsetRad;
+          drag.velocityRad = spring.velocityRadPerSec;
+          if (!spring.settled) {
+            keepAnimating = true;
+          }
+        }
+      } else {
+        keepAnimating = true;
+      }
+
+      // 4. Physical 3D stock-switch micro-press depression & subtle hover sheen
+      const pressElapsed = now - buttonPressStartMsRef.current;
+      const pressDepth = reduced ? 0 : computePrinterButtonPress(pressElapsed);
+      if (pressElapsed >= 0 && pressElapsed < PRINTER_BUTTON_PRESS_MS && !reduced) {
+        keepAnimating = true;
+      }
+      const travel = pressDepth * 0.017;
+      handle.feedKeyMesh.position.set(
+        handle.feedKeyRestPos.x,
+        handle.feedKeyRestPos.y - Math.cos(DECK_TILT_RAD) * travel,
+        handle.feedKeyRestPos.z - Math.sin(DECK_TILT_RAD) * travel,
+      );
+      handle.feedKeyMat.emissiveIntensity =
+        pressDepth > 0.05 ? 0.34 : keyHoveredRef.current ? 0.22 : 0.0;
+
+      // 5. Decay subtle typing paper nudge
       if (typingPulseRef.current > 0.002 && !reduced) {
         typingPulseRef.current *= 0.84;
         keepAnimating = true;
       } else {
         typingPulseRef.current = 0;
       }
+
+      const totalRotY = sCur.yawRad + hoverCurrentRef.current.x + drag.offsetRad;
+      const totalRotX = sCur.pitchRad + hoverCurrentRef.current.y;
 
       if (stage === 'feeding') {
         const elapsed = Math.max(0, now - stageStartMsRef.current);
@@ -949,19 +1202,13 @@ const WorkbenchPrinter3D = forwardRef<
           reduced ? 0 : stepper.jitterY,
           0,
         );
-        handle.printerRoot.rotation.set(
-          hoverCurrentRef.current.y,
-          hoverCurrentRef.current.x,
-          0,
-        );
+        handle.printerRoot.rotation.set(totalRotX, totalRotY, 0);
         handle.rollerMesh.rotation.x = stepper.feedRatio * Math.PI * 5;
 
-        // PRINTING status LED rapid pulse
         handle.ledMat.emissive.set('#FAFAFA');
         handle.ledMat.emissiveIntensity = 0.4 + stepper.ledPulse * 2.6;
-        keepAnimating = progress < 1;
+        keepAnimating = progress < 1 || keepAnimating;
       } else if (stage === 'flying') {
-        // Slip has torn free into DOM FLIP clone; keep throat retracted cleanly
         lastExposedHeightRef.current = SLIP_HIDDEN_EXPOSED_H;
         updatePaperSlipRibbonGeometry(
           handle.paperSlipGeo,
@@ -970,27 +1217,26 @@ const WorkbenchPrinter3D = forwardRef<
         );
         handle.paperSlipMesh.visible = false;
         handle.printerRoot.position.set(0, 0, 0);
-        handle.printerRoot.rotation.set(
-          hoverCurrentRef.current.y,
-          hoverCurrentRef.current.x,
-          0,
-        );
+        handle.printerRoot.rotation.set(totalRotX, totalRotY, 0);
         handle.ledMat.emissive.set('#FDE68A');
         handle.ledMat.emissiveIntensity = 1.6;
       } else {
-        // READY standby (gentle live preview slip peeking cleanly from platinum slot)
-        const exposedH = SLIP_IDLE_EXPOSED_H + typingPulseRef.current * 0.035;
+        const stagedIdleH = Math.max(
+          0.06,
+          SLIP_IDLE_EXPOSED_H * sCur.slipEmergence,
+        );
+        const exposedH = stagedIdleH + typingPulseRef.current * 0.035;
         lastExposedHeightRef.current = exposedH;
-        updatePaperSlipRibbonGeometry(handle.paperSlipGeo, exposedH, 0.095);
+        updatePaperSlipRibbonGeometry(
+          handle.paperSlipGeo,
+          exposedH,
+          0.095 * sCur.slipEmergence,
+        );
         handle.paperSlipMesh.visible = true;
         handle.printerRoot.position.set(0, 0, 0);
-        handle.printerRoot.rotation.set(
-          hoverCurrentRef.current.y,
-          hoverCurrentRef.current.x,
-          0,
-        );
+        handle.printerRoot.rotation.set(totalRotX, totalRotY, 0);
         handle.ledMat.emissive.set('#FDE68A');
-        handle.ledMat.emissiveIntensity = 1.35;
+        handle.ledMat.emissiveIntensity = 1.4;
       }
 
       handle.renderer.render(handle.scene, handle.camera);
@@ -1001,6 +1247,8 @@ const WorkbenchPrinter3D = forwardRef<
         now < awakeUntilRef.current
       ) {
         rafIdRef.current = requestAnimationFrame(renderFrame);
+      } else {
+        lastFrameMsRef.current = 0;
       }
     };
 
@@ -1016,18 +1264,40 @@ const WorkbenchPrinter3D = forwardRef<
     };
     scheduleRenderRef.current = wakePrinter;
 
-    // IntersectionObserver pauses loop whenever Section 07 is outside the viewport
+    // Passive scroll/resize listener attached strictly while the printer is intersecting
+    let scrollAttached = false;
+    const handleViewportScroll = () => {
+      readScrollTarget();
+      wakePrinter(240);
+    };
+    const attachScroll = () => {
+      if (scrollAttached) return;
+      scrollAttached = true;
+      window.addEventListener('scroll', handleViewportScroll, { passive: true });
+      window.addEventListener('resize', handleViewportScroll, { passive: true });
+    };
+    const detachScroll = () => {
+      if (!scrollAttached) return;
+      scrollAttached = false;
+      window.removeEventListener('scroll', handleViewportScroll);
+      window.removeEventListener('resize', handleViewportScroll);
+    };
+
+    // IntersectionObserver pauses rAF & detaches scroll listeners off-screen
     const intersectionObserver = new IntersectionObserver(
       (entries) => {
         const isIntersecting = Boolean(entries[0]?.isIntersecting);
         visibleRef.current = isIntersecting;
         if (isIntersecting) {
-          wakePrinter(200);
+          attachScroll();
+          readScrollTarget();
+          wakePrinter(260);
         } else {
+          detachScroll();
           stopLoop();
         }
       },
-      { threshold: 0.02 },
+      { rootMargin: '120px 0px 120px 0px', threshold: 0 },
     );
     intersectionObserver.observe(container);
 
@@ -1043,7 +1313,8 @@ const WorkbenchPrinter3D = forwardRef<
         Math.min(window.devicePixelRatio || 1, PRINTER_DPR_CAP),
       );
       handle.renderer.setSize(w, h, false);
-      wakePrinter(120);
+      readScrollTarget();
+      wakePrinter(140);
     });
     resizeObserver.observe(container);
 
@@ -1066,7 +1337,8 @@ const WorkbenchPrinter3D = forwardRef<
       if (document.hidden) {
         stopLoop();
       } else if (visibleRef.current) {
-        wakePrinter(160);
+        readScrollTarget();
+        wakePrinter(180);
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
@@ -1083,11 +1355,22 @@ const WorkbenchPrinter3D = forwardRef<
     };
     window.addEventListener(WORKBENCH_ACTIVITY_EVENT, handleWorkbenchActivity);
 
-    // Initial synchronous draw so printer never flashes blank
+    // Initial synchronous draw at staged angle so printer never flashes blank
+    handle.printerRoot.rotation.set(
+      scrollCurrentRef.current.pitchRad,
+      scrollCurrentRef.current.yawRad,
+      0,
+    );
+    updatePaperSlipRibbonGeometry(
+      handle.paperSlipGeo,
+      Math.max(0.06, SLIP_IDLE_EXPOSED_H * scrollCurrentRef.current.slipEmergence),
+      0.095 * scrollCurrentRef.current.slipEmergence,
+    );
     handle.renderer.render(handle.scene, handle.camera);
 
     return () => {
       scheduleRenderRef.current = null;
+      detachScroll();
       stopLoop();
       window.removeEventListener(
         WORKBENCH_ACTIVITY_EVENT,
@@ -1133,26 +1416,163 @@ const WorkbenchPrinter3D = forwardRef<
     stageRef.current = printStage;
     if (printStage === 'feeding') {
       stageStartMsRef.current = performance.now();
-      scheduleRenderRef.current?.(PRINT_FEED_DURATION_MS + 120);
+      dragRef.current.active = false;
+      scheduleRenderRef.current?.(PRINT_FEED_DURATION_MS + 160);
     } else {
       scheduleRenderRef.current?.(240);
     }
   }, [printStage]);
 
+  const hitTestStockKey = (clientX: number, clientY: number): boolean => {
+    const handle = sceneRef.current;
+    const canvas = canvasRef.current;
+    if (!handle || !canvas) return false;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+
+    _pointerNdc.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    handle.printerRoot.updateMatrixWorld(true);
+    handle.camera.updateMatrixWorld(true);
+    _raycaster.setFromCamera(_pointerNdc, handle.camera);
+    return _raycaster.intersectObject(handle.feedKeyHitMesh, false).length > 0;
+  };
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const drag = dragRef.current;
+    drag.active = true;
+    drag.pointerId = event.pointerId;
+    drag.pointerType = event.pointerType;
+    drag.captured = false;
+    drag.startX = event.clientX;
+    drag.startY = event.clientY;
+    drag.maxTravelPx = 0;
+    drag.velocityRad = 0;
+
+    if (event.pointerType === 'mouse') {
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.captured = true;
+      } catch {
+        // Ignore capture failure on synthetic events
+      }
+      if (!reducedMotionRef.current) {
+        setCursorMode('grabbing');
+      }
+    }
+    scheduleRenderRef.current?.(300);
+  };
+
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (reducedMotionRef.current) return;
     const rect = event.currentTarget.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    const nx = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    const ny = ((event.clientY - rect.top) / rect.height) * 2 - 1;
-    hoverTargetRef.current = { x: nx, y: ny };
-    hoverActiveRef.current = true;
-    scheduleRenderRef.current?.(260);
+
+    const drag = dragRef.current;
+    if (drag.active && drag.pointerId === event.pointerId) {
+      const dx = event.clientX - drag.startX;
+      const dy = event.clientY - drag.startY;
+      const travel = Math.hypot(dx, dy);
+      if (travel > drag.maxTravelPx) {
+        drag.maxTravelPx = travel;
+      }
+
+      if (!reducedMotionRef.current) {
+        // On touch devices, engage horizontal inspect only when horizontal gesture leads
+        const isHorizontalIntent =
+          drag.pointerType === 'mouse' || Math.abs(dx) > Math.abs(dy) * 1.15;
+        if (travel > PRINTER_CLICK_DRAG_THRESHOLD_PX && isHorizontalIntent) {
+          if (!drag.captured) {
+            try {
+              event.currentTarget.setPointerCapture(event.pointerId);
+              drag.captured = true;
+            } catch {
+              // Ignore capture error
+            }
+          }
+          drag.offsetRad = clampPrinterDragYaw(dx, rect.width);
+          setCursorMode('grabbing');
+          scheduleRenderRef.current?.(240);
+        }
+      }
+      return;
+    }
+
+    // Idle mouse hover: check clickable physical stock switch + gentle parallax
+    if (event.pointerType === 'mouse') {
+      const overKey =
+        !disabledRef.current &&
+        stageRef.current === 'idle' &&
+        hitTestStockKey(event.clientX, event.clientY);
+      if (overKey !== keyHoveredRef.current) {
+        keyHoveredRef.current = overKey;
+        setCursorMode(overKey ? 'pointer' : 'grab');
+        scheduleRenderRef.current?.(160);
+      }
+
+      if (!reducedMotionRef.current) {
+        const nx = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+        const ny = ((event.clientY - rect.top) / rect.height) * 2 - 1;
+        hoverTargetRef.current = { x: nx, y: ny };
+        hoverActiveRef.current = true;
+        scheduleRenderRef.current?.(260);
+      }
+    }
+  };
+
+  const finishPointerDrag = (
+    event: React.PointerEvent<HTMLDivElement>,
+    allowClick: boolean,
+  ) => {
+    const drag = dragRef.current;
+    if (!drag.active || drag.pointerId !== event.pointerId) return;
+
+    const wasCleanTap = drag.maxTravelPx <= PRINTER_CLICK_DRAG_THRESHOLD_PX;
+    if (drag.captured) {
+      try {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      } catch {
+        // Ignore if already released
+      }
+    }
+    drag.active = false;
+    drag.pointerId = -1;
+    drag.captured = false;
+
+    if (
+      allowClick &&
+      wasCleanTap &&
+      !disabledRef.current &&
+      stageRef.current === 'idle' &&
+      hitTestStockKey(event.clientX, event.clientY)
+    ) {
+      buttonPressStartMsRef.current = performance.now();
+      dispatchWorkbenchAudioCue('switch-click');
+      onCyclePaperStockRef.current?.();
+      scheduleRenderRef.current?.(PRINTER_BUTTON_PRESS_MS + 160);
+    } else if (Math.abs(drag.offsetRad) > 0.001) {
+      // Elastic spring-back wake window
+      scheduleRenderRef.current?.(700);
+    }
+
+    const overKey =
+      event.pointerType === 'mouse' &&
+      !disabledRef.current &&
+      stageRef.current === 'idle' &&
+      hitTestStockKey(event.clientX, event.clientY);
+    keyHoveredRef.current = overKey;
+    setCursorMode(overKey ? 'pointer' : 'grab');
   };
 
   const handlePointerLeave = () => {
     hoverActiveRef.current = false;
     hoverTargetRef.current = { x: 0, y: 0 };
+    if (keyHoveredRef.current) {
+      keyHoveredRef.current = false;
+      setCursorMode('grab');
+    }
     scheduleRenderRef.current?.(360);
   };
 
@@ -1165,35 +1585,32 @@ const WorkbenchPrinter3D = forwardRef<
           ? 'PINNING'
           : 'READY';
 
+  const cursorClass =
+    cursorMode === 'pointer'
+      ? 'cursor-pointer'
+      : cursorMode === 'grabbing'
+        ? 'cursor-grabbing'
+        : 'cursor-grab';
+
   return (
     <div
       data-testid="workbench-printer-3d"
-      onPointerMove={handlePointerMove}
-      onPointerLeave={handlePointerLeave}
-      className="relative flex flex-col justify-between border-b border-[#E4E4E7] bg-[#F1EFEA]/80 dark:border-[#27272A] dark:bg-[#0B0B0D] lg:border-r lg:border-b-0"
+      className="relative flex flex-col items-center bg-transparent"
     >
-      {/* Top hardware telemetry strip */}
-      <div className="flex items-center justify-between border-b border-[#E4E4E7]/85 px-3.5 py-2 font-mono text-[10px] tracking-[0.06em] uppercase dark:border-[#27272A]">
-        <span className="text-[#52525B] dark:text-[#A1A1AA]">
-          UNIT 07 // PRINTER
-        </span>
-        <span className="inline-flex items-center gap-1.5 text-[#18181B] dark:text-[#E4E4E7]">
-          <span
-            aria-hidden="true"
-            className={`h-1.5 w-1.5 rounded-full ${
-              printStage === 'feeding'
-                ? 'bg-[#FAFAFA] animate-ping dark:bg-[#FAFAFA]'
-                : 'bg-[#F59E0B] shadow-[0_0_5px_rgba(245,158,11,0.7)]'
-            }`}
-          />
-          <span>{statusText}</span>
-        </span>
-      </div>
-
-      {/* 3D Procedural Printer Viewport (or crisp archival SVG fallback) */}
+      {/* Borderless Transparent 3D Hardware Stage (floating freely in open studio) */}
       <div
         ref={containerRef}
-        className="relative h-[196px] w-full overflow-hidden sm:h-[214px] lg:h-[246px]"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={(e) => finishPointerDrag(e, true)}
+        onPointerCancel={(e) => finishPointerDrag(e, false)}
+        onPointerLeave={handlePointerLeave}
+        title={
+          cursorMode === 'pointer'
+            ? 'Click physical key to cycle archival paper stock'
+            : 'Drag horizontally to inspect · Click front key to cycle paper stock'
+        }
+        className={`relative h-[236px] w-full touch-pan-y select-none bg-transparent sm:h-[264px] lg:h-[296px] ${cursorClass}`}
       >
         {webglFailed ? (
           <div className="flex h-full w-full flex-col items-center justify-end px-5 pb-4">
@@ -1217,24 +1634,59 @@ const WorkbenchPrinter3D = forwardRef<
               </p>
             </div>
             <div className="h-2.5 w-48 border border-[#3F3F46] bg-[#D4D4DC]" />
-            <div className="flex h-14 w-56 items-center justify-between rounded-sm border border-[#27272A] bg-[#16161A] px-3 text-[9px] font-mono text-[#A1A1AA]">
+            <div className="flex h-14 w-56 items-center justify-between rounded-sm border border-[#27272A] bg-[#16161A] px-3 font-mono text-[9px] text-[#A1A1AA]">
               <span>AV // PRN-07</span>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => {
+                  dispatchWorkbenchAudioCue('switch-click');
+                  onCyclePaperStock?.();
+                }}
+                aria-label="Cycle archival paper stock"
+                className="h-3.5 w-7 cursor-pointer rounded-[1px] bg-[#E2E2EC] transition-transform active:translate-y-[1px] disabled:opacity-50"
+              />
               <span className="h-1.5 w-1.5 rounded-full bg-[#FDE68A]" />
             </div>
           </div>
         ) : (
           <canvas
             ref={canvasRef}
-            aria-label="Interactive 3D monochrome archival studio note printer previewing your live note slip"
-            className="block h-full w-full"
+            aria-label="Interactive floating 3D archival studio note printer previewing your live note slip. Drag horizontally to rotate or click the front metallic key to cycle paper stock."
+            className="block h-full w-full bg-transparent"
           />
         )}
       </div>
 
-      {/* Bottom stock readout */}
-      <div className="flex items-center justify-between border-t border-[#E4E4E7]/85 px-3.5 py-2 font-mono text-[10px] text-[#71717A] dark:border-[#27272A] dark:text-[#A1A1AA]">
-        <span>STOCK · {activeStockMeta.label.toUpperCase()}</span>
-        <span className="tabular-nums">{activeStockMeta.finishLabel}</span>
+      {/* Soft Ambient Elliptical Drop-Shadow grounding the unboxed 3D printer */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none mx-auto -mt-3 h-5 w-4/5 max-w-[276px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(9,9,11,0.22)_0%,rgba(9,9,11,0.07)_54%,transparent_76%)] blur-[10px] dark:bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.78)_0%,rgba(0,0,0,0.28)_55%,transparent_76%)]"
+      />
+
+      {/* Minimal Borderless Studio Caption beneath the floating printer */}
+      <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-center font-mono text-[10px] uppercase tracking-[0.07em] text-[#71717A] dark:text-[#A1A1AA]">
+        <span className="inline-flex items-center gap-1.5 text-[#18181B] dark:text-[#E4E4E7]">
+          <span
+            aria-hidden="true"
+            className={`h-1.5 w-1.5 rounded-full ${
+              printStage === 'feeding'
+                ? 'bg-[#FAFAFA] animate-ping dark:bg-[#FAFAFA]'
+                : 'bg-[#F59E0B] shadow-[0_0_5px_rgba(245,158,11,0.75)]'
+            }`}
+          />
+          <span>UNIT 07 // {statusText}</span>
+        </span>
+        <span aria-hidden="true" className="text-[#D4D4D8] dark:text-[#3F3F46]">
+          ·
+        </span>
+        <span>{activeStockMeta.label}</span>
+        <span aria-hidden="true" className="hidden text-[#D4D4D8] sm:inline dark:text-[#3F3F46]">
+          ·
+        </span>
+        <span className="hidden text-[#A1A1AA] sm:inline dark:text-[#71717A]">
+          Drag to inspect · Click key for stock
+        </span>
       </div>
     </div>
   );

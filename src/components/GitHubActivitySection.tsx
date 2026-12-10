@@ -131,11 +131,13 @@ interface GitHubUserResponse {
 
 interface GitHubActivitySectionProps {
   embedded?: boolean;
+  range?: HeatmapRange;
   onRangeChange?: (range: HeatmapRange) => void;
 }
 
 export default function GitHubActivitySection({
   embedded = false,
+  range: controlledRange,
   onRangeChange,
 }: GitHubActivitySectionProps = {}) {
   const prefersReducedMotion = useSafeReducedMotion();
@@ -152,8 +154,11 @@ export default function GitHubActivitySection({
   const [clientNowMs, setClientNowMs] = useState<number | null>(null);
   const [avatarError, setAvatarError] = useState(false);
 
-  // Interactive matrix state
-  const [range, setRange] = useState<HeatmapRange>('12M');
+  // Interactive matrix state (controlled by WorkflowSection when embedded, standalone otherwise)
+  const [internalRange, setInternalRange] = useState<HeatmapRange>(
+    controlledRange ?? '12M',
+  );
+  const range = controlledRange ?? internalRange;
   const [activeLevelFilter, setActiveLevelFilter] =
     useState<ContributionLevel | null>(null);
   const [activeCell, setActiveCell] = useState<ActiveCellState | null>(null);
@@ -468,7 +473,7 @@ export default function GitHubActivitySection({
 
   const handleRangeChange = (nextRange: HeatmapRange) => {
     if (nextRange === range) return;
-    setRange(nextRange);
+    setInternalRange(nextRange);
     onRangeChange?.(nextRange);
     setActiveCell(null);
     setPinnedCell(null);

@@ -41,6 +41,11 @@ import {
   type MobileCameraState,
 } from './scene/DeskScene';
 import { formatLatestDispatchLine } from '../../lib/notesValidation';
+import {
+  consumePendingWorkbenchBootDisk,
+  WORKBENCH_BOOT_DISK_EVENT,
+  type WorkbenchBootDiskDetail,
+} from '../../lib/studioMonitor';
 import { usePortfolioTelemetry } from '../PortfolioTelemetryProvider';
 import type { HoverInfo } from './scene/RaycastController';
 import WorkbenchBootOverlay from './WorkbenchBootOverlay';
@@ -203,11 +208,90 @@ export default function HeroWorkbench() {
     resizeObserver.observe(mountEl);
 
     // Pause render loop & 2D CRT clock automatically when scrolled off-screen
+    let stageIntersecting = true;
+    let pendingBootDiskId: DiskId | null = null;
+    let pendingBootTimerId: number | null = null;
+
+    const triggerExternalBootNow = (diskId: DiskId) => {
+      pendingBootDiskId = null;
+      if (pendingBootTimerId !== null) {
+        window.clearTimeout(pendingBootTimerId);
+        pendingBootTimerId = null;
+      }
+      scene.setVisible(true);
+      scene.bootDiskFromExternal(diskId);
+    };
+
+    const scheduleExternalBoot = (diskId: DiskId) => {
+      if (pendingBootTimerId !== null) {
+        window.clearTimeout(pendingBootTimerId);
+        pendingBootTimerId = null;
+      }
+
+      const headerHeight =
+        document.querySelector('header')?.getBoundingClientRect().height ?? 64;
+      const targetTop = Math.max(
+        0,
+        Math.round(
+          stageEl.getBoundingClientRect().top + window.scrollY - headerHeight - 8,
+        ),
+      );
+      window.scrollTo({
+        top: targetTop,
+        behavior: reducedMotionRef.current ? 'auto' : 'smooth',
+      });
+
+      if (reducedMotionRef.current) {
+        triggerExternalBootNow(diskId);
+        return;
+      }
+
+      if (stageIntersecting && window.scrollY <= targetTop + 96) {
+        pendingBootTimerId = window.setTimeout(() => {
+          triggerExternalBootNow(diskId);
+        }, 60);
+        return;
+      }
+
+      pendingBootDiskId = diskId;
+      pendingBootTimerId = window.setTimeout(() => {
+        if (pendingBootDiskId) {
+          triggerExternalBootNow(pendingBootDiskId);
+        }
+      }, 360);
+    };
+
+    const handleExternalBootEvent = (event: Event) => {
+      const detail = (event as CustomEvent<WorkbenchBootDiskDetail>).detail;
+      if (!detail?.diskId) return;
+      consumePendingWorkbenchBootDisk();
+      scheduleExternalBoot(detail.diskId);
+    };
+
+    window.addEventListener(WORKBENCH_BOOT_DISK_EVENT, handleExternalBootEvent);
+
+    const queuedBoot = consumePendingWorkbenchBootDisk();
+    if (queuedBoot) {
+      scheduleExternalBoot(queuedBoot.diskId);
+    }
+
     const intersectionObserver = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
         if (!entry) return;
+        stageIntersecting = entry.isIntersecting;
         scene.setVisible(entry.isIntersecting);
+
+        if (entry.isIntersecting && pendingBootDiskId) {
+          const targetDisk = pendingBootDiskId;
+          pendingBootDiskId = null;
+          if (pendingBootTimerId !== null) {
+            window.clearTimeout(pendingBootTimerId);
+          }
+          pendingBootTimerId = window.setTimeout(() => {
+            triggerExternalBootNow(targetDisk);
+          }, 120);
+        }
       },
       { threshold: 0.02 },
     );
@@ -232,6 +316,13 @@ export default function HeroWorkbench() {
       if (bootTimerId !== null) {
         window.clearTimeout(bootTimerId);
       }
+      if (pendingBootTimerId !== null) {
+        window.clearTimeout(pendingBootTimerId);
+      }
+      window.removeEventListener(
+        WORKBENCH_BOOT_DISK_EVENT,
+        handleExternalBootEvent,
+      );
       window.removeEventListener(PORTFOLIO_URL_CHANGE_EVENT, syncSuspension);
       window.removeEventListener('popstate', syncSuspension);
       document.removeEventListener('visibilitychange', syncSuspension);

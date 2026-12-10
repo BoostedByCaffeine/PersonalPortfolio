@@ -26,16 +26,27 @@ import {
   PRINT_FEED_DURATION_MS,
   PRINT_FLIGHT_DURATION_MS,
   PRINT_PIN_SNAP_DURATION_MS,
+  PRINTER_BUTTON_PRESS_MS,
   PRINTER_DPR_CAP,
+  PRINTER_ENTRY_PITCH_DEG,
+  PRINTER_ENTRY_YAW_DEG,
   PRINTER_ESTIMATED_TRIANGLES,
+  PRINTER_HERO_PITCH_DEG,
+  PRINTER_HERO_YAW_DEG,
+  PRINTER_MAX_DRAG_DEG,
   PRINTER_MAX_TRIANGLE_BUDGET,
+  clampPrinterDragYaw,
   computeFlightArcKeyframes,
   computeNotePinPresentation,
+  computePrinterButtonPress,
+  computePrinterScrollStaging,
   computePrinterStepperPose,
+  cyclePaperStock,
   deriveDeterministicPaperStock,
   readStoredNotePaperStocks,
   resolveNotePaperStock,
   saveSubmittedNotePaperStock,
+  stepPrinterDragSpring,
   transitionPrintSequenceState,
 } from './notePrinter';
 import {
@@ -319,6 +330,72 @@ test('notePrinter enforces <450 triangle & 1.5x DPR budgets, 3-stage FLIP print 
   assert.equal(keyframes[3].rotateDeg, -1.85);
   // Tear-off bounce at offset 0.22 lifts above the straight line
   assert.ok(keyframes[1].y < keyframes[0].y);
+});
+
+test('notePrinter scroll staging, ±35° drag spring-back, button depression, and stock cycling behave deterministically', () => {
+  // Paper stock cycling wraps cleanly across all 4 archival stocks
+  assert.equal(cyclePaperStock('vellum'), 'cream');
+  assert.equal(cyclePaperStock('cream'), 'slate');
+  assert.equal(cyclePaperStock('slate'), 'charcoal');
+  assert.equal(cyclePaperStock('charcoal'), 'vellum');
+
+  // Scroll staging transitions from 28deg 3/4 profile (tucked slip) -> 6deg heroic turn (READY slip)
+  const deg = Math.PI / 180;
+  const entry = computePrinterScrollStaging(900, 280, 900, false);
+  assert.equal(entry.progress, 0);
+  assert.ok(Math.abs(entry.yawRad - PRINTER_ENTRY_YAW_DEG * deg) < 1e-6);
+  assert.ok(Math.abs(entry.pitchRad - PRINTER_ENTRY_PITCH_DEG * deg) < 1e-6);
+  assert.ok(entry.slipEmergence < 0.25);
+
+  const mid = computePrinterScrollStaging(550, 280, 900, false);
+  assert.ok(mid.progress > 0 && mid.progress < 1);
+  assert.ok(mid.yawRad < entry.yawRad && mid.yawRad > PRINTER_HERO_YAW_DEG * deg);
+  assert.ok(mid.slipEmergence > entry.slipEmergence && mid.slipEmergence < 1);
+
+  const settled = computePrinterScrollStaging(220, 280, 900, false);
+  assert.equal(settled.progress, 1);
+  assert.equal(settled.isSettled, true);
+  assert.ok(Math.abs(settled.yawRad - PRINTER_HERO_YAW_DEG * deg) < 1e-6);
+  assert.ok(Math.abs(settled.pitchRad - PRINTER_HERO_PITCH_DEG * deg) < 1e-6);
+  assert.equal(settled.slipEmergence, 1);
+
+  // Reduced motion disables scroll rotation cleanly
+  const reduced = computePrinterScrollStaging(900, 280, 900, true);
+  assert.equal(reduced.isSettled, true);
+  assert.ok(Math.abs(reduced.yawRad - PRINTER_HERO_YAW_DEG * deg) < 1e-6);
+  assert.equal(reduced.slipEmergence, 1);
+
+  // Horizontal drag yaw clamps strictly within ±35deg
+  const maxDragRad = PRINTER_MAX_DRAG_DEG * deg;
+  assert.equal(clampPrinterDragYaw(0, 320), 0);
+  const rightExtreme = clampPrinterDragYaw(10000, 320);
+  const leftExtreme = clampPrinterDragYaw(-10000, 320);
+  assert.ok(rightExtreme > 0 && rightExtreme <= maxDragRad + 1e-9);
+  assert.ok(leftExtreme < 0 && leftExtreme >= -maxDragRad - 1e-9);
+
+  // Elastic spring-back settles cleanly to 0 rad after release
+  let offset = maxDragRad * 0.8;
+  let velocity = 0;
+  let springSettled = false;
+  for (let i = 0; i < 180; i++) {
+    const step = stepPrinterDragSpring(offset, velocity, 1 / 60);
+    offset = step.offsetRad;
+    velocity = step.velocityRadPerSec;
+    if (step.settled) {
+      springSettled = true;
+      break;
+    }
+  }
+  assert.equal(springSettled, true);
+  assert.equal(offset, 0);
+  assert.equal(velocity, 0);
+
+  // 3D front hardware key depression peaks smoothly and returns to 0 after PRINTER_BUTTON_PRESS_MS
+  assert.equal(computePrinterButtonPress(-1), 0);
+  assert.equal(computePrinterButtonPress(0), 0);
+  assert.ok(computePrinterButtonPress(65) > 0.99);
+  assert.ok(computePrinterButtonPress(130) > 0 && computePrinterButtonPress(130) < 1);
+  assert.equal(computePrinterButtonPress(PRINTER_BUTTON_PRESS_MS), 0);
 });
 
 test('telemetry formats editorial visit counts, BIOS session tags, bot detection, and sessionStorage deduplication', () => {

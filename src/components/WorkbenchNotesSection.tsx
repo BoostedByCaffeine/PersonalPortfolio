@@ -19,6 +19,7 @@ import {
   PRINT_PIN_SNAP_DURATION_MS,
   computeFlightArcKeyframes,
   computeNotePinPresentation,
+  cyclePaperStock,
   readStoredNotePaperStocks,
   resolveNotePaperStock,
   saveSubmittedNotePaperStock,
@@ -126,17 +127,6 @@ function ArchivalNoteSlipBody({
         className={`pointer-events-none absolute inset-0 ${
           stock.isDarkStock ? 'archival-note-grain-dark' : 'archival-note-grain'
         }`}
-      />
-
-      {/* Soft peeled bottom-right corner curl sheen */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute right-0 bottom-0 h-5 w-5"
-        style={{
-          background: stock.isDarkStock
-            ? 'linear-gradient(135deg, transparent 52%, rgba(255,255,255,0.08) 100%)'
-            : 'linear-gradient(135deg, transparent 52%, rgba(9,9,11,0.075) 100%)',
-        }}
       />
 
       <div className="relative z-10 flex h-full flex-col justify-between">
@@ -324,7 +314,9 @@ export default function WorkbenchNotesSection() {
   >({});
 
   useEffect(() => {
-    setStockOverrides(readStoredNotePaperStocks(window.localStorage));
+    queueMicrotask(() => {
+      setStockOverrides(readStoredNotePaperStocks(window.localStorage));
+    });
   }, []);
 
   // 3-Stage FLIP Print, Tear & Pin state
@@ -564,6 +556,11 @@ export default function WorkbenchNotesSection() {
 
   const isBusy = submitting || printStage !== 'idle';
 
+  const handleCyclePaperStock = () => {
+    if (isBusy) return;
+    setPaperStock((prev) => cyclePaperStock(prev));
+  };
+
   return (
     <section
       id="notes"
@@ -577,7 +574,7 @@ export default function WorkbenchNotesSection() {
         <div className="mb-10">
           <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex flex-wrap items-baseline gap-3">
-              <KineticSectionNumber value="07." />
+              <KineticSectionNumber value="06." />
               <EditorialReveal variant="line">
                 <h2
                   id="notes-heading"
@@ -610,10 +607,10 @@ export default function WorkbenchNotesSection() {
           <EditorialReveal variant="hairline" />
         </div>
 
-        {/* Integrated 3D Studio Note Printer + Tear-Off Archival Dispatch Pad */}
-        <div className="grid grid-cols-1 overflow-hidden border border-[#E4E4E7] bg-[#F6F5F2]/85 transition-colors duration-200 dark:border-[#27272A] dark:bg-[#0F0F11] lg:grid-cols-12">
-          {/* Docked 3D Mini Archival Note Printer (left on lg+, top on mobile/tablet) */}
-          <div className="lg:col-span-4">
+        {/* Open Unboxed Studio Bench: Floating 3D Note Printer + Light Hairline Dispatch Pad */}
+        <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
+          {/* Unboxed Floating 3D Archival Note Printer (left on lg+, top on mobile/tablet) */}
+          <div className="lg:col-span-5">
             <WorkbenchPrinter3D
               ref={printerRef}
               authorName={authorName}
@@ -621,16 +618,18 @@ export default function WorkbenchNotesSection() {
               message={message}
               paperStock={paperStock}
               printStage={printStage}
+              disabled={isBusy}
+              onCyclePaperStock={handleCyclePaperStock}
               printingSnapshot={printingSnapshot}
             />
           </div>
 
-          {/* Tear-Off Archival Notepad Composer */}
+          {/* Open Hairline Tear-Off Archival Dispatch Pad */}
           <form
             onSubmit={handleSubmit}
             noValidate
             data-testid="workbench-notes-form"
-            className="flex flex-col justify-between p-4 sm:p-5 lg:col-span-8"
+            className="flex flex-col justify-between border-t border-b border-[#E4E4E7] py-5 transition-colors duration-200 dark:border-[#27272A] lg:col-span-7"
           >
             {/* Visually hidden honeypot field (never visible to real visitors) */}
             <div
@@ -679,12 +678,15 @@ export default function WorkbenchNotesSection() {
                         role="radio"
                         aria-checked={selected}
                         disabled={isBusy}
-                        onClick={() => setPaperStock(stock.id)}
+                        onClick={() => {
+                          dispatchWorkbenchAudioCue('switch-click');
+                          setPaperStock(stock.id);
+                        }}
                         data-testid={`note-paper-${stock.id}`}
                         className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[2px] border px-2 font-mono text-[10.5px] transition-all duration-100 active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] ${
                           selected
                             ? 'border-[#09090B] bg-white text-[#09090B] shadow-[0_1px_0_rgba(9,9,11,0.16)] dark:border-[#FAFAFA] dark:bg-[#1B1B20] dark:text-[#FAFAFA]'
-                            : 'border-[#D4D4D8] bg-white/60 text-[#52525B] hover:border-[#18181B] hover:text-[#09090B] dark:border-[#27272A] dark:bg-[#141417] dark:text-[#A1A1AA] dark:hover:border-[#71717A] dark:hover:text-[#FAFAFA]'
+                            : 'border-[#D4D4D8] bg-transparent text-[#52525B] hover:border-[#18181B] hover:text-[#09090B] dark:border-[#27272A] dark:bg-transparent dark:text-[#A1A1AA] dark:hover:border-[#71717A] dark:hover:text-[#FAFAFA]'
                         }`}
                       >
                         <span
@@ -702,9 +704,9 @@ export default function WorkbenchNotesSection() {
                 </div>
               </div>
 
-              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-12">
+              <div className="mt-4 space-y-4">
                 {/* Name / Handle */}
-                <div className="sm:col-span-5">
+                <div>
                   <label
                     htmlFor="note-author"
                     className="block font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#52525B] dark:text-[#A1A1AA]"
@@ -726,12 +728,12 @@ export default function WorkbenchNotesSection() {
                     }}
                     placeholder="e.g. Maya or @handle"
                     data-testid="note-author-input"
-                    className="mt-1.5 h-10 w-full rounded-[2px] border border-[#D4D4D8] bg-white px-3 text-sm text-[#09090B] placeholder:text-[#A1A1AA] transition-colors focus:border-[#09090B] focus:outline-none disabled:opacity-60 dark:border-[#27272A] dark:bg-[#141417] dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-[#FAFAFA]"
+                    className="mt-1.5 h-10 w-full rounded-[2px] border border-[#D4D4D8] bg-white/80 px-3 text-sm text-[#09090B] placeholder:text-[#A1A1AA] transition-colors focus:border-[#09090B] focus:bg-white focus:outline-none disabled:opacity-60 dark:border-[#27272A] dark:bg-[#111114]/70 dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-[#FAFAFA] dark:focus:bg-[#141418]"
                   />
                 </div>
 
-                {/* Monochrome Rubber-Stamp Role Selector */}
-                <div className="sm:col-span-7">
+                {/* Single-Row Monochrome Rubber-Stamp Role Selector on Desktop */}
+                <div>
                   <span className="block font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#52525B] dark:text-[#A1A1AA]">
                     Rubber Stamp · Role
                   </span>
@@ -739,7 +741,7 @@ export default function WorkbenchNotesSection() {
                     role="radiogroup"
                     aria-label="Visitor role"
                     data-testid="note-role-selector"
-                    className="mt-1.5 flex flex-wrap gap-1.5"
+                    className="mt-1.5 flex flex-wrap gap-1.5 md:flex-nowrap"
                   >
                     {VISITOR_NOTE_ROLES.map((option) => {
                       const selected = role === option;
@@ -752,10 +754,10 @@ export default function WorkbenchNotesSection() {
                           disabled={isBusy}
                           onClick={() => setRole(option)}
                           data-testid={`note-role-${option.toLowerCase()}`}
-                          className={`inline-flex h-10 cursor-pointer items-center justify-center rounded-[1px] border-[1.5px] px-2.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] transition-all duration-100 active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] ${
+                          className={`inline-flex h-9 cursor-pointer items-center justify-center whitespace-nowrap rounded-[1px] border-[1.5px] px-2.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] transition-all duration-100 active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-60 md:flex-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] ${
                             selected
                               ? 'border-[#09090B] bg-[#09090B] text-[#FAFAFA] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.2)] dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:shadow-[inset_0_0_0_1px_rgba(9,9,11,0.2)]'
-                              : 'border-dashed border-[#A1A1AA] bg-white/75 text-[#52525B] hover:border-solid hover:border-[#18181B] hover:text-[#09090B] dark:border-[#3F3F46] dark:bg-[#141417] dark:text-[#A1A1AA] dark:hover:border-solid dark:hover:border-[#FAFAFA] dark:hover:text-[#FAFAFA]'
+                              : 'border-dashed border-[#A1A1AA] bg-transparent text-[#52525B] hover:border-solid hover:border-[#18181B] hover:text-[#09090B] dark:border-[#3F3F46] dark:bg-transparent dark:text-[#A1A1AA] dark:hover:border-solid dark:hover:border-[#FAFAFA] dark:hover:text-[#FAFAFA]'
                           }`}
                         >
                           {option}
@@ -766,7 +768,7 @@ export default function WorkbenchNotesSection() {
                 </div>
 
                 {/* Message Input with Live Tabular Character Counter */}
-                <div className="sm:col-span-12">
+                <div>
                   <div className="flex items-baseline justify-between gap-2">
                     <label
                       htmlFor="note-message"
@@ -796,7 +798,7 @@ export default function WorkbenchNotesSection() {
                     }}
                     placeholder="Write a brief note — feedback on a build, a favorite CRT disk, or a hello."
                     data-testid="note-message-input"
-                    className="mt-1.5 w-full resize-none rounded-[2px] border border-[#D4D4D8] bg-white px-3 py-2.5 text-sm leading-relaxed text-[#09090B] placeholder:text-[#A1A1AA] transition-colors focus:border-[#09090B] focus:outline-none disabled:opacity-60 dark:border-[#27272A] dark:bg-[#141417] dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-[#FAFAFA]"
+                    className="mt-1.5 w-full resize-none rounded-[2px] border border-[#D4D4D8] bg-white/80 px-3 py-2.5 text-sm leading-relaxed text-[#09090B] placeholder:text-[#A1A1AA] transition-colors focus:border-[#09090B] focus:bg-white focus:outline-none disabled:opacity-60 dark:border-[#27272A] dark:bg-[#111114]/70 dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-[#FAFAFA] dark:focus:bg-[#141418]"
                   />
                 </div>
               </div>
@@ -949,12 +951,13 @@ export default function WorkbenchNotesSection() {
                   const isJustPinned = justPinnedNoteId === note.id;
                   const isFocused = focusedNoteId === note.id;
 
-                  const cardStyle = {
+                  const slipShellStyle = {
                     '--note-tilt': `${presentation.tiltDeg}deg`,
+                  } as CSSProperties;
+
+                  const paperSurfaceStyle = {
                     backgroundColor: stock.bgHex,
-                    borderColor: isFocused
-                      ? stock.inkHex
-                      : stock.borderHex,
+                    borderColor: isFocused ? stock.inkHex : stock.borderHex,
                   } as CSSProperties;
 
                   return (
@@ -987,25 +990,33 @@ export default function WorkbenchNotesSection() {
                           );
                         }
                       }}
-                      style={cardStyle}
-                      className={`archival-note-slip group relative flex min-h-[156px] cursor-pointer flex-col justify-between border p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] ${
-                        isHiddenInFlight ? 'opacity-0 pointer-events-none' : 'opacity-100'
-                      } ${
-                        isFocused
-                          ? 'z-30 shadow-[0_14px_28px_rgba(9,9,11,0.22)] dark:shadow-[0_16px_32px_rgba(0,0,0,0.65)]'
-                          : 'z-10 shadow-[0_3px_8px_rgba(9,9,11,0.08)] hover:z-20 dark:shadow-[0_4px_12px_rgba(0,0,0,0.42)]'
-                      }`}
+                      style={slipShellStyle}
+                      className={`archival-note-slip group relative flex min-h-[156px] cursor-pointer flex-col text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] ${
+                        isHiddenInFlight
+                          ? 'pointer-events-none opacity-0'
+                          : 'opacity-100'
+                      } ${isFocused ? 'z-30' : 'z-10 hover:z-20'}`}
                     >
                       <NoteFastener
                         kind={presentation.fastener}
                         tapeAngleDeg={presentation.tapeAngleDeg}
                         snapAnimate={isJustPinned}
                       />
-                      <ArchivalNoteSlipBody
-                        note={note}
-                        stockId={stockId}
-                        isFocused={isFocused}
-                      />
+                      {/* Opaque z-10 paper surface sits cleanly above the -z-10 curled corner peel shadow */}
+                      <div
+                        style={paperSurfaceStyle}
+                        className={`relative z-10 flex flex-1 flex-col justify-between overflow-hidden border p-4 transition-shadow duration-200 ${
+                          isFocused
+                            ? 'shadow-[0_14px_28px_rgba(9,9,11,0.22)] dark:shadow-[0_16px_32px_rgba(0,0,0,0.65)]'
+                            : 'shadow-[0_3px_8px_rgba(9,9,11,0.08)] dark:shadow-[0_4px_12px_rgba(0,0,0,0.42)]'
+                        }`}
+                      >
+                        <ArchivalNoteSlipBody
+                          note={note}
+                          stockId={stockId}
+                          isFocused={isFocused}
+                        />
+                      </div>
                     </li>
                   );
                 })}

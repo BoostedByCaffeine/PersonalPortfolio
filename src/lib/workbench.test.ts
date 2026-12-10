@@ -80,6 +80,10 @@ import {
 } from './particles';
 import { getProjectBySlug } from './portfolio';
 import {
+  STUDIO_MONITOR_CHANNELS,
+  resolveChannelProject,
+} from './studioMonitor';
+import {
   getRocketWrapperPresentation,
   ROCKET_ESTIMATED_TRIANGLES,
   ROCKET_IGNITION_MS,
@@ -1046,6 +1050,20 @@ test('rocketScroll 5-state lifecycle prevents post-launch falling silhouette and
     transitionRocketState('visible', { type: 'click' }, true),
     'hidden',
   );
+});
+
+test('HeroWorkbench work disks stay 1-to-1 aligned with Studio Monitor cross-link channels', () => {
+  const workDisks = getDisksByGroup('work');
+  assert.equal(workDisks.length, STUDIO_MONITOR_CHANNELS.length);
+
+  for (const disk of workDisks) {
+    const channel = STUDIO_MONITOR_CHANNELS.find(
+      (c) => c.heroDiskId === disk.id,
+    );
+    assert.ok(channel, `Work disk "${disk.id}" must map to a Studio Monitor channel`);
+    assert.equal(channel.slug, disk.drawerSlug);
+    assert.ok(resolveChannelProject(PROJECTS, channel.slug));
+  }
 });
 
 

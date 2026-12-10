@@ -95,7 +95,7 @@ export default function WorkflowSection() {
         <div className="mb-12 sm:mb-14">
           <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-baseline gap-3">
-              <KineticSectionNumber value="05." />
+              <KineticSectionNumber value="04." />
               <EditorialReveal variant="line">
                 <h2
                   id="bio-github-heading"
@@ -110,8 +110,7 @@ export default function WorkflowSection() {
                 data-testid="bio-section-subtitle"
                 className="text-xs text-[#71717A] dark:text-[#A1A1AA]"
               >
-                Background, agentic workflow, stack &amp; {githubWeeksLabel}{' '}
-                commit log
+                Background, agentic workflow, stack &amp; live GitHub log
               </p>
             </EditorialReveal>
           </div>
@@ -474,6 +473,7 @@ export default function WorkflowSection() {
 
           <GitHubActivitySection
             embedded
+            range={githubRange}
             onRangeChange={setGithubRange}
           />
         </div>

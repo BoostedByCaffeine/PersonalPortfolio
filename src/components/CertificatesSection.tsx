@@ -89,7 +89,7 @@ export default function CertificatesSection() {
         <div className="mb-10">
           <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-baseline gap-3">
-              <KineticSectionNumber value="06." />
+              <KineticSectionNumber value="05." />
               <EditorialReveal variant="line">
                 <h2
                   id="certificates-heading"

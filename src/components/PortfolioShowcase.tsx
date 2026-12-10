@@ -8,25 +8,13 @@ import {
   parseProjectSlugFromSearch,
   syncProjectDrawerUrl,
 } from '../lib/drawerNavigation';
-import {
-  getAdjacentProjects,
-  getProjectBySlug,
-  getProjectsByTier,
-} from '../lib/portfolio';
+import { getAdjacentProjects, getProjectBySlug } from '../lib/portfolio';
 import DesignEditorialSection from './DesignEditorialSection';
-import EditorialReveal, {
-  CalmCardSettle,
-  KineticSectionNumber,
-} from './EditorialReveal';
-import FeaturedProjectCard from './FeaturedProjectCard';
-import LabProjectCard from './LabProjectCard';
+import StudioMonitorSection from './StudioMonitorSection';
 
 const CaseStudyDrawer = dynamic(() => import('./CaseStudyDrawer'), {
   ssr: false,
 });
-
-const MAJOR_PROJECTS = getProjectsByTier(PROJECTS, 'major');
-const LAB_PROJECTS = getProjectsByTier(PROJECTS, 'hobbyist');
 
 function subscribeUrlProject(callback: () => void) {
   window.addEventListener('popstate', callback);
@@ -80,106 +68,15 @@ export default function PortfolioShowcase() {
     syncProjectDrawerUrl(null, 'replace');
   }, []);
 
-  const majorProjects = MAJOR_PROJECTS;
-  const labProjects = LAB_PROJECTS;
-
   return (
     <>
-      {/* 02. Main Project */}
-      <section
-        id="work"
-        aria-labelledby="main-project-heading"
-        className="w-full scroll-mt-20 bg-transparent transition-colors duration-200"
-      >
-        <EditorialReveal variant="hairline" />
-        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8 lg:py-28">
-          <div className="mb-10 sm:mb-12">
-            <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
-              <div className="flex items-baseline gap-3">
-                <KineticSectionNumber value="02." />
-                <EditorialReveal variant="line">
-                  <h2
-                    id="main-project-heading"
-                    className="font-serif text-2xl font-medium tracking-[-0.02em] text-[#09090B] dark:text-[#FAFAFA] sm:text-3xl"
-                  >
-                    Main Project
-                  </h2>
-                </EditorialReveal>
-              </div>
-              <EditorialReveal delay={0.08} yOffset={10}>
-                <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
-                  Production capstone commerce &amp; multi-branch operational
-                  system
-                </p>
-              </EditorialReveal>
-            </div>
-            <EditorialReveal variant="hairline" />
-          </div>
+      {/* 02. Selected Work — Floating 3D-Bezel Studio Monitor (BloomHub + Klasik 3D + Lilo's Garden + aSEEt) */}
+      <StudioMonitorSection
+        projects={PROJECTS}
+        onSelect={handleSelectProject}
+      />
 
-          <div className="space-y-8">
-            {majorProjects.map((project) => (
-              <CalmCardSettle key={project.id} delay={0.05}>
-                <FeaturedProjectCard
-                  project={project}
-                  onSelect={handleSelectProject}
-                />
-              </CalmCardSettle>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 03. Hobbyist Projects */}
-      <section
-        id="projects"
-        aria-labelledby="hobbyist-projects-heading"
-        className="w-full scroll-mt-20 bg-transparent transition-colors duration-200"
-      >
-        <EditorialReveal variant="hairline" />
-        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8 lg:py-28">
-          <div className="mb-10 sm:mb-12">
-            <div className="flex flex-col gap-2 pb-5 sm:flex-row sm:items-end sm:justify-between">
-              <div className="flex items-baseline gap-3">
-                <KineticSectionNumber value="03." />
-                <EditorialReveal variant="line">
-                  <h2
-                    id="hobbyist-projects-heading"
-                    className="font-serif text-2xl font-medium tracking-[-0.02em] text-[#09090B] dark:text-[#FAFAFA] sm:text-3xl"
-                  >
-                    Hobbyist Projects
-                  </h2>
-                </EditorialReveal>
-              </div>
-              <EditorialReveal delay={0.08} yOffset={10}>
-                <p className="text-xs text-[#71717A] dark:text-[#A1A1AA]">
-                  Interactive 3D games, HTML5 Canvas sandboxes &amp; WebGL2
-                  tooling
-                </p>
-              </EditorialReveal>
-            </div>
-            <EditorialReveal variant="hairline" />
-          </div>
-
-          <div className="group/grid grid grid-cols-1 gap-6 md:grid-cols-3">
-            {labProjects.map((project, idx) => (
-              <CalmCardSettle
-                key={project.id}
-                delay={idx * 0.07}
-                className="h-full"
-              >
-                <LabProjectCard
-                  project={project}
-                  onSelect={handleSelectProject}
-                  revealDelay={idx * 0.08}
-                  snowVariant={(idx % 3) as 0 | 1 | 2}
-                />
-              </CalmCardSettle>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 04. Design & Editorial (School Magazine, 3 Figma Templates & Frontend Prototype) */}
+      {/* 03. Design & Editorial — Archival Light-Table (School Magazine, 3 Figma Studies & Frontend Prototype) */}
       <DesignEditorialSection
         projects={PROJECTS}
         onSelect={handleSelectProject}

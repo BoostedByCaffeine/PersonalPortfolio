@@ -1246,6 +1246,79 @@ export class DeskScene {
     this.callbacks.onModeChange('INSERTING', diskId);
   }
 
+  /**
+   * External cross-link entrypoint (e.g., Studio Monitor "[Boot Mini-Disk on CRT ↑]").
+   * Cleanly swaps out any active disk or collectible inspection on desktop,
+   * focuses mobile-crt-focus on mobile, and boots the requested project mini-disk.
+   */
+  public bootDiskFromExternal(diskId: DiskId): void {
+    if (this.disposed) return;
+    const meta = getDiskById(diskId);
+    const entry = this.rig.diskEntries.get(diskId);
+    if (!meta || !entry) return;
+
+    if (this.mobileMode) {
+      this.screenBridge.setPaused(false);
+      this.insertDisk(diskId);
+      return;
+    }
+
+    if (this.mode === 'PLAYING' && this.activeDiskId === diskId) {
+      if (this.screenBridge.isPaused()) {
+        this.screenBridge.setPaused(false);
+        this.callbacks.onPauseChange(false);
+      }
+      this.desiredCameraPos.copy(this.getFittedFocusCameraPos(false));
+      this.desiredCameraTarget.copy(this.rig.crtFocusTarget);
+      this.cameraSettling = true;
+      this.audio.playTick();
+      this.forceNextRender = true;
+      this.wakeInteraction(550);
+      return;
+    }
+
+    if (this.mode === 'INSERTING' && this.activeDiskId === diskId) {
+      this.wakeInteraction(650);
+      return;
+    }
+
+    if (this.mode === 'INSPECTING') {
+      this.activeCollectibleId = null;
+      this.mode = 'IDLE';
+      this.controls.enabled = false;
+      this.controls.enableZoom = false;
+      this.controls.minAzimuthAngle = -0.44;
+      this.controls.maxAzimuthAngle = 0.44;
+      this.controls.minPolarAngle = 1.08;
+      this.controls.maxPolarAngle = 1.55;
+      this.controls.minDistance = 0;
+      this.controls.maxDistance = Infinity;
+      this.callbacks.onInspectChange(null);
+    } else if (this.mode !== 'IDLE') {
+      this.diskLoadSeq += 1;
+      this.pendingDiskPromise = null;
+      this.flight = null;
+      if (this.activeDiskId) {
+        const prevEntry = this.rig.diskEntries.get(this.activeDiskId);
+        if (prevEntry) {
+          prevEntry.group.visible = true;
+          prevEntry.group.position.copy(prevEntry.restPosition);
+          prevEntry.group.quaternion.copy(prevEntry.restQuaternion);
+        }
+      }
+      this.pressedKeys.clear();
+      this.activeDiskId = null;
+      this.mode = 'IDLE';
+      this.screenBridge.setPaused(false);
+      this.screenBridge.mountApp(this.idleBios);
+      this.crtHandle.setTint(IDLE_PHOSPHOR_TINT);
+      this.crtHandle.setScanlineIntensity(0.035);
+      this.callbacks.onPauseChange(false);
+    }
+
+    this.insertDisk(diskId);
+  }
+
   public ejectDisk(): void {
     if (!canEjectDisk(this.mode) || !this.activeDiskId) return;
     const entry = this.rig.diskEntries.get(this.activeDiskId);
