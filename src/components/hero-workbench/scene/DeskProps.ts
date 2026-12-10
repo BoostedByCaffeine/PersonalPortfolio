@@ -1012,6 +1012,14 @@ export function buildAquaFlask(
   carryLoop.castShadow = enableShadows;
   group.add(carryLoop);
 
+  // Invisible touch-friendly cylindrical hit proxy (0 GPU draw calls) for reliable mobile & desktop taps
+  const hitProxy = new THREE.Mesh(
+    trackers.trackGeo(new THREE.CylinderGeometry(0.115, 0.115, 0.54, 12)),
+    trackers.trackMat(new THREE.MeshBasicMaterial({ visible: false })),
+  );
+  hitProxy.position.set(0, 0.27, 0);
+  group.add(hitProxy);
+
   trackers.tagInteractive(group, {
     interactType: 'aquaflask',
     title: 'AquaFlask · Stickered Edition',

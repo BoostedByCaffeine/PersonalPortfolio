@@ -16,6 +16,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   PORTFOLIO_URL_CHANGE_EVENT,
@@ -50,6 +51,10 @@ import { usePortfolioTelemetry } from '../PortfolioTelemetryProvider';
 import type { HoverInfo } from './scene/RaycastController';
 import WorkbenchBootOverlay from './WorkbenchBootOverlay';
 import WorkbenchVisitorOdometer from './WorkbenchVisitorOdometer';
+
+const AdminAuthModal = dynamic(() => import('../AdminAuthModal'), {
+  ssr: false,
+});
 
 const MOBILE_BREAKPOINT_PX = 768;
 
@@ -87,6 +92,9 @@ export default function HeroWorkbench() {
   );
   const [mobileCameraState, setMobileCameraState] =
     useState<MobileCameraState>('mobile-overview');
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [hasTriggeredAdmin, setHasTriggeredAdmin] = useState(false);
+  const adminModalOpenRef = useRef(false);
 
   const workDisks = useMemo(() => getDisksByGroup('work'), []);
   const activeDisk = useMemo(() => getDiskById(activeDiskId), [activeDiskId]);
@@ -164,6 +172,10 @@ export default function HeroWorkbench() {
           onMobileCameraStateChange: (nextMobileState) => {
             setMobileCameraState(nextMobileState);
           },
+          onAdminTrigger: () => {
+            setHasTriggeredAdmin(true);
+            setAdminModalOpen(true);
+          },
         },
       });
     } catch (error) {
@@ -183,11 +195,13 @@ export default function HeroWorkbench() {
       telemetryRef.current.latestDispatch,
     );
 
-    // Suspend 3D render loop immediately whenever a Case Study Drawer is open or the tab is hidden
+    // Suspend 3D render loop immediately whenever a Case Study Drawer or Admin Modal is open or the tab is hidden
     const syncSuspension = () => {
       const hasOpenCaseStudy =
         parseProjectSlugFromSearch(window.location.search, PROJECTS) !== null;
-      scene.setSuspended(document.hidden || hasOpenCaseStudy);
+      scene.setSuspended(
+        document.hidden || hasOpenCaseStudy || adminModalOpenRef.current,
+      );
     };
     syncSuspension();
 
@@ -442,6 +456,20 @@ export default function HeroWorkbench() {
       window.removeEventListener('keyup', handleKeyUp);
     };
   }, [mode]);
+
+  const handleCloseAdminModal = useCallback(() => {
+    setAdminModalOpen(false);
+  }, []);
+
+  // Reconcile 3D render suspension whenever the hidden AdminAuthModal opens or closes
+  useEffect(() => {
+    adminModalOpenRef.current = adminModalOpen;
+    const hasOpenCaseStudy =
+      parseProjectSlugFromSearch(window.location.search, PROJECTS) !== null;
+    sceneRef.current?.setSuspended(
+      document.hidden || hasOpenCaseStudy || adminModalOpen,
+    );
+  }, [adminModalOpen]);
 
   const handleToggleMute = useCallback(() => {
     const scene = sceneRef.current;
@@ -1081,6 +1109,12 @@ export default function HeroWorkbench() {
             ) : null}
           </div>
         </div>
+      ) : null}
+      {hasTriggeredAdmin ? (
+        <AdminAuthModal
+          open={adminModalOpen}
+          onClose={handleCloseAdminModal}
+        />
       ) : null}
     </div>
   );

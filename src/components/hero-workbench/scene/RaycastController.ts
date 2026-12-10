@@ -343,10 +343,32 @@ export class RaycastController {
     this.activePointerId = null;
     this.mobileDragAxis = 'undecided';
 
-    if (mode !== 'IDLE' || !downPos) return;
+    if (!downPos) return;
 
     const dx = event.clientX - downPos.x;
     const dy = event.clientY - downPos.y;
+
+    // Allow silent AquaFlask clicks even while inspecting a desk collectible
+    if (mode === 'INSPECTING') {
+      if (Math.hypot(dx, dy) > 6) return;
+      const rect = this.setNdcFromEvent(event);
+      if (!rect) return;
+      this.raycaster.setFromCamera(this.ndc, this.opts.camera);
+      const hits = this.raycaster.intersectObjects(
+        this.opts.interactiveMeshes,
+        false,
+      );
+      if (
+        hits.length > 0 &&
+        (hits[0].object.userData as { interactType?: HoverTargetKind })
+          .interactType === 'aquaflask'
+      ) {
+        this.opts.onAquaFlaskClick();
+      }
+      return;
+    }
+
+    if (mode !== 'IDLE') return;
 
     // Mobile (<768px) IDLE: two-state behavior ('mobile-overview' vs 'mobile-crt-focus')
     if (this.opts.isMobileMode()) {
@@ -399,6 +421,10 @@ export class RaycastController {
         }
         if (data.interactType === 'figurine') {
           this.opts.onFigurineClick();
+          return;
+        }
+        if (data.interactType === 'aquaflask') {
+          this.opts.onAquaFlaskClick();
           return;
         }
       }

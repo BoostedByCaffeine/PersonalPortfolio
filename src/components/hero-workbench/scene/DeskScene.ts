@@ -24,6 +24,7 @@ import type { CollectibleId } from './DeskCollectibles';
 import { buildDeskRig, type DeskRig, type DiskRigEntry } from './DeskGeometry';
 import { RaycastController, type HoverInfo } from './RaycastController';
 import { CHRISTMAS_CHANGE_EVENT } from '../../../lib/seasonal';
+import { advanceAquaFlaskClickWindow } from '../../../lib/aquaFlaskTrigger';
 import {
   WORKBENCH_ACTIVITY_EVENT,
   WORKBENCH_AUDIO_CUE_EVENT,
@@ -77,6 +78,7 @@ export interface DeskSceneCallbacks {
   onFirstFrameReady?: () => void;
   onCrtRectChange?: (rect: CrtViewportRect | null) => void;
   onMobileCameraStateChange?: (state: MobileCameraState) => void;
+  onAdminTrigger?: () => void;
 }
 
 export interface DeskSceneOptions {
@@ -223,6 +225,7 @@ export class DeskScene {
   private usagiHopTimer = 0;
   private aquaFlaskTargetRotY = 0;
   private aquaFlaskCurrentRotY = 0;
+  private aquaFlaskClickTimestamps: number[] = [];
   private readonly pressedKeys = new Set<string>();
   private stickTiltX = 0;
   private stickTiltZ = 0;
@@ -1495,9 +1498,22 @@ export class DeskScene {
   };
 
   private triggerAquaFlaskSpin(): void {
-    this.audio.playBlip(860, 0.045);
+    // Always preserve the normal 180° rotating sticker-inspect animation
     this.aquaFlaskTargetRotY += Math.PI;
     this.wakeInteraction();
+
+    const trigger = advanceAquaFlaskClickWindow(
+      this.aquaFlaskClickTimestamps,
+      performance.now(),
+    );
+    this.aquaFlaskClickTimestamps = [...trigger.nextTimestamps];
+
+    if (trigger.triggered) {
+      this.audio.playAdminChime();
+      this.callbacks.onAdminTrigger?.();
+    } else {
+      this.audio.playBlip(860, 0.045);
+    }
   }
 
   private handleControlsStart = (): void => {

@@ -1,0 +1,104 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import type { AdminVisitorNote } from '../api/admin/notes/route';
+import AdminConsole, {
+  type AdminConfigDiagnostics,
+} from '../../src/components/admin/AdminConsole';
+import {
+  createEphemeralSupabaseAuthClient,
+  readAdminAuthConfig,
+} from '../../src/lib/adminAuth';
+import { getServerAdminSession } from '../../src/lib/adminSessionServer';
+import {
+  getSupabaseKeyKind,
+  getSupabaseServerClient,
+  isSupabaseConfigured,
+  logSupabaseError,
+} from '../../src/lib/supabaseServer';
+
+const isStaticExport =
+  process.env.STATIC_EXPORT === 'true' ||
+  process.env.GITHUB_PAGES === 'true' ||
+  process.env.GITHUB_ACTIONS === 'true';
+
+// Keep generic 404 metadata so unauthenticated responses never leak console existence
+export const metadata: Metadata = {
+  title: '404 · Page Not Found',
+  robots: {
+    index: false,
+    follow: false,
+    nocache: true,
+  },
+};
+
+export default async function AdminPage() {
+  // In GitHub Pages static-export mode, /admin is permanently a 404 without calling cookies()
+  if (isStaticExport) {
+    notFound();
+  }
+
+  const session = await getServerAdminSession();
+  if (!session.authenticated) {
+    notFound();
+  }
+
+  const adminConfig = readAdminAuthConfig();
+  const supabase = getSupabaseServerClient();
+  const supabaseConfigured = isSupabaseConfigured();
+  const supabaseKeyKind = getSupabaseKeyKind();
+  const authClientReady = createEphemeralSupabaseAuthClient() !== null;
+
+  let initialVisits: number | null = null;
+  let initialNotes: AdminVisitorNote[] = [];
+  let notesCountLoaded = false;
+
+  if (supabase) {
+    try {
+      const [visitsRes, notesRes] = await Promise.all([
+        supabase
+          .from('site_metrics')
+          .select('count')
+          .eq('key', 'portfolio_visits')
+          .maybeSingle(),
+        supabase
+          .from('visitor_notes')
+          .select('id, author_name, author_role, message, is_visible, created_at')
+          .order('created_at', { ascending: false })
+          .limit(100),
+      ]);
+
+      if (visitsRes.error) {
+        logSupabaseError('admin/page', 'Read site_metrics failed', visitsRes.error);
+      } else if (visitsRes.data && typeof visitsRes.data.count !== 'undefined') {
+        const parsed = Number(visitsRes.data.count);
+        initialVisits = Number.isFinite(parsed) ? parsed : null;
+      }
+
+      if (notesRes.error) {
+        logSupabaseError('admin/page', 'Read visitor_notes failed', notesRes.error);
+      } else {
+        initialNotes = (notesRes.data ?? []) as AdminVisitorNote[];
+        notesCountLoaded = true;
+      }
+    } catch (err) {
+      logSupabaseError('admin/page', 'Unexpected admin data load failure', err);
+    }
+  }
+
+  const diagnostics: AdminConfigDiagnostics = {
+    adminAuthConfigured: adminConfig.configured,
+    supabaseConfigured,
+    supabaseKeyKind,
+    authClientReady,
+    notesCountLoaded,
+  };
+
+  return (
+    <AdminConsole
+      adminEmail={session.email}
+      initialVisits={initialVisits}
+      initialNotes={initialNotes}
+      diagnostics={diagnostics}
+    />
+  );
+}

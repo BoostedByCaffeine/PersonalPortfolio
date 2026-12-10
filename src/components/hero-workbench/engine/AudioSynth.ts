@@ -182,6 +182,12 @@ export class AudioSynth {
     this.playFilteredNoise(0.016, 1500, 2.2, 0.024, 0);
   }
 
+  public playAdminChime(): void {
+    // Subtle quiet two-tone harmonic chime (D5 -> A5) when hidden studio console unlocks
+    this.playTone(587.33, 587.33, 0.075, 'sine', 0.03, 0);
+    this.playTone(880, 880, 0.12, 'triangle', 0.028, 0.085);
+  }
+
   public playBlip(freq = 540, duration = 0.065): void {
     this.playTone(freq, freq * 1.18, duration, 'square', 0.055, 0);
   }
