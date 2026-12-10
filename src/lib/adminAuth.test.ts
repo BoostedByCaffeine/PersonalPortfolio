@@ -68,13 +68,15 @@ describe('adminAuth configuration and validation helpers', () => {
     assert.equal(isAllowedAdminEmail(null, TEST_EMAIL), false);
   });
 
-  it('validates 6-digit OTPs and UUIDs strictly', () => {
+  it('validates 6-to-8-digit OTPs and UUIDs strictly', () => {
     assert.equal(isValidSixDigitOtp('482910'), true);
     assert.equal(isValidSixDigitOtp(' 001234 '), true);
+    assert.equal(isValidSixDigitOtp('1234567'), true);
+    assert.equal(isValidSixDigitOtp('12345678'), true);
     assert.equal(isValidSixDigitOtp('12345'), false);
-    assert.equal(isValidSixDigitOtp('1234567'), false);
-    assert.equal(isValidSixDigitOtp('12a456'), false);
-    assert.equal(isValidSixDigitOtp(123456), false);
+    assert.equal(isValidSixDigitOtp('123456789'), false);
+    assert.equal(isValidSixDigitOtp('12a45678'), false);
+    assert.equal(isValidSixDigitOtp(12345678), false);
 
     assert.equal(isValidUuid('550e8400-e29b-41d4-a716-446655440000'), true);
     assert.equal(isValidUuid('not-a-uuid'), false);

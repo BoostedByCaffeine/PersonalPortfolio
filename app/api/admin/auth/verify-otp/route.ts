@@ -3,7 +3,7 @@ import {
   buildAdminSessionCookieOptions,
   checkAdminRateLimit,
   createEphemeralSupabaseAuthClient,
-  isValidSixDigitOtp,
+  isValidOtpCode,
   readAdminAuthConfig,
   signAdminSessionToken,
   verifyAdminChallengeToken,
@@ -87,9 +87,9 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (!isValidSixDigitOtp(cleanOtp)) {
+  if (!isValidOtpCode(cleanOtp)) {
     return NextResponse.json(
-      { error: 'Enter the 6-digit verification code from your email.' },
+      { error: 'Enter the 6-to-8-digit verification code from your email.' },
       { status: 400, headers: NO_STORE_HEADERS },
     );
   }

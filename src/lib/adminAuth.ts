@@ -47,7 +47,7 @@ export type AdminAuthConfigResult = AdminAuthConfig | AdminAuthUnconfigured;
 
 const SIMPLE_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PLACEHOLDER_PATTERN = /^(my_|your_|replace_|example|placeholder|<.*>)/i;
-const SIX_DIGIT_OTP_PATTERN = /^\d{6}$/;
+const OTP_CODE_PATTERN = /^\d{6,8}$/;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -67,9 +67,11 @@ export function normalizeEmail(value: string | null | undefined): string {
   return stripWrappingQuotes(value ?? '').toLowerCase();
 }
 
-export function isValidSixDigitOtp(value: unknown): value is string {
-  return typeof value === 'string' && SIX_DIGIT_OTP_PATTERN.test(value.trim());
+export function isValidOtpCode(value: unknown): value is string {
+  return typeof value === 'string' && OTP_CODE_PATTERN.test(value.trim());
 }
+
+export const isValidSixDigitOtp = isValidOtpCode;
 
 export function isValidUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID_PATTERN.test(value.trim());

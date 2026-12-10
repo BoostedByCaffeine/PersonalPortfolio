@@ -214,7 +214,7 @@ export default function AdminAuthModal({ open, onClose }: AdminAuthModalProps) {
         setChallengeToken(data.challengeToken);
         setOtp('');
         setCooldown(data.cooldownSeconds ?? 60);
-        setInfoMsg('6-digit verification code sent to your inbox.');
+        setInfoMsg('Verification code sent to your inbox.');
         setStep('otp');
       } catch {
         setErrorMsg('Network error while contacting authentication service.');
@@ -230,9 +230,9 @@ export default function AdminAuthModal({ open, onClose }: AdminAuthModalProps) {
       event.preventDefault();
       if (submitting) return;
 
-      const cleanedOtp = otp.replace(/\D/g, '');
-      if (cleanedOtp.length !== 6) {
-        setErrorMsg('Enter the full 6-digit verification code.');
+      const cleanedOtp = otp.replace(/\D/g, '').slice(0, 8);
+      if (cleanedOtp.length < 6 || cleanedOtp.length > 8) {
+        setErrorMsg('Enter the 6-to-8-digit verification code from your email.');
         return;
       }
 
@@ -296,7 +296,7 @@ export default function AdminAuthModal({ open, onClose }: AdminAuthModalProps) {
 
       setChallengeToken(data.challengeToken);
       setCooldown(data.cooldownSeconds ?? 60);
-      setInfoMsg('Fresh 6-digit verification code dispatched.');
+      setInfoMsg('Fresh verification code dispatched.');
       otpInputRef.current?.focus();
     } catch {
       setErrorMsg('Network error while resending code.');
@@ -430,7 +430,7 @@ export default function AdminAuthModal({ open, onClose }: AdminAuthModalProps) {
               </h2>
 
               <p className="mt-1 text-xs leading-relaxed text-[#71717A] dark:text-[#A1A1AA]">
-                Verify owner credentials to dispatch a 6-digit email OTP.
+                Verify owner credentials to dispatch an email verification code.
               </p>
 
               <div className="mt-5 space-y-4">
@@ -535,12 +535,12 @@ export default function AdminAuthModal({ open, onClose }: AdminAuthModalProps) {
                 id={titleId}
                 className="mt-2 font-serif text-2xl font-normal tracking-tight text-[#09090B] dark:text-[#FAFAFA]"
               >
-                Enter 6-Digit Code
+                Enter Verification Code
               </h2>
 
               <p className="mt-1 text-xs leading-relaxed text-[#71717A] dark:text-[#A1A1AA]">
-                Check your owner email inbox and enter the one-time verification
-                code below.
+                Check your owner email inbox and enter the 6-to-8-digit
+                verification code below.
               </p>
 
               <div className="mt-5">
@@ -557,18 +557,18 @@ export default function AdminAuthModal({ open, onClose }: AdminAuthModalProps) {
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  maxLength={6}
+                  maxLength={8}
                   required
                   value={otp}
                   onChange={(e) => {
                     const digitsOnly = e.target.value
                       .replace(/\D/g, '')
-                      .slice(0, 6);
+                      .slice(0, 8);
                     setOtp(digitsOnly);
                   }}
                   disabled={submitting}
-                  placeholder="000000"
-                  className="mt-1.5 h-12 w-full border border-[#D4D4D8] bg-white px-4 text-center font-mono text-xl tracking-[0.42em] tabular-nums text-[#09090B] placeholder:text-[#D4D4D8] focus:border-[#09090B] focus:outline-none disabled:opacity-60 dark:border-[#27272A] dark:bg-[#141417] dark:text-[#FAFAFA] dark:placeholder:text-[#3F3F46] dark:focus:border-[#FAFAFA]"
+                  placeholder="00000000"
+                  className="mt-1.5 h-12 w-full border border-[#D4D4D8] bg-white px-4 text-center font-mono text-xl tracking-[0.28em] tabular-nums text-[#09090B] placeholder:text-[#D4D4D8] focus:border-[#09090B] focus:outline-none disabled:opacity-60 sm:tracking-[0.32em] dark:border-[#27272A] dark:bg-[#141417] dark:text-[#FAFAFA] dark:placeholder:text-[#3F3F46] dark:focus:border-[#FAFAFA]"
                 />
               </div>
 
@@ -590,7 +590,13 @@ export default function AdminAuthModal({ open, onClose }: AdminAuthModalProps) {
               <div className="mt-5 space-y-2.5">
                 <button
                   type="submit"
-                  disabled={submitting || otp.length !== 6}
+                  disabled={
+                    submitting ||
+                    (() => {
+                      const digits = otp.replace(/\D/g, '');
+                      return digits.length < 6 || digits.length > 8;
+                    })()
+                  }
                   className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 border border-[#09090B] bg-[#09090B] px-4 font-mono text-xs font-medium text-white transition-colors hover:bg-[#27272A] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
                 >
                   {submitting ? (
