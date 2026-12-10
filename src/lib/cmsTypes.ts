@@ -61,6 +61,20 @@ export interface CmsCertificateRecord {
   updated_at?: string;
 }
 
+export interface CurrentWorkItem {
+  id: string;
+  title: string;
+  stage: string;
+  summary: string;
+  current_focus: string;
+  stack: string[];
+  preview_image_url: string | null;
+  repo_url: string | null;
+  is_visible: boolean;
+  sort_order: number;
+  updated_at: string;
+}
+
 export interface PortfolioCmsSources {
   profile: 'supabase' | 'fallback';
   projects: 'supabase' | 'fallback';
@@ -71,6 +85,7 @@ export interface PortfolioCmsData {
   profile: CmsProfileData;
   projects: ProjectItem[];
   certificates: CertificateItem[];
+  currentWork: CurrentWorkItem[];
   sources: PortfolioCmsSources;
 }
 
@@ -79,6 +94,7 @@ export interface AdminCmsSnapshot {
   profileExistsInDb: boolean;
   projects: CmsProjectRecord[];
   certificates: CmsCertificateRecord[];
+  currentWork: CurrentWorkItem[];
   hasMissingSeedData: boolean;
   missingCounts: {
     profile: number;

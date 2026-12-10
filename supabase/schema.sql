@@ -271,3 +271,36 @@ create policy "Public can view portfolio media"
   to anon, authenticated
   using (bucket_id = 'portfolio-media');
 
+-- 13. Currently Building (WIP) Table — Strictly Opt-In, Zero Seeded Fallbacks
+-- Hidden on the public portfolio whenever 0 rows have is_visible = true.
+create table if not exists public.current_work (
+  id text primary key,
+  title text not null check (char_length(trim(title)) between 1 and 120),
+  stage text not null default 'In Development' check (char_length(trim(stage)) between 1 and 48),
+  summary text not null default '' check (char_length(summary) <= 600),
+  current_focus text not null default '' check (char_length(current_focus) <= 240),
+  stack text[] not null default '{}',
+  preview_image_url text,
+  repo_url text,
+  is_visible boolean not null default false,
+  sort_order int not null default 0,
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_current_work_visible_order
+  on public.current_work (sort_order asc, updated_at desc)
+  where is_visible = true;
+
+grant select on table public.current_work to anon, authenticated;
+grant all on table public.current_work to service_role;
+
+alter table public.current_work enable row level security;
+
+drop policy if exists "Public can read visible current work" on public.current_work;
+create policy "Public can read visible current work"
+  on public.current_work
+  for select
+  to anon, authenticated
+  using (is_visible = true);
+
+

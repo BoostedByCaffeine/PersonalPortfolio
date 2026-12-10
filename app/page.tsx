@@ -22,7 +22,10 @@ export default async function HomePage() {
         <main>
           <HeroSection profile={cms.profile} />
           <div className="relative z-10">
-            <PortfolioShowcase projects={cms.projects} />
+            <PortfolioShowcase
+              projects={cms.projects}
+              currentWork={cms.currentWork}
+            />
             <WorkflowSection profile={cms.profile} />
             <CertificatesSection certificates={cms.certificates} />
             <WorkbenchNotesSection />

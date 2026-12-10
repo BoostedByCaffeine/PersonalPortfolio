@@ -3,6 +3,7 @@ import type {
   CmsCertificateRecord,
   CmsProjectRecord,
   CmsProjectSection,
+  CurrentWorkItem,
   PortfolioCmsData,
 } from './cmsTypes';
 import {
@@ -16,6 +17,10 @@ import {
   normalizeProjectData,
   resolvePortfolioCmsDataFromRows,
 } from './cmsValidation';
+import {
+  normalizeCurrentWorkRow,
+  type RawCurrentWorkRow,
+} from './currentWork';
 import { getSupabaseServerClient, logSupabaseError } from './supabaseServer';
 
 const isStaticExport =
@@ -73,26 +78,40 @@ export async function getPortfolioCmsData(): Promise<PortfolioCmsData> {
   let profileRow: RawProfileRow | null = null;
   let projectRows: RawProjectRow[] = [];
   let certificateRows: RawCertificateRow[] = [];
+  let currentWorkRows: CurrentWorkItem[] = [];
 
   try {
-    const [profileRes, projectsRes, certsRes] = await Promise.all([
-      supabase
-        .from('portfolio_profile')
-        .select('id, data, updated_at')
-        .eq('id', 'main')
-        .maybeSingle(),
-      supabase
-        .from('portfolio_projects')
-        .select('id, section, sort_order, is_visible, data, updated_at')
-        .order('sort_order', { ascending: true }),
-      supabase
-        .from('portfolio_certificates')
-        .select('id, sort_order, is_visible, data, updated_at')
-        .order('sort_order', { ascending: true }),
-    ]);
+    const [profileRes, projectsRes, certsRes, currentWorkRes] =
+      await Promise.all([
+        supabase
+          .from('portfolio_profile')
+          .select('id, data, updated_at')
+          .eq('id', 'main')
+          .maybeSingle(),
+        supabase
+          .from('portfolio_projects')
+          .select('id, section, sort_order, is_visible, data, updated_at')
+          .order('sort_order', { ascending: true }),
+        supabase
+          .from('portfolio_certificates')
+          .select('id, sort_order, is_visible, data, updated_at')
+          .order('sort_order', { ascending: true }),
+        supabase
+          .from('current_work')
+          .select(
+            'id, title, stage, summary, current_focus, stack, preview_image_url, repo_url, is_visible, sort_order, updated_at',
+          )
+          .eq('is_visible', true)
+          .order('sort_order', { ascending: true })
+          .order('updated_at', { ascending: false }),
+      ]);
 
     if (profileRes.error) {
-      logSupabaseError('cmsData', 'Read portfolio_profile failed', profileRes.error);
+      logSupabaseError(
+        'cmsData',
+        'Read portfolio_profile failed',
+        profileRes.error,
+      );
     } else if (profileRes.data) {
       profileRow = profileRes.data as RawProfileRow;
     }
@@ -116,6 +135,19 @@ export async function getPortfolioCmsData(): Promise<PortfolioCmsData> {
     } else if (Array.isArray(certsRes.data)) {
       certificateRows = certsRes.data as RawCertificateRow[];
     }
+
+    // Strict auto-hide: never seed fallbacks if current_work is empty or unavailable
+    if (currentWorkRes.error) {
+      logSupabaseError(
+        'cmsData',
+        'Read current_work failed',
+        currentWorkRes.error,
+      );
+    } else if (Array.isArray(currentWorkRes.data)) {
+      currentWorkRows = (currentWorkRes.data as RawCurrentWorkRow[])
+        .map(normalizeCurrentWorkRow)
+        .filter((item): item is CurrentWorkItem => item !== null && item.is_visible);
+    }
   } catch (err) {
     logSupabaseError('cmsData', 'Unexpected CMS load failure', err);
   }
@@ -124,6 +156,7 @@ export async function getPortfolioCmsData(): Promise<PortfolioCmsData> {
     profileRow,
     projectRows,
     certificateRows,
+    currentWorkRows,
   });
 }
 
@@ -145,6 +178,7 @@ export async function getAdminCmsSnapshot(): Promise<AdminCmsSnapshot> {
       profileExistsInDb: false,
       projects: [],
       certificates: [],
+      currentWork: [],
       hasMissingSeedData: true,
       missingCounts: defaultMissing,
       cmsTablesReady: false,
@@ -158,6 +192,7 @@ export async function getAdminCmsSnapshot(): Promise<AdminCmsSnapshot> {
       profileExistsInDb: false,
       projects: [],
       certificates: [],
+      currentWork: [],
       hasMissingSeedData: true,
       missingCounts: defaultMissing,
       cmsTablesReady: false,
@@ -168,24 +203,33 @@ export async function getAdminCmsSnapshot(): Promise<AdminCmsSnapshot> {
   let profile = defaultProfile;
   let projects: CmsProjectRecord[] = [];
   let certificates: CmsCertificateRecord[] = [];
+  let currentWork: CurrentWorkItem[] = [];
   let cmsTablesReady = true;
 
   try {
-    const [profileRes, projectsRes, certsRes] = await Promise.all([
-      supabase
-        .from('portfolio_profile')
-        .select('id, data, updated_at')
-        .eq('id', 'main')
-        .maybeSingle(),
-      supabase
-        .from('portfolio_projects')
-        .select('id, section, sort_order, is_visible, data, updated_at')
-        .order('sort_order', { ascending: true }),
-      supabase
-        .from('portfolio_certificates')
-        .select('id, sort_order, is_visible, data, updated_at')
-        .order('sort_order', { ascending: true }),
-    ]);
+    const [profileRes, projectsRes, certsRes, currentWorkRes] =
+      await Promise.all([
+        supabase
+          .from('portfolio_profile')
+          .select('id, data, updated_at')
+          .eq('id', 'main')
+          .maybeSingle(),
+        supabase
+          .from('portfolio_projects')
+          .select('id, section, sort_order, is_visible, data, updated_at')
+          .order('sort_order', { ascending: true }),
+        supabase
+          .from('portfolio_certificates')
+          .select('id, sort_order, is_visible, data, updated_at')
+          .order('sort_order', { ascending: true }),
+        supabase
+          .from('current_work')
+          .select(
+            'id, title, stage, summary, current_focus, stack, preview_image_url, repo_url, is_visible, sort_order, updated_at',
+          )
+          .order('sort_order', { ascending: true })
+          .order('updated_at', { ascending: false }),
+      ]);
 
     if (profileRes.error) {
       cmsTablesReady = false;
@@ -247,6 +291,18 @@ export async function getAdminCmsSnapshot(): Promise<AdminCmsSnapshot> {
         updated_at: row.updated_at,
       }));
     }
+
+    if (currentWorkRes.error) {
+      logSupabaseError(
+        'admin/cmsSnapshot',
+        'Read current_work failed',
+        currentWorkRes.error,
+      );
+    } else if (Array.isArray(currentWorkRes.data)) {
+      currentWork = (currentWorkRes.data as RawCurrentWorkRow[])
+        .map(normalizeCurrentWorkRow)
+        .filter((item): item is CurrentWorkItem => item !== null);
+    }
   } catch (err) {
     cmsTablesReady = false;
     logSupabaseError(
@@ -267,6 +323,7 @@ export async function getAdminCmsSnapshot(): Promise<AdminCmsSnapshot> {
     profileExistsInDb,
     projects,
     certificates,
+    currentWork,
     hasMissingSeedData: missing.hasMissing,
     missingCounts: {
       profile: missing.profile,

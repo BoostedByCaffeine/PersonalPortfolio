@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Trash2,
   UserRound,
+  Wrench,
   X,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -30,6 +31,7 @@ import type {
   CmsCertificateRecord,
   CmsProfileData,
   CmsProjectRecord,
+  CurrentWorkItem,
 } from '../../lib/cmsTypes';
 import { computeMissingSeedCounts } from '../../lib/cmsValidation';
 import { formatEditorialNoteDate } from '../../lib/notesValidation';
@@ -38,6 +40,7 @@ import type { AdminVisitorNote } from '../../../app/api/admin/notes/route';
 import ThemeToggle from '../ThemeToggle';
 import BioAvatarEditor from './BioAvatarEditor';
 import CertificatesEditor from './CertificatesEditor';
+import CurrentWorkEditor from './CurrentWorkEditor';
 import ProjectsEditorialEditor from './ProjectsEditorialEditor';
 
 export interface AdminConfigDiagnostics {
@@ -62,6 +65,7 @@ type AdminTabId =
   | 'notes'
   | 'bio'
   | 'projects'
+  | 'current-work'
   | 'certificates';
 
 type NotesFilter = 'all' | 'visible' | 'hidden';
@@ -75,6 +79,7 @@ const NAV_ITEMS: readonly {
   { id: 'notes', label: 'Notes Moderation', badge: 'LIVE' },
   { id: 'bio', label: 'Bio & Avatar', badge: 'LIVE' },
   { id: 'projects', label: 'Projects & Editorial', badge: 'LIVE' },
+  { id: 'current-work', label: 'Current Work', badge: 'WIP' },
   { id: 'certificates', label: 'Certificates', badge: 'LIVE' },
 ];
 
@@ -86,6 +91,8 @@ function renderNavIcon(id: AdminTabId) {
       return <UserRound className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
     case 'projects':
       return <FolderKanban className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
+    case 'current-work':
+      return <Wrench className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
     case 'certificates':
       return <Award className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
     case 'notes':
@@ -233,6 +240,16 @@ export default function AdminConsole({
       }));
     },
     [updateCmsWithRecomputedMissing],
+  );
+
+  const handleCurrentWorkChange = useCallback(
+    (nextItems: CurrentWorkItem[]) => {
+      setCms((prev) => ({
+        ...prev,
+        currentWork: nextItems,
+      }));
+    },
+    [],
   );
 
   const handleSeedPortfolio = useCallback(async () => {
@@ -953,6 +970,13 @@ export default function AdminConsole({
               projects={cms.projects}
               supabaseConfigured={diagnostics.supabaseConfigured}
               onProjectsChange={handleProjectsChange}
+              onAuthExpired={handleAuthExpired}
+            />
+          ) : activeTab === 'current-work' ? (
+            <CurrentWorkEditor
+              items={cms.currentWork}
+              supabaseConfigured={diagnostics.supabaseConfigured}
+              onItemsChange={handleCurrentWorkChange}
               onAuthExpired={handleAuthExpired}
             />
           ) : (

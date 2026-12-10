@@ -32,6 +32,7 @@ import type {
   CmsProfileData,
   CmsProjectRecord,
   CmsProjectSection,
+  CurrentWorkItem,
   PortfolioCmsData,
 } from './cmsTypes';
 
@@ -1162,6 +1163,7 @@ export function resolvePortfolioCmsDataFromRows(input: {
     is_visible: boolean;
     data: unknown;
   }[];
+  currentWorkRows?: readonly CurrentWorkItem[];
 }): PortfolioCmsData {
   const hasDbProfile = Boolean(
     input.profileRow &&
@@ -1237,10 +1239,18 @@ export function resolvePortfolioCmsDataFromRows(input: {
     certificatesSource = 'fallback';
   }
 
+  const currentWork = (input.currentWorkRows ?? [])
+    .filter((item) => item.is_visible)
+    .sort((a, b) => {
+      if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+      return b.updated_at.localeCompare(a.updated_at);
+    });
+
   return {
     profile,
     projects,
     certificates,
+    currentWork,
     sources: {
       profile: hasDbProfile ? 'supabase' : 'fallback',
       projects: projectsSource,
