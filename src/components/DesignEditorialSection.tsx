@@ -105,83 +105,83 @@ function EditorialGalleryItem({
           ? `editorial-spread-${project.slug}`
           : `editorial-slide-${project.slug}`
       }
-      className="flex flex-col"
+      className="group relative flex flex-col"
     >
-      <button
-        type="button"
-        onClick={() => {
-          dispatchWorkbenchAudioCue('switch-click');
-          onSelect(project);
-        }}
-        aria-label={`Open ${project.title} case study`}
-        className="group flex w-full cursor-pointer flex-col text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-white"
-      >
-        {/* Tiny Monospace Index Header Above Image */}
-        <p className="mb-2.5 font-mono text-[11px] tracking-[0.12em] uppercase text-[#71717A] dark:text-[#A1A1AA]">
-          <span className="tabular-nums text-[#09090B] dark:text-white">
-            {indexLabel}
-          </span>{' '}
-          <span aria-hidden="true">—</span> <span>{categoryLabel}</span>
-        </p>
+      {/* Tiny Monospace Index Header Above Image */}
+      <p className="mb-2.5 font-mono text-[11px] tracking-[0.12em] uppercase text-[#71717A] dark:text-[#A1A1AA]">
+        <span className="tabular-nums text-[#09090B] dark:text-white">
+          {indexLabel}
+        </span>{' '}
+        <span aria-hidden="true">—</span> <span>{categoryLabel}</span>
+      </p>
 
-        {/* Sharp 1px-Bordered Unboxed Image */}
-        {variant === 'portrait' ? (
-          <div className="relative aspect-[502/657] w-full overflow-hidden border border-zinc-900/10 bg-[#F4F4F5] transition-colors duration-150 group-hover:border-zinc-900/40 dark:border-white/10 dark:bg-[#111113] dark:group-hover:border-white/40">
-            {portraitSrc ? (
-              <EditorialImg
-                src={portraitSrc}
-                alt={portraitAlt}
-                width={portraitWidth}
-                height={portraitHeight}
-                sizes="(max-width: 1024px) 100vw, 440px"
-                className="block h-full w-full object-cover"
-              />
-            ) : (
-              <ProjectPlaceholderFrame
-                label={project.placeholderLabel}
-                tone={project.placeholderTone}
-                iconType={project.iconType}
-                aspectRatio={project.aspectRatio}
-              />
-            )}
-          </div>
-        ) : (
-          <div className="relative aspect-[16/10] w-full overflow-hidden border border-zinc-900/10 bg-[#F4F4F5] transition-colors duration-150 group-hover:border-zinc-900/40 dark:border-white/10 dark:bg-[#111113] dark:group-hover:border-white/40">
-            {project.heroMedia ? (
-              <ThemeAwareImage
-                lightSrc={project.heroMedia.lightSrc}
-                darkSrc={project.heroMedia.darkSrc}
-                alt={project.heroMedia.alt}
-                width={project.heroMedia.width ?? 1600}
-                height={project.heroMedia.height ?? 1000}
-                sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 380px"
-                className="h-full w-full"
-                imgClassName="block h-full w-full object-cover object-top"
-              />
-            ) : (
-              <ProjectPlaceholderFrame
-                label={project.placeholderLabel}
-                tone={project.placeholderTone}
-                iconType={project.iconType}
-                aspectRatio={project.aspectRatio}
-              />
-            )}
-          </div>
-        )}
+      {/* Sharp 1px-Bordered Unboxed Image */}
+      {variant === 'portrait' ? (
+        <div className="relative aspect-[502/657] w-full overflow-hidden border border-zinc-900/10 bg-[#F4F4F5] transition-colors duration-150 group-hover:border-zinc-900/40 dark:border-white/10 dark:bg-[#111113] dark:group-hover:border-white/40">
+          {portraitSrc ? (
+            <EditorialImg
+              src={portraitSrc}
+              alt={portraitAlt}
+              width={portraitWidth}
+              height={portraitHeight}
+              sizes="(max-width: 1024px) 100vw, 440px"
+              className="block h-full w-full object-cover"
+            />
+          ) : (
+            <ProjectPlaceholderFrame
+              label={project.placeholderLabel}
+              tone={project.placeholderTone}
+              iconType={project.iconType}
+              aspectRatio={project.aspectRatio}
+            />
+          )}
+        </div>
+      ) : (
+        <div className="relative aspect-[16/10] w-full overflow-hidden border border-zinc-900/10 bg-[#F4F4F5] transition-colors duration-150 group-hover:border-zinc-900/40 dark:border-white/10 dark:bg-[#111113] dark:group-hover:border-white/40">
+          {project.heroMedia ? (
+            <ThemeAwareImage
+              lightSrc={project.heroMedia.lightSrc}
+              darkSrc={project.heroMedia.darkSrc}
+              alt={project.heroMedia.alt}
+              width={project.heroMedia.width ?? 1600}
+              height={project.heroMedia.height ?? 1000}
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 380px"
+              className="h-full w-full"
+              imgClassName="block h-full w-full object-cover object-top"
+            />
+          ) : (
+            <ProjectPlaceholderFrame
+              label={project.placeholderLabel}
+              tone={project.placeholderTone}
+              iconType={project.iconType}
+              aspectRatio={project.aspectRatio}
+            />
+          )}
+        </div>
+      )}
 
-        {/* Bare Editorial Typography Directly Beneath Image (No Card Box) */}
-        <h3 className="mt-3.5 font-serif text-xl font-medium leading-snug tracking-tight text-[#09090B] underline-offset-4 group-hover:underline dark:text-white">
+      {/* Bare Editorial Typography Directly Beneath Image (No Card Box) */}
+      <h3 className="mt-3.5 font-serif text-xl font-medium leading-snug tracking-tight text-[#09090B] dark:text-white">
+        <button
+          type="button"
+          onClick={() => {
+            dispatchWorkbenchAudioCue('switch-click');
+            onSelect(project);
+          }}
+          aria-label={`Open ${project.title} case study`}
+          className="cursor-pointer text-left underline-offset-4 group-hover:underline after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-white"
+        >
           {project.title}
-        </h3>
+        </button>
+      </h3>
 
-        <p className="mt-1 line-clamp-1 text-sm text-[#52525B] dark:text-[#A1A1AA]">
-          {project.summary}
-        </p>
+      <p className="mt-1 line-clamp-1 text-sm text-[#52525B] dark:text-[#A1A1AA]">
+        {project.summary}
+      </p>
 
-        <p className="mt-2 font-mono text-[11px] text-[#71717A] dark:text-[#71717A]">
-          {getStudyMetaLine(project)}
-        </p>
-      </button>
+      <p className="mt-2 font-mono text-[11px] text-[#71717A] dark:text-[#71717A]">
+        {getStudyMetaLine(project)}
+      </p>
     </article>
   );
 }

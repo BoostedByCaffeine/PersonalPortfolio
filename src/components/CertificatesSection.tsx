@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import { AnimatePresence, motion } from 'motion/react';
@@ -30,10 +30,17 @@ interface CertificatesSectionProps {
   certificates?: readonly CertificateItem[];
 }
 
+const emptySubscribe = () => () => {};
+
 export default function CertificatesSection({
   certificates = CERTIFICATES,
 }: CertificatesSectionProps) {
   const prefersReducedMotion = useSafeReducedMotion();
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
   const [activeId, setActiveId] = useState<string | null>(null);
 
   const activeCertificate: CertificateItem | null = getCertificateById(
@@ -219,7 +226,7 @@ export default function CertificatesSection({
       </div>
 
       {/* Fullscreen Certificate Lightbox Modal (portaled above SiteHeader) */}
-      {typeof document !== 'undefined' &&
+      {isClient &&
         createPortal(
           <AnimatePresence>
             {activeCertificate && (

@@ -86,7 +86,7 @@ function AdaptiveImg({
       height={height}
       sizes={sizes}
       priority={priority}
-      loading={loading}
+      loading={priority ? undefined : loading}
       decoding="async"
       referrerPolicy="no-referrer"
       data-theme-variant={variant}

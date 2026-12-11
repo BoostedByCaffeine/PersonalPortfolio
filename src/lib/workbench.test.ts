@@ -466,7 +466,7 @@ test('witty quips cover every skill, every DICT certificate, dynamic tab rotatio
   assert.equal(SKILL_ITEMS.length, 12);
   const supabaseSkill = SKILL_ITEMS.find((s) => s.id === 'supabase');
   assert.ok(supabaseSkill, 'Supabase must be registered in SKILL_ITEMS');
-  assert.equal(supabaseSkill.category, 'Backend');
+  assert.equal(supabaseSkill.category, 'stack');
   for (const skill of SKILL_ITEMS) {
     assert.ok(
       SKILL_QUIPS[skill.id] && SKILL_QUIPS[skill.id].length > 4,
