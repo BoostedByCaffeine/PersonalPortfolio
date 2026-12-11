@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  Database,
   Eye,
   EyeOff,
   Loader2,
@@ -32,6 +33,9 @@ import MediaDropzone from './MediaDropzone';
 export interface ProjectsEditorialEditorProps {
   readonly projects: readonly CmsProjectRecord[];
   readonly supabaseConfigured: boolean;
+  readonly missingDefaultCount?: number;
+  readonly seedingDefaults?: boolean;
+  readonly onRestoreDefaults?: () => Promise<void> | void;
   readonly onProjectsChange: (next: CmsProjectRecord[]) => void;
   readonly onAuthExpired: () => void;
 }
@@ -183,6 +187,9 @@ function parseLineList(text: string): string[] {
 export default function ProjectsEditorialEditor({
   projects,
   supabaseConfigured,
+  missingDefaultCount = 0,
+  seedingDefaults = false,
+  onRestoreDefaults,
   onProjectsChange,
   onAuthExpired,
 }: ProjectsEditorialEditorProps) {
@@ -473,6 +480,8 @@ export default function ProjectsEditorialEditor({
 
       const payload = (await res.json().catch(() => ({}))) as {
         project?: CmsProjectRecord;
+        projects?: CmsProjectRecord[];
+        autoSeededCount?: number;
         error?: string;
         hint?: string;
       };
@@ -488,8 +497,16 @@ export default function ProjectsEditorialEditor({
 
       const saved = payload.project;
       if (drawerForm.mode === 'create') {
-        onProjectsChange([...projects, saved]);
-        setStatusNotice(`Created "${saved.data.title}".`);
+        if (Array.isArray(payload.projects) && payload.projects.length > 0) {
+          onProjectsChange(payload.projects);
+        } else {
+          onProjectsChange([...projects, saved]);
+        }
+        setStatusNotice(
+          payload.autoSeededCount && payload.autoSeededCount > 0
+            ? `Created "${saved.data.title}" and automatically imported ${payload.autoSeededCount} built-in projects so nothing disappeared.`
+            : `Created "${saved.data.title}".`,
+        );
       } else {
         onProjectsChange(
           projects.map((item) => (item.id === saved.id ? saved : item)),
@@ -537,6 +554,45 @@ export default function ProjectsEditorialEditor({
           <span>New Entry</span>
         </button>
       </div>
+
+      {/* Inline Restore Built-In Projects Banner */}
+      {supabaseConfigured && missingDefaultCount > 0 && onRestoreDefaults ? (
+        <div
+          data-testid="restore-default-projects-banner"
+          className="flex flex-col gap-3 border border-[#09090B] bg-white p-4 sm:flex-row sm:items-center sm:justify-between dark:border-[#FAFAFA] dark:bg-[#141417]"
+        >
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#09090B] dark:text-[#FAFAFA]">
+              <Database className="h-3.5 w-3.5" strokeWidth={1.7} />
+              <span>
+                {missingDefaultCount} Built-In{' '}
+                {missingDefaultCount === 1 ? 'Project' : 'Projects'} Missing
+                from Supabase
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
+              Restore your built-in portfolio projects now—this inserts missing
+              defaults only and never overwrites or removes projects you added.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={seedingDefaults}
+            onClick={() => void onRestoreDefaults()}
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 border border-[#09090B] bg-[#09090B] px-3.5 font-mono text-xs font-medium text-white transition-colors hover:bg-[#27272A] disabled:opacity-50 dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
+          >
+            {seedingDefaults ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.7} />
+            ) : (
+              <Database className="h-3.5 w-3.5" strokeWidth={1.7} />
+            )}
+            <span>
+              {seedingDefaults ? 'Restoring...' : 'Restore Built-In Projects'}
+            </span>
+          </button>
+        </div>
+      ) : null}
 
       {/* Section Segmented Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">

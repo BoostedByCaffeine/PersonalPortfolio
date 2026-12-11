@@ -5,6 +5,7 @@ import {
   SKILL_ITEMS,
   TOOL_ITEMS,
   type ContactLinkItem,
+  type SkillGroupKey,
   type SkillIconKey,
   type SkillItem,
   type ToolIconKey,
@@ -60,13 +61,109 @@ export const VALID_SKILL_ICON_KEYS: readonly SkillIconKey[] = [
   'supabase',
 ] as const;
 
-export const VALID_SKILL_CATEGORIES: readonly SkillItem['category'][] = [
-  'Web Foundations',
-  'Styling',
-  'Design',
-  'Frameworks & 3D',
-  'Backend',
+export const VALID_SKILL_CATEGORIES: readonly SkillGroupKey[] = [
+  'craft',
+  'stack',
 ] as const;
+
+export const SKILL_GROUP_OPTIONS: readonly {
+  readonly id: SkillGroupKey;
+  readonly label: string;
+}[] = [
+  { id: 'craft', label: 'Direct Craft (Hands-On)' },
+  { id: 'stack', label: 'Production Stack (Agentic-Assisted)' },
+] as const;
+
+const DIRECT_CRAFT_MATCH_KEYS = new Set([
+  'html',
+  'css',
+  'bootstrap',
+  'bootstrap 5',
+  'bootstrap-5',
+  'figma',
+  'uiux',
+  'ui-ux',
+  'ui/ux systems',
+  'ui-ux-systems',
+  'javascript',
+  'js',
+]);
+
+const PRODUCTION_STACK_MATCH_KEYS = new Set([
+  'tailwind',
+  'tailwind css',
+  'tailwind-css',
+  'nextjs',
+  'next.js',
+  'next-js',
+  'threejs',
+  'three.js',
+  'three-js',
+  'webgl2',
+  'webgl2 / webgpu exploration',
+  'webgl2-webgpu-exploration',
+  'phpmysql',
+  'php/mysql',
+  'php-mysql',
+  'supabase',
+]);
+
+/**
+ * Maps explicit `'craft' | 'stack'` categories and gracefully upgrades legacy
+ * Supabase skill categories (`Web Foundations`, `Styling`, `Design`,
+ * `Frameworks & 3D`, `Backend`) using exact skill ID/name matching first so
+ * existing saved rows split cleanly without manual re-entry.
+ */
+export function classifySkillGroup(
+  rawCategory: unknown,
+  id?: string,
+  label?: string,
+): SkillGroupKey {
+  if (rawCategory === 'craft' || rawCategory === 'stack') {
+    return rawCategory;
+  }
+
+  const candidates = [id, label]
+    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    .map((v) => v.trim().toLowerCase());
+
+  for (const key of candidates) {
+    if (DIRECT_CRAFT_MATCH_KEYS.has(key)) return 'craft';
+    if (PRODUCTION_STACK_MATCH_KEYS.has(key)) return 'stack';
+  }
+
+  if (typeof rawCategory === 'string') {
+    const legacy = rawCategory.trim().toLowerCase();
+    if (legacy === 'design' || legacy === 'web foundations') {
+      return 'craft';
+    }
+    if (
+      legacy === 'styling' ||
+      legacy === 'frameworks & 3d' ||
+      legacy === 'backend'
+    ) {
+      return 'stack';
+    }
+  }
+
+  return 'stack';
+}
+
+export function resolveSkillFieldNote(
+  skill: Pick<SkillItem, 'id' | 'label' | 'category' | 'note'>,
+  builtInQuips: Readonly<Record<string, string>>,
+): string {
+  if (typeof skill.note === 'string' && skill.note.trim().length > 0) {
+    return skill.note.trim();
+  }
+  if (builtInQuips[skill.id]) {
+    return builtInQuips[skill.id];
+  }
+  const group = classifySkillGroup(skill.category, skill.id, skill.label);
+  return group === 'craft'
+    ? 'Hands-on interface & architecture capability.'
+    : 'Shipped in production through agentic-assisted builds.';
+}
 
 export const VALID_TOOL_ICON_KEYS: readonly ToolIconKey[] = [
   'figma',
@@ -351,12 +448,15 @@ function normalizeSkills(raw: unknown, fallback: SkillItem[]): SkillItem[] {
     ).includes(String(rec.iconKey ?? ''))
       ? (rec.iconKey as SkillIconKey)
       : 'uiux';
-    const category: SkillItem['category'] = (
-      VALID_SKILL_CATEGORIES as readonly string[]
-    ).includes(String(rec.category ?? ''))
-      ? (rec.category as SkillItem['category'])
-      : 'Web Foundations';
-    cleaned.push({ id, label, iconKey, category });
+    const category = classifySkillGroup(rec.category, id, label);
+    const note = cleanOptionalString(rec.note, 220);
+    cleaned.push({
+      id,
+      label,
+      iconKey,
+      category,
+      ...(note ? { note } : {}),
+    });
   }
   return cleaned;
 }

@@ -2,7 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { CmsProfileData } from '../lib/cmsTypes';
-import { getDefaultCmsProfile } from '../lib/cmsValidation';
+import {
+  classifySkillGroup,
+  getDefaultCmsProfile,
+  resolveSkillFieldNote,
+} from '../lib/cmsValidation';
 import type { HeatmapRange } from '../lib/github';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import { SKILL_QUIPS } from '../lib/witty';
@@ -37,6 +41,24 @@ export default function WorkflowSection({
   const sectionRef = useRef<HTMLElement | null>(null);
 
   const githubWeeksLabel = githubRange === '6M' ? '26-week' : '52-week';
+
+  const directCraftSkills = profile.skills.filter(
+    (skill) =>
+      classifySkillGroup(skill.category, skill.id, skill.label) === 'craft',
+  );
+  const productionStackSkills = profile.skills.filter(
+    (skill) =>
+      classifySkillGroup(skill.category, skill.id, skill.label) === 'stack',
+  );
+
+  const activeSkillItem = activeSkillId
+    ? profile.skills.find((skill) => skill.id === activeSkillId)
+    : undefined;
+  const activeFieldNote = activeSkillItem
+    ? resolveSkillFieldNote(activeSkillItem, SKILL_QUIPS)
+    : activeSkillId
+      ? (SKILL_QUIPS[activeSkillId] ?? null)
+      : null;
 
   useEffect(() => {
     const rootEl = sectionRef.current;
@@ -280,7 +302,7 @@ export default function WorkflowSection({
               </EditorialReveal>
             </div>
 
-            {/* Phase 04: Technical Stack & Core Tools */}
+            {/* Phase 04: Design, Systems & Shipped Stack */}
             <div
               id="bio-step-04"
               data-workflow-step="04"
@@ -290,98 +312,138 @@ export default function WorkflowSection({
               <EditorialReveal delay={0.06}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                    04 · Core Skills &amp; Stack
+                    04 · Design, Systems &amp; Shipped Stack
                   </div>
                   <span className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#71717A]">
-                    {profile.skills.length} technologies
+                    {profile.skills.length}{' '}
+                    {profile.skills.length === 1 ? 'capability' : 'capabilities'}
                   </span>
                 </div>
 
-                {/* Live cheeky footnote line responding to hover, focus, or tap */}
+                {/* Live field-note bar responding to hover, focus, or tap */}
                 <p
                   data-testid="skill-quip-bar"
                   aria-live="polite"
                   className="mt-2.5 min-h-[1.25rem] font-mono text-[11px] text-[#52525B] transition-colors duration-150 dark:text-[#A1A1AA]"
                 >
-                  {activeSkillId && SKILL_QUIPS[activeSkillId] ? (
+                  {activeFieldNote ? (
                     <>
                       <span className="text-[#09090B] dark:text-[#FAFAFA]">
                         Note:
                       </span>{' '}
-                      {SKILL_QUIPS[activeSkillId]}
+                      {activeFieldNote}
                     </>
                   ) : (
                     <span className="text-[#A1A1AA] dark:text-[#71717A]">
-                      Hover or tap any skill or tool for an honest field note.
+                      Hands-on design &amp; architecture paired with an
+                      agentic-shipped stack. Hover or tap any item for a field
+                      note.
                     </span>
                   )}
                 </p>
 
-                <ul
-                  data-testid="skills-icon-grid"
-                  className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-3"
-                >
-                  {profile.skills.map((skill, idx) => {
-                    const quip = SKILL_QUIPS[skill.id];
-                    const isSelected = activeSkillId === skill.id;
-                    return (
-                      <li
-                        key={skill.id}
-                        className={`relative ${
-                          skill.label.length > 18 ? 'col-span-2 sm:col-span-2' : ''
-                        }`}
+                <div data-testid="skills-icon-grid" className="mt-5 space-y-7">
+                  {[
+                    {
+                      id: 'craft',
+                      testId: 'skills-group-craft',
+                      title: 'Direct Craft (Hands-On)',
+                      items: directCraftSkills,
+                    },
+                    {
+                      id: 'stack',
+                      testId: 'skills-group-stack',
+                      title: 'Production Stack (Agentic-Assisted)',
+                      items: productionStackSkills,
+                    },
+                  ].map((group) => (
+                    <div
+                      key={group.id}
+                      className="border-t border-[#E4E4E7] pt-5 dark:border-white/10"
+                    >
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <div className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                          {group.title}
+                        </div>
+                        <span className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#71717A]">
+                          {String(group.items.length).padStart(2, '0')}{' '}
+                          {group.items.length === 1 ? 'item' : 'items'}
+                        </span>
+                      </div>
+
+                      <ul
+                        data-testid={group.testId}
+                        className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-3"
                       >
-                        <button
-                          type="button"
-                          title={quip}
-                          onMouseEnter={() => setActiveSkillId(skill.id)}
-                          onMouseLeave={() =>
-                            setActiveSkillId((prev) =>
-                              prev === skill.id ? null : prev,
-                            )
-                          }
-                          onFocus={() => setActiveSkillId(skill.id)}
-                          onBlur={() =>
-                            setActiveSkillId((prev) =>
-                              prev === skill.id ? null : prev,
-                            )
-                          }
-                          onClick={() =>
-                            setActiveSkillId((prev) =>
-                              prev === skill.id ? null : skill.id,
-                            )
-                          }
-                          aria-pressed={isSelected}
-                          className={`group/skill flex w-full cursor-pointer items-center justify-between gap-2.5 border-b pb-2.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] ${
-                            isSelected
-                              ? 'border-[#09090B] dark:border-[#FAFAFA]'
-                              : 'border-[#E4E4E7]/85 hover:border-[#09090B] dark:border-[#27272A]/85 dark:hover:border-[#FAFAFA]'
-                          }`}
-                        >
-                          <span className="flex min-w-0 items-center gap-2.5">
-                            <TechSkillIcon
-                              iconKey={skill.iconKey}
-                              className={`h-4 w-4 shrink-0 transition-colors duration-150 ${
-                                isSelected
-                                  ? 'text-[#09090B] dark:text-[#FAFAFA]'
-                                  : 'text-[#52525B] group-hover/skill:text-[#09090B] dark:text-[#A1A1AA] dark:group-hover/skill:text-[#FAFAFA]'
+                        {group.items.map((skill, idx) => {
+                          const fieldNote = resolveSkillFieldNote(
+                            skill,
+                            SKILL_QUIPS,
+                          );
+                          const isSelected = activeSkillId === skill.id;
+                          return (
+                            <li
+                              key={`${group.id}-${skill.id}-${idx}`}
+                              className={`relative ${
+                                skill.label.length > 18
+                                  ? 'col-span-2 sm:col-span-2'
+                                  : ''
                               }`}
-                            />
-                            <span className="font-mono text-xs font-medium leading-snug text-[#18181B] dark:text-[#FAFAFA]">
-                              {skill.label}
-                            </span>
-                          </span>
-                          <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#A1A1AA] dark:text-[#52525B]">
-                            {String(idx + 1).padStart(2, '0')}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
+                            >
+                              <button
+                                type="button"
+                                title={fieldNote}
+                                onMouseEnter={() => setActiveSkillId(skill.id)}
+                                onMouseLeave={() =>
+                                  setActiveSkillId((prev) =>
+                                    prev === skill.id ? null : prev,
+                                  )
+                                }
+                                onFocus={() => setActiveSkillId(skill.id)}
+                                onBlur={() =>
+                                  setActiveSkillId((prev) =>
+                                    prev === skill.id ? null : prev,
+                                  )
+                                }
+                                onClick={() =>
+                                  setActiveSkillId((prev) =>
+                                    prev === skill.id ? null : skill.id,
+                                  )
+                                }
+                                aria-pressed={isSelected}
+                                className={`group/skill flex w-full cursor-pointer items-center justify-between gap-2.5 border-b pb-2.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#09090B] dark:focus-visible:outline-[#FAFAFA] ${
+                                  isSelected
+                                    ? 'border-[#09090B] dark:border-[#FAFAFA]'
+                                    : 'border-[#E4E4E7]/85 hover:border-[#09090B] dark:border-[#27272A]/85 dark:hover:border-[#FAFAFA]'
+                                }`}
+                              >
+                                <span className="flex min-w-0 items-center gap-2.5">
+                                  <TechSkillIcon
+                                    iconKey={skill.iconKey}
+                                    className={`h-4 w-4 shrink-0 transition-colors duration-150 ${
+                                      isSelected
+                                        ? 'text-[#09090B] dark:text-[#FAFAFA]'
+                                        : 'text-[#52525B] group-hover/skill:text-[#09090B] dark:text-[#A1A1AA] dark:group-hover/skill:text-[#FAFAFA]'
+                                    }`}
+                                  />
+                                  <span className="font-mono text-xs font-medium leading-snug text-[#18181B] dark:text-[#FAFAFA]">
+                                    {skill.label}
+                                  </span>
+                                </span>
+                                <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#A1A1AA] dark:text-[#52525B]">
+                                  {String(idx + 1).padStart(2, '0')}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
 
                 {/* Dedicated Tools Ledger beneath Skills (Official Monochrome Brand Marks) */}
-                <div className="mt-9 border-t border-[#E4E4E7] pt-6 dark:border-[#27272A]">
+                <div className="mt-8 border-t border-[#E4E4E7] pt-5 dark:border-white/10">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <div className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
                       Tools &amp; Agentic Environment

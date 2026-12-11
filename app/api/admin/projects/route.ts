@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminSession } from '@/src/lib/adminSessionServer';
 import type { CmsProjectRecord, CmsProjectSection } from '@/src/lib/cmsTypes';
 import {
+  getDefaultSeedProjects,
   isCmsProjectSection,
   normalizeProjectData,
   sanitizeProjectPayload,
@@ -155,9 +156,72 @@ export async function POST(req: NextRequest) {
 
   try {
     const record = { ...sanitized.record };
+    const now = new Date().toISOString();
+    let autoSeededCount = 0;
 
-    // Auto-append at end of section if sort_order was not explicitly provided
-    if (typeof body.sort_order !== 'number' || !Number.isFinite(body.sort_order)) {
+    // Auto-seed built-in defaults if portfolio_projects is currently empty so adding
+    // a first custom project never causes the 9 built-in projects to disappear.
+    const { data: existingAny, error: countCheckError } = await supabase
+      .from('portfolio_projects')
+      .select('id')
+      .limit(1);
+
+    if (countCheckError) {
+      const code = logSupabaseError(
+        'api/admin/projects',
+        'Pre-create empty-table check failed',
+        countCheckError,
+      );
+      return NextResponse.json(
+        {
+          code,
+          hint: getSupabaseDiagnosticHint(code),
+          error: 'Could not verify existing projects before saving.',
+        },
+        { status: 500, headers: NO_STORE_HEADERS },
+      );
+    }
+
+    if (!existingAny || existingAny.length === 0) {
+      const seedProjects = getDefaultSeedProjects();
+      const { error: seedErr } = await supabase
+        .from('portfolio_projects')
+        .upsert(
+          seedProjects.map((item) => ({
+            id: item.id,
+            section: item.section,
+            sort_order: item.sort_order,
+            is_visible: item.is_visible,
+            data: item.data,
+            updated_at: now,
+          })),
+          { onConflict: 'id', ignoreDuplicates: true },
+        );
+
+      if (seedErr) {
+        const code = logSupabaseError(
+          'api/admin/projects',
+          'Auto-seed portfolio_projects failed',
+          seedErr,
+        );
+        return NextResponse.json(
+          {
+            code,
+            hint: getSupabaseDiagnosticHint(code),
+            error: 'Could not preserve built-in projects before creating your entry.',
+          },
+          { status: 500, headers: NO_STORE_HEADERS },
+        );
+      }
+      autoSeededCount = seedProjects.length;
+    }
+
+    // Auto-append at end of section when sort_order was omitted OR defaults were just auto-seeded
+    if (
+      autoSeededCount > 0 ||
+      typeof body.sort_order !== 'number' ||
+      !Number.isFinite(body.sort_order)
+    ) {
       const { data: existingSectionRows } = await supabase
         .from('portfolio_projects')
         .select('sort_order')
@@ -197,7 +261,6 @@ export async function POST(req: NextRequest) {
       };
     }
 
-    const now = new Date().toISOString();
     const { data, error } = await supabase
       .from('portfolio_projects')
       .insert({
@@ -227,11 +290,29 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    let refreshedProjects: CmsProjectRecord[] | undefined;
+    if (autoSeededCount > 0) {
+      const { data: allRows } = await supabase
+        .from('portfolio_projects')
+        .select('id, section, sort_order, is_visible, data, updated_at')
+        .order('sort_order', { ascending: true });
+      if (Array.isArray(allRows)) {
+        refreshedProjects = (allRows as RawProjectRow[])
+          .map(mapRawRow)
+          .filter((item): item is CmsProjectRecord => item !== null);
+      }
+    }
+
     revalidatePath('/');
     revalidatePath('/admin');
 
     return NextResponse.json(
-      { ok: true, project: mapRawRow(data as RawProjectRow) },
+      {
+        ok: true,
+        project: mapRawRow(data as RawProjectRow),
+        ...(refreshedProjects ? { projects: refreshedProjects } : {}),
+        autoSeededCount,
+      },
       { status: 201, headers: NO_STORE_HEADERS },
     );
   } catch (err) {

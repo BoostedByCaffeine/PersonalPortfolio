@@ -14,11 +14,13 @@ import { useState } from 'react';
 import type { ContactLinkItem, SkillItem, ToolItem } from '../../data/profile';
 import type { CmsProfileData } from '../../lib/cmsTypes';
 import {
-  VALID_SKILL_CATEGORIES,
+  SKILL_GROUP_OPTIONS,
   VALID_SKILL_ICON_KEYS,
   VALID_TOOL_ICON_KEYS,
+  classifySkillGroup,
   slugifyIdentifier,
 } from '../../lib/cmsValidation';
+import { SKILL_QUIPS } from '../../lib/witty';
 import MediaDropzone from './MediaDropzone';
 
 export interface BioAvatarEditorProps {
@@ -661,13 +663,17 @@ export default function BioAvatarEditor({
         </div>
       </section>
 
-      {/* Section 4: Core Skills */}
+      {/* Section 4: Design, Systems & Shipped Stack */}
       <section className="border border-[#E4E4E7] bg-white p-5 sm:p-6 dark:border-[#27272A] dark:bg-[#141417]">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] pb-3 dark:border-[#27272A]">
           <div>
             <h2 className="font-mono text-xs uppercase tracking-[0.12em] text-[#09090B] dark:text-[#FAFAFA]">
-              04 // Core Skills ({draft.skills.length})
+              04 // Design, Systems &amp; Shipped Stack ({draft.skills.length})
             </h2>
+            <p className="mt-1 text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
+              Assign each item to Direct Craft (Hands-On) or Production Stack
+              (Agentic-Assisted), with an optional hover/tap field note.
+            </p>
           </div>
           <button
             type="button"
@@ -678,9 +684,10 @@ export default function BioAvatarEditor({
                   ...prev.skills,
                   {
                     id: `skill-${Date.now()}`,
-                    label: 'New Skill',
+                    label: 'New Capability',
                     iconKey: 'uiux',
-                    category: 'Web Foundations',
+                    category: 'craft',
+                    note: '',
                   },
                 ],
               }))
@@ -692,121 +699,155 @@ export default function BioAvatarEditor({
           </button>
         </div>
 
-        <div className="space-y-2">
-          {draft.skills.map((skill, idx) => (
-            <div
-              key={`${skill.id}-${idx}`}
-              className="grid grid-cols-1 gap-2 border border-[#E4E4E7] bg-[#FAFAFA] p-2.5 sm:grid-cols-[1fr_140px_165px_auto] sm:items-center dark:border-[#27272A] dark:bg-[#101012]"
-            >
-              <input
-                type="text"
-                value={skill.label}
-                aria-label="Skill label"
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setDraft((prev) => ({
-                    ...prev,
-                    skills: prev.skills.map((item, i) =>
-                      i === idx
-                        ? {
-                            ...item,
-                            label: val,
-                            id: slugifyIdentifier(val, item.id),
-                          }
-                        : item,
-                    ),
-                  }));
-                }}
-                className={INPUT_CLASS}
-              />
-
-              <select
-                value={skill.iconKey}
-                aria-label="Skill icon"
-                onChange={(e) => {
-                  const val = e.target.value as SkillItem['iconKey'];
-                  setDraft((prev) => ({
-                    ...prev,
-                    skills: prev.skills.map((item, i) =>
-                      i === idx ? { ...item, iconKey: val } : item,
-                    ),
-                  }));
-                }}
-                className={`font-mono ${INPUT_CLASS}`}
+        <div className="space-y-2.5">
+          {draft.skills.map((skill, idx) => {
+            const groupValue = classifySkillGroup(
+              skill.category,
+              skill.id,
+              skill.label,
+            );
+            const builtInNote = SKILL_QUIPS[skill.id];
+            return (
+              <div
+                key={`${skill.id}-${idx}`}
+                className="space-y-2 border border-[#E4E4E7] bg-[#FAFAFA] p-2.5 dark:border-[#27272A] dark:bg-[#101012]"
               >
-                {VALID_SKILL_ICON_KEYS.map((key) => (
-                  <option key={key} value={key}>
-                    {key}
-                  </option>
-                ))}
-              </select>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_130px_230px_auto] sm:items-center">
+                  <input
+                    type="text"
+                    value={skill.label}
+                    aria-label="Skill label"
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setDraft((prev) => ({
+                        ...prev,
+                        skills: prev.skills.map((item, i) =>
+                          i === idx
+                            ? {
+                                ...item,
+                                label: val,
+                                id: slugifyIdentifier(val, item.id),
+                              }
+                            : item,
+                        ),
+                      }));
+                    }}
+                    className={INPUT_CLASS}
+                  />
 
-              <select
-                value={skill.category}
-                aria-label="Skill category"
-                onChange={(e) => {
-                  const val = e.target.value as SkillItem['category'];
-                  setDraft((prev) => ({
-                    ...prev,
-                    skills: prev.skills.map((item, i) =>
-                      i === idx ? { ...item, category: val } : item,
-                    ),
-                  }));
-                }}
-                className={INPUT_CLASS}
-              >
-                {VALID_SKILL_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
+                  <select
+                    value={skill.iconKey}
+                    aria-label="Skill icon"
+                    onChange={(e) => {
+                      const val = e.target.value as SkillItem['iconKey'];
+                      setDraft((prev) => ({
+                        ...prev,
+                        skills: prev.skills.map((item, i) =>
+                          i === idx ? { ...item, iconKey: val } : item,
+                        ),
+                      }));
+                    }}
+                    className={`font-mono ${INPUT_CLASS}`}
+                  >
+                    {VALID_SKILL_ICON_KEYS.map((key) => (
+                      <option key={key} value={key}>
+                        {key}
+                      </option>
+                    ))}
+                  </select>
 
-              <div className="flex items-center justify-end gap-1">
-                <button
-                  type="button"
-                  disabled={idx === 0}
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      skills: moveItem(prev.skills, idx, idx - 1),
-                    }))
-                  }
-                  aria-label="Move skill up"
-                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center border border-[#D4D4D8] bg-white text-[#52525B] hover:border-[#09090B] hover:text-[#09090B] disabled:opacity-35 dark:border-[#27272A] dark:bg-[#141417] dark:text-[#A1A1AA]"
-                >
-                  <ArrowUp className="h-3.5 w-3.5" strokeWidth={1.6} />
-                </button>
-                <button
-                  type="button"
-                  disabled={idx === draft.skills.length - 1}
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      skills: moveItem(prev.skills, idx, idx + 1),
-                    }))
-                  }
-                  aria-label="Move skill down"
-                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center border border-[#D4D4D8] bg-white text-[#52525B] hover:border-[#09090B] hover:text-[#09090B] disabled:opacity-35 dark:border-[#27272A] dark:bg-[#141417] dark:text-[#A1A1AA]"
-                >
-                  <ArrowDown className="h-3.5 w-3.5" strokeWidth={1.6} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      skills: prev.skills.filter((_, i) => i !== idx),
-                    }))
-                  }
-                  aria-label="Remove skill"
-                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center border border-[#D4D4D8] bg-white text-[#52525B] hover:border-[#09090B] hover:text-[#09090B] dark:border-[#27272A] dark:bg-[#141417] dark:text-[#A1A1AA]"
-                >
-                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
-                </button>
+                  <select
+                    value={groupValue}
+                    aria-label="Skill group"
+                    onChange={(e) => {
+                      const val = e.target.value as SkillItem['category'];
+                      setDraft((prev) => ({
+                        ...prev,
+                        skills: prev.skills.map((item, i) =>
+                          i === idx ? { ...item, category: val } : item,
+                        ),
+                      }));
+                    }}
+                    className={INPUT_CLASS}
+                  >
+                    {SKILL_GROUP_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="flex items-center justify-end gap-1">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          skills: moveItem(prev.skills, idx, idx - 1),
+                        }))
+                      }
+                      aria-label="Move skill up"
+                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center border border-[#D4D4D8] bg-white text-[#52525B] hover:border-[#09090B] hover:text-[#09090B] disabled:opacity-35 dark:border-[#27272A] dark:bg-[#141417] dark:text-[#A1A1AA]"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" strokeWidth={1.6} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === draft.skills.length - 1}
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          skills: moveItem(prev.skills, idx, idx + 1),
+                        }))
+                      }
+                      aria-label="Move skill down"
+                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center border border-[#D4D4D8] bg-white text-[#52525B] hover:border-[#09090B] hover:text-[#09090B] disabled:opacity-35 dark:border-[#27272A] dark:bg-[#141417] dark:text-[#A1A1AA]"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" strokeWidth={1.6} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          skills: prev.skills.filter((_, i) => i !== idx),
+                        }))
+                      }
+                      aria-label="Remove skill"
+                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center border border-[#D4D4D8] bg-white text-[#52525B] hover:border-[#09090B] hover:text-[#09090B] dark:border-[#27272A] dark:bg-[#141417] dark:text-[#A1A1AA]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <input
+                    type="text"
+                    maxLength={220}
+                    value={skill.note ?? ''}
+                    aria-label="Skill field note"
+                    placeholder={
+                      builtInNote
+                        ? `Default field note: ${builtInNote}`
+                        : 'Optional hover/tap field note (shown when inspecting this item)...'
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setDraft((prev) => ({
+                        ...prev,
+                        skills: prev.skills.map((item, i) =>
+                          i === idx ? { ...item, note: val } : item,
+                        ),
+                      }));
+                    }}
+                    className={`${INPUT_CLASS} h-8 font-mono text-[11px]`}
+                  />
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 

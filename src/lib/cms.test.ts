@@ -3,15 +3,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { CERTIFICATES } from '../data/certificates';
+import { SKILL_ITEMS } from '../data/profile';
 import { PROJECTS } from '../data/projects';
 import {
   CMS_UPLOAD_MAX_BYTES,
+  classifySkillGroup,
   computeMissingSeedCounts,
   getDefaultCmsProfile,
   getDefaultSeedCertificates,
   getDefaultSeedProjects,
   isSafeMediaOrLinkUrl,
+  mergeCmsProfile,
   resolvePortfolioCmsDataFromRows,
+  resolveSkillFieldNote,
   sanitizeCertificatePayload,
   sanitizeProfilePayload,
   sanitizeProjectPayload,
@@ -19,6 +23,7 @@ import {
   validateUploadFile,
 } from './cmsValidation';
 import { buildStudioMonitorChannels } from './studioMonitor';
+import { SKILL_QUIPS } from './witty';
 
 test('resolvePortfolioCmsDataFromRows falls back cleanly when all tables are empty', () => {
   const result = resolvePortfolioCmsDataFromRows({
@@ -308,4 +313,112 @@ test('all Pass 2 admin CMS API routes enforce requireAdminSession and no-store c
       `${relPath} must include no-store Cache-Control headers`,
     );
   }
+});
+
+test('SKILL_ITEMS splits cleanly into 6 Direct Craft and 6 Production Stack capabilities in exact order', () => {
+  const craft = SKILL_ITEMS.filter((s) => s.category === 'craft').map(
+    (s) => s.label,
+  );
+  const stack = SKILL_ITEMS.filter((s) => s.category === 'stack').map(
+    (s) => s.label,
+  );
+
+  assert.deepEqual(craft, [
+    'HTML',
+    'CSS',
+    'Bootstrap 5',
+    'Figma',
+    'UI/UX Systems',
+    'JavaScript',
+  ]);
+  assert.deepEqual(stack, [
+    'Tailwind CSS',
+    'Next.js',
+    'Three.js',
+    'WebGL2 / WebGPU Exploration',
+    'PHP/MySQL',
+    'Supabase',
+  ]);
+});
+
+test('classifySkillGroup upgrades legacy Supabase categories and resolveSkillFieldNote prioritizes custom notes', () => {
+  assert.equal(classifySkillGroup('craft', 'custom-a', 'Design Tokens'), 'craft');
+  assert.equal(classifySkillGroup('stack', 'custom-b', 'Edge Functions'), 'stack');
+
+  // Legacy Supabase rows map accurately by skill name/id even when old categories shared 'Styling' or 'Web Foundations'
+  assert.equal(classifySkillGroup('Styling', 'bootstrap', 'Bootstrap 5'), 'craft');
+  assert.equal(classifySkillGroup('Styling', 'tailwind', 'Tailwind CSS'), 'stack');
+  assert.equal(classifySkillGroup('Web Foundations', 'javascript', 'JavaScript'), 'craft');
+  assert.equal(classifySkillGroup('Frameworks & 3D', 'nextjs', 'Next.js'), 'stack');
+  assert.equal(classifySkillGroup('Backend', 'supabase', 'Supabase'), 'stack');
+
+  // Custom profile merge preserves trimmed custom field notes and upgrades legacy categories
+  const merged = mergeCmsProfile({
+    skills: [
+      {
+        id: 'bootstrap',
+        label: 'Bootstrap 5',
+        iconKey: 'bootstrap',
+        category: 'Styling',
+        note: '  Custom Bootstrap field note.  ',
+      },
+      {
+        id: 'framer',
+        label: 'Framer Motion',
+        iconKey: 'uiux',
+        category: 'stack',
+      },
+    ],
+  });
+
+  assert.equal(merged.skills.length, 2);
+  assert.equal(merged.skills[0].category, 'craft');
+  assert.equal(merged.skills[0].note, 'Custom Bootstrap field note.');
+  assert.equal(
+    resolveSkillFieldNote(merged.skills[0], SKILL_QUIPS),
+    'Custom Bootstrap field note.',
+  );
+
+  // Falls back to built-in SKILL_QUIPS when custom note is absent
+  assert.equal(
+    resolveSkillFieldNote(
+      { id: 'figma', label: 'Figma', category: 'craft' },
+      SKILL_QUIPS,
+    ),
+    SKILL_QUIPS.figma,
+  );
+
+  // Clean fallback for newly added custom skills without a custom note
+  assert.equal(
+    resolveSkillFieldNote(merged.skills[1], SKILL_QUIPS),
+    'Shipped in production through agentic-assisted builds.',
+  );
+});
+
+test('admin POST routes for projects and certificates auto-seed defaults when table is empty without overwriting existing records', () => {
+  const projectsRoute = fs.readFileSync(
+    path.resolve(process.cwd(), 'app/api/admin/projects/route.ts'),
+    'utf8',
+  );
+  assert.ok(
+    projectsRoute.includes('getDefaultSeedProjects'),
+    'app/api/admin/projects/route.ts must auto-seed built-in defaults on empty table create',
+  );
+  assert.ok(
+    projectsRoute.includes('ignoreDuplicates: true'),
+    'app/api/admin/projects/route.ts must use ignoreDuplicates: true when auto-seeding',
+  );
+
+  const certsRoute = fs.readFileSync(
+    path.resolve(process.cwd(), 'app/api/admin/certificates/route.ts'),
+    'utf8',
+  );
+  assert.ok(
+    certsRoute.includes('getDefaultSeedCertificates'),
+    'app/api/admin/certificates/route.ts must auto-seed built-in defaults on empty table create',
+  );
+  assert.ok(
+    certsRoute.includes('ignoreDuplicates: true'),
+    'app/api/admin/certificates/route.ts must use ignoreDuplicates: true when auto-seeding',
+  );
 });

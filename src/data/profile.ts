@@ -12,11 +12,14 @@ export type SkillIconKey =
   | 'phpmysql'
   | 'supabase';
 
+export type SkillGroupKey = 'craft' | 'stack';
+
 export interface SkillItem {
   id: string;
   label: string;
   iconKey: SkillIconKey;
-  category: 'Web Foundations' | 'Styling' | 'Design' | 'Frameworks & 3D' | 'Backend';
+  category: SkillGroupKey;
+  note?: string;
 }
 
 export type ToolIconKey =
@@ -82,62 +85,64 @@ export const CONTACT_LINKS: readonly ContactLinkItem[] = [
 ] as const;
 
 export const SKILL_ITEMS: readonly SkillItem[] = [
-  { id: 'html', label: 'HTML', iconKey: 'html', category: 'Web Foundations' },
-  { id: 'css', label: 'CSS', iconKey: 'css', category: 'Web Foundations' },
-  {
-    id: 'javascript',
-    label: 'JavaScript',
-    iconKey: 'javascript',
-    category: 'Web Foundations',
-  },
+  // Group A — Direct Craft (Hands-On)
+  { id: 'html', label: 'HTML', iconKey: 'html', category: 'craft' },
+  { id: 'css', label: 'CSS', iconKey: 'css', category: 'craft' },
   {
     id: 'bootstrap',
     label: 'Bootstrap 5',
     iconKey: 'bootstrap',
-    category: 'Styling',
+    category: 'craft',
   },
-  {
-    id: 'tailwind',
-    label: 'Tailwind CSS',
-    iconKey: 'tailwind',
-    category: 'Styling',
-  },
-  { id: 'figma', label: 'Figma', iconKey: 'figma', category: 'Design' },
+  { id: 'figma', label: 'Figma', iconKey: 'figma', category: 'craft' },
   {
     id: 'uiux',
     label: 'UI/UX Systems',
     iconKey: 'uiux',
-    category: 'Design',
+    category: 'craft',
+  },
+  {
+    id: 'javascript',
+    label: 'JavaScript',
+    iconKey: 'javascript',
+    category: 'craft',
+  },
+  // Group B — Production Stack (Agentic-Assisted)
+  {
+    id: 'tailwind',
+    label: 'Tailwind CSS',
+    iconKey: 'tailwind',
+    category: 'stack',
   },
   {
     id: 'nextjs',
     label: 'Next.js',
     iconKey: 'nextjs',
-    category: 'Frameworks & 3D',
+    category: 'stack',
   },
   {
     id: 'threejs',
     label: 'Three.js',
     iconKey: 'threejs',
-    category: 'Frameworks & 3D',
+    category: 'stack',
   },
   {
     id: 'webgl2',
     label: 'WebGL2 / WebGPU Exploration',
     iconKey: 'webgl2',
-    category: 'Frameworks & 3D',
+    category: 'stack',
   },
   {
     id: 'phpmysql',
     label: 'PHP/MySQL',
     iconKey: 'phpmysql',
-    category: 'Backend',
+    category: 'stack',
   },
   {
     id: 'supabase',
     label: 'Supabase',
     iconKey: 'supabase',
-    category: 'Backend',
+    category: 'stack',
   },
 ] as const;
 

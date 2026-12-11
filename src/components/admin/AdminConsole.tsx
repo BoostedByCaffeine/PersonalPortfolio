@@ -969,6 +969,9 @@ export default function AdminConsole({
             <ProjectsEditorialEditor
               projects={cms.projects}
               supabaseConfigured={diagnostics.supabaseConfigured}
+              missingDefaultCount={cms.missingCounts.projects}
+              seedingDefaults={seeding}
+              onRestoreDefaults={handleSeedPortfolio}
               onProjectsChange={handleProjectsChange}
               onAuthExpired={handleAuthExpired}
             />
@@ -983,6 +986,9 @@ export default function AdminConsole({
             <CertificatesEditor
               certificates={cms.certificates}
               supabaseConfigured={diagnostics.supabaseConfigured}
+              missingDefaultCount={cms.missingCounts.certificates}
+              seedingDefaults={seeding}
+              onRestoreDefaults={handleSeedPortfolio}
               onCertificatesChange={handleCertificatesChange}
               onAuthExpired={handleAuthExpired}
             />

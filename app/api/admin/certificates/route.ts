@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminSession } from '@/src/lib/adminSessionServer';
 import type { CmsCertificateRecord } from '@/src/lib/cmsTypes';
 import {
+  getDefaultSeedCertificates,
   normalizeCertificateData,
   sanitizeCertificatePayload,
 } from '@/src/lib/cmsValidation';
@@ -147,8 +148,69 @@ export async function POST(req: NextRequest) {
 
   try {
     const record = { ...sanitized.record };
+    const now = new Date().toISOString();
+    let autoSeededCount = 0;
 
-    if (typeof body.sort_order !== 'number' || !Number.isFinite(body.sort_order)) {
+    const { data: existingAny, error: countCheckError } = await supabase
+      .from('portfolio_certificates')
+      .select('id')
+      .limit(1);
+
+    if (countCheckError) {
+      const code = logSupabaseError(
+        'api/admin/certificates',
+        'Pre-create empty-table check failed',
+        countCheckError,
+      );
+      return NextResponse.json(
+        {
+          code,
+          hint: getSupabaseDiagnosticHint(code),
+          error: 'Could not verify existing certificates before saving.',
+        },
+        { status: 500, headers: NO_STORE_HEADERS },
+      );
+    }
+
+    if (!existingAny || existingAny.length === 0) {
+      const seedCerts = getDefaultSeedCertificates();
+      const { error: seedErr } = await supabase
+        .from('portfolio_certificates')
+        .upsert(
+          seedCerts.map((item) => ({
+            id: item.id,
+            sort_order: item.sort_order,
+            is_visible: item.is_visible,
+            data: item.data,
+            updated_at: now,
+          })),
+          { onConflict: 'id', ignoreDuplicates: true },
+        );
+
+      if (seedErr) {
+        const code = logSupabaseError(
+          'api/admin/certificates',
+          'Auto-seed portfolio_certificates failed',
+          seedErr,
+        );
+        return NextResponse.json(
+          {
+            code,
+            hint: getSupabaseDiagnosticHint(code),
+            error:
+              'Could not preserve built-in certificates before creating your entry.',
+          },
+          { status: 500, headers: NO_STORE_HEADERS },
+        );
+      }
+      autoSeededCount = seedCerts.length;
+    }
+
+    if (
+      autoSeededCount > 0 ||
+      typeof body.sort_order !== 'number' ||
+      !Number.isFinite(body.sort_order)
+    ) {
       const { data: existingRows } = await supabase
         .from('portfolio_certificates')
         .select('sort_order')
@@ -185,7 +247,6 @@ export async function POST(req: NextRequest) {
       };
     }
 
-    const now = new Date().toISOString();
     const { data, error } = await supabase
       .from('portfolio_certificates')
       .insert({
@@ -214,11 +275,29 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    let refreshedCertificates: CmsCertificateRecord[] | undefined;
+    if (autoSeededCount > 0) {
+      const { data: allRows } = await supabase
+        .from('portfolio_certificates')
+        .select('id, sort_order, is_visible, data, updated_at')
+        .order('sort_order', { ascending: true });
+      if (Array.isArray(allRows)) {
+        refreshedCertificates = (allRows as RawCertificateRow[]).map(mapRawRow);
+      }
+    }
+
     revalidatePath('/');
     revalidatePath('/admin');
 
     return NextResponse.json(
-      { ok: true, certificate: mapRawRow(data as RawCertificateRow, record.sort_order) },
+      {
+        ok: true,
+        certificate: mapRawRow(data as RawCertificateRow, record.sort_order),
+        ...(refreshedCertificates
+          ? { certificates: refreshedCertificates }
+          : {}),
+        autoSeededCount,
+      },
       { status: 201, headers: NO_STORE_HEADERS },
     );
   } catch (err) {

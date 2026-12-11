@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  Database,
   Eye,
   EyeOff,
   FileText,
@@ -22,6 +23,9 @@ import MediaDropzone from './MediaDropzone';
 export interface CertificatesEditorProps {
   readonly certificates: readonly CmsCertificateRecord[];
   readonly supabaseConfigured: boolean;
+  readonly missingDefaultCount?: number;
+  readonly seedingDefaults?: boolean;
+  readonly onRestoreDefaults?: () => Promise<void> | void;
   readonly onCertificatesChange: (next: CmsCertificateRecord[]) => void;
   readonly onAuthExpired: () => void;
 }
@@ -118,6 +122,9 @@ function recordToForm(record: CmsCertificateRecord): CertificateFormState {
 export default function CertificatesEditor({
   certificates,
   supabaseConfigured,
+  missingDefaultCount = 0,
+  seedingDefaults = false,
+  onRestoreDefaults,
   onCertificatesChange,
   onAuthExpired,
 }: CertificatesEditorProps) {
@@ -348,6 +355,8 @@ export default function CertificatesEditor({
 
       const payload = (await res.json().catch(() => ({}))) as {
         certificate?: CmsCertificateRecord;
+        certificates?: CmsCertificateRecord[];
+        autoSeededCount?: number;
         error?: string;
         hint?: string;
       };
@@ -363,8 +372,19 @@ export default function CertificatesEditor({
 
       const saved = payload.certificate;
       if (drawerForm.mode === 'create') {
-        onCertificatesChange([...certificates, saved]);
-        setStatusNotice(`Created "${saved.data.shortTitle}".`);
+        if (
+          Array.isArray(payload.certificates) &&
+          payload.certificates.length > 0
+        ) {
+          onCertificatesChange(payload.certificates);
+        } else {
+          onCertificatesChange([...certificates, saved]);
+        }
+        setStatusNotice(
+          payload.autoSeededCount && payload.autoSeededCount > 0
+            ? `Created "${saved.data.shortTitle}" and preserved ${payload.autoSeededCount} built-in certificates.`
+            : `Created "${saved.data.shortTitle}".`,
+        );
       } else {
         onCertificatesChange(
           certificates.map((item) => (item.id === saved.id ? saved : item)),
@@ -410,6 +430,45 @@ export default function CertificatesEditor({
           <span>New Certificate</span>
         </button>
       </div>
+
+      {supabaseConfigured && missingDefaultCount > 0 && onRestoreDefaults ? (
+        <div
+          data-testid="restore-default-certificates-banner"
+          className="flex flex-col gap-3 border border-[#09090B] bg-white p-4 sm:flex-row sm:items-center sm:justify-between dark:border-[#FAFAFA] dark:bg-[#141417]"
+        >
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#09090B] dark:text-[#FAFAFA]">
+              <Database className="h-3.5 w-3.5" strokeWidth={1.7} />
+              <span>
+                {missingDefaultCount} Built-In{' '}
+                {missingDefaultCount === 1 ? 'Certificate' : 'Certificates'}{' '}
+                Missing from Supabase
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
+              Restore built-in credentials without overwriting existing entries.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={seedingDefaults}
+            onClick={() => void onRestoreDefaults()}
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 border border-[#09090B] bg-[#09090B] px-3.5 font-mono text-xs font-medium text-white transition-colors hover:bg-[#27272A] disabled:opacity-50 dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
+          >
+            {seedingDefaults ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.7} />
+            ) : (
+              <Database className="h-3.5 w-3.5" strokeWidth={1.7} />
+            )}
+            <span>
+              {seedingDefaults
+                ? 'Restoring...'
+                : 'Restore Built-In Certificates'}
+            </span>
+          </button>
+        </div>
+      ) : null}
 
       {statusNotice ? (
         <p
