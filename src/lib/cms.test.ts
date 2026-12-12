@@ -12,8 +12,12 @@ import {
   getDefaultCmsProfile,
   getDefaultSeedCertificates,
   getDefaultSeedProjects,
+  isBuiltInCertificateId,
+  isBuiltInProjectId,
   isSafeMediaOrLinkUrl,
+  mergeCertificatesWithDefaults,
   mergeCmsProfile,
+  mergeProjectsWithDefaults,
   resolvePortfolioCmsDataFromRows,
   resolveSkillFieldNote,
   sanitizeCertificatePayload,
@@ -42,14 +46,73 @@ test('resolvePortfolioCmsDataFromRows falls back cleanly when all tables are emp
   assert.equal(result.profile.avatar.showSantaHatOnCustomPhoto, false);
 });
 
-test('resolvePortfolioCmsDataFromRows merges partial Supabase tables and filters hidden records', () => {
+test('resolvePortfolioCmsDataFromRows preserves all built-in projects and certificates when Supabase only contains a single hidden custom entry', () => {
+  const result = resolvePortfolioCmsDataFromRows({
+    profileRow: null,
+    projectRows: [
+      {
+        id: 'proj-custom-hidden',
+        section: 'client',
+        sort_order: 0,
+        is_visible: false,
+        data: {
+          title: 'Hidden New Project',
+          slug: 'hidden-new-project',
+          summary: 'Added in Admin and temporarily hidden.',
+        },
+      },
+    ],
+    certificateRows: [
+      {
+        id: 'cert-custom-hidden',
+        sort_order: 0,
+        is_visible: false,
+        data: {
+          title: 'Hidden New Certificate',
+          issuer: 'Workshop',
+          previewSrc: '/assets/certificates/hidden.webp',
+          pdfSrc: '/assets/certificates/hidden.pdf',
+        },
+      },
+    ],
+  });
+
+  assert.equal(result.sources.projects, 'supabase');
+  assert.equal(result.sources.certificates, 'supabase');
+  assert.equal(result.projects.length, PROJECTS.length);
+  assert.equal(
+    result.projects.some((p) => p.slug === 'figma-uiux-template-01'),
+    true,
+  );
+  assert.equal(
+    result.projects.some((p) => p.slug === 'bloomhub'),
+    true,
+  );
+  assert.equal(result.certificates.length, CERTIFICATES.length);
+});
+
+test('resolvePortfolioCmsDataFromRows merges partial Supabase tables, overlays edits, and filters hidden built-in or custom records', () => {
+  const defaultProjects = getDefaultSeedProjects();
+  const bloomhubDefault = defaultProjects.find(
+    (item) => item.id === 'project-bloomhub',
+  );
+  const figmaDefault = defaultProjects.find(
+    (item) => item.id === 'design-figma-01',
+  );
+  assert.ok(bloomhubDefault && figmaDefault);
+
+  const defaultCerts = getDefaultSeedCertificates();
+  const firstCertDefault = defaultCerts[0];
+  const secondCertDefault = defaultCerts[1];
+
   const result = resolvePortfolioCmsDataFromRows({
     profileRow: {
       data: {
         fullName: 'Anton Valois Live',
         avatar: {
           mode: 'custom_photo',
-          customAvatarUrl: 'https://example.supabase.co/storage/v1/object/public/portfolio-media/avatar/studio.webp',
+          customAvatarUrl:
+            'https://example.supabase.co/storage/v1/object/public/portfolio-media/avatar/studio.webp',
           showSantaHatOnCustomPhoto: true,
         },
       },
@@ -60,38 +123,155 @@ test('resolvePortfolioCmsDataFromRows merges partial Supabase tables and filters
         section: 'client',
         sort_order: 0,
         is_visible: false,
-        data: { title: 'Hidden Client Work', slug: 'hidden-work', summary: 'Should be hidden from public.' },
+        data: {
+          title: 'Hidden Client Work',
+          slug: 'hidden-work',
+          summary: 'Should be hidden from public.',
+        },
       },
       {
-        id: 'proj-second',
+        id: bloomhubDefault.id,
         section: 'client',
-        sort_order: 2,
+        sort_order: 0,
         is_visible: true,
-        data: { title: 'Second Visible', slug: 'second-visible', summary: 'Ordered second.' },
+        data: {
+          ...bloomhubDefault.data,
+          title: 'BloomHub POS Live',
+        },
       },
       {
-        id: 'proj-first',
+        id: figmaDefault.id,
+        section: 'editorial',
+        sort_order: figmaDefault.sort_order,
+        is_visible: false,
+        data: figmaDefault.data,
+      },
+      {
+        id: 'proj-custom-visible',
         section: 'client',
-        sort_order: 1,
+        sort_order: 20,
         is_visible: true,
-        data: { title: 'First Visible', slug: 'first-visible', summary: 'Ordered first.' },
+        data: {
+          title: 'Custom Visible Build',
+          slug: 'custom-visible-build',
+          summary: 'Added alongside built-in defaults.',
+        },
       },
     ],
-    certificateRows: [],
+    certificateRows: [
+      {
+        id: firstCertDefault.id,
+        sort_order: 0,
+        is_visible: true,
+        data: {
+          ...firstCertDefault.data,
+          title: 'Updated Built-in Certificate',
+        },
+      },
+      {
+        id: secondCertDefault.id,
+        sort_order: 1,
+        is_visible: false,
+        data: secondCertDefault.data,
+      },
+      {
+        id: 'cert-custom-visible',
+        sort_order: 25,
+        is_visible: true,
+        data: {
+          title: 'Custom Live Certificate',
+          issuer: 'Studio Guild',
+          previewSrc: '/assets/certificates/custom.webp',
+          pdfSrc: '/assets/certificates/custom.pdf',
+        },
+      },
+    ],
   });
 
   assert.equal(result.sources.profile, 'supabase');
   assert.equal(result.sources.projects, 'supabase');
-  assert.equal(result.sources.certificates, 'fallback');
+  assert.equal(result.sources.certificates, 'supabase');
   assert.equal(result.profile.fullName, 'Anton Valois Live');
   assert.equal(result.profile.avatar.mode, 'custom_photo');
   assert.equal(result.profile.avatar.showSantaHatOnCustomPhoto, true);
-  assert.equal(result.projects.length, 2);
-  assert.equal(result.projects[0].title, 'First Visible');
+
+  // All built-ins minus 1 explicitly hidden built-in + 1 custom visible project
+  assert.equal(result.projects.length, PROJECTS.length - 1 + 1);
+  assert.equal(result.projects[0].title, 'BloomHub POS Live');
   assert.equal(result.projects[0].index, '01');
-  assert.equal(result.projects[1].title, 'Second Visible');
-  assert.equal(result.projects[1].index, '02');
-  assert.equal(result.certificates.length, CERTIFICATES.length);
+  assert.equal(
+    result.projects.some((p) => p.slug === 'figma-uiux-template-01'),
+    false,
+  );
+  assert.equal(
+    result.projects.some((p) => p.slug === 'custom-visible-build'),
+    true,
+  );
+  assert.equal(
+    result.projects.some((p) => p.slug === 'hidden-work'),
+    false,
+  );
+
+  // Editorial designIndex remains cleanly renumbered from 01 without gaps
+  const editorialProjects = result.projects.filter(
+    (p) => p.tier === 'design',
+  );
+  assert.equal(editorialProjects[0].designIndex, '01');
+
+  // Certificates: all built-ins minus 1 explicitly hidden built-in + 1 custom visible
+  assert.equal(result.certificates.length, CERTIFICATES.length - 1 + 1);
+  assert.equal(result.certificates[0].title, 'Updated Built-in Certificate');
+  assert.equal(
+    result.certificates.some((c) => c.id === secondCertDefault.id),
+    false,
+  );
+  assert.equal(
+    result.certificates.some((c) => c.id === 'cert-custom-visible'),
+    true,
+  );
+});
+
+test('mergeProjectsWithDefaults and mergeCertificatesWithDefaults identify built-ins and avoid duplicate slug merges', () => {
+  const defaultProjects = getDefaultSeedProjects();
+  const defaultCerts = getDefaultSeedCertificates();
+
+  assert.equal(isBuiltInProjectId(defaultProjects[0].id), true);
+  assert.equal(isBuiltInProjectId('project-custom-123'), false);
+  assert.equal(isBuiltInCertificateId(defaultCerts[0].id), true);
+  assert.equal(isBuiltInCertificateId('cert-custom-123'), false);
+
+  const mergedProjects = mergeProjectsWithDefaults([
+    {
+      id: 'legacy-custom-id-same-slug',
+      section: 'client',
+      sort_order: 0,
+      is_visible: true,
+      data: {
+        ...defaultProjects[0].data,
+        title: 'Slug-Matched BloomHub',
+      },
+    },
+  ]);
+  assert.equal(mergedProjects.length, defaultProjects.length);
+  assert.equal(
+    mergedProjects.find((p) => p.data.slug === defaultProjects[0].data.slug)
+      ?.data.title,
+    'Slug-Matched BloomHub',
+  );
+
+  const mergedCerts = mergeCertificatesWithDefaults([
+    {
+      id: defaultCerts[0].id,
+      sort_order: 0,
+      is_visible: false,
+      data: defaultCerts[0].data,
+    },
+  ]);
+  assert.equal(mergedCerts.length, defaultCerts.length);
+  assert.equal(
+    mergedCerts.find((c) => c.id === defaultCerts[0].id)?.is_visible,
+    false,
+  );
 });
 
 test('computeMissingSeedCounts detects missing defaults without counting already imported records', () => {
@@ -395,18 +575,26 @@ test('classifySkillGroup upgrades legacy Supabase categories and resolveSkillFie
   );
 });
 
-test('admin POST routes for projects and certificates auto-seed defaults when table is empty without overwriting existing records', () => {
+test('admin POST/PUT/DELETE routes auto-sync missing defaults and merge built-ins safely', () => {
   const projectsRoute = fs.readFileSync(
     path.resolve(process.cwd(), 'app/api/admin/projects/route.ts'),
     'utf8',
   );
   assert.ok(
     projectsRoute.includes('getDefaultSeedProjects'),
-    'app/api/admin/projects/route.ts must auto-seed built-in defaults on empty table create',
+    'app/api/admin/projects/route.ts must auto-sync built-in defaults',
+  );
+  assert.ok(
+    projectsRoute.includes('mergeProjectsWithDefaults'),
+    'app/api/admin/projects/route.ts must return merged built-in + custom projects',
+  );
+  assert.ok(
+    projectsRoute.includes('isBuiltInProjectId'),
+    'app/api/admin/projects/route.ts must protect built-in projects from destructive delete',
   );
   assert.ok(
     projectsRoute.includes('ignoreDuplicates: true'),
-    'app/api/admin/projects/route.ts must use ignoreDuplicates: true when auto-seeding',
+    'app/api/admin/projects/route.ts must use ignoreDuplicates: true when auto-syncing',
   );
 
   const certsRoute = fs.readFileSync(
@@ -415,10 +603,27 @@ test('admin POST routes for projects and certificates auto-seed defaults when ta
   );
   assert.ok(
     certsRoute.includes('getDefaultSeedCertificates'),
-    'app/api/admin/certificates/route.ts must auto-seed built-in defaults on empty table create',
+    'app/api/admin/certificates/route.ts must auto-sync built-in defaults',
+  );
+  assert.ok(
+    certsRoute.includes('mergeCertificatesWithDefaults'),
+    'app/api/admin/certificates/route.ts must return merged built-in + custom certificates',
+  );
+  assert.ok(
+    certsRoute.includes('isBuiltInCertificateId'),
+    'app/api/admin/certificates/route.ts must protect built-in certificates from destructive delete',
   );
   assert.ok(
     certsRoute.includes('ignoreDuplicates: true'),
-    'app/api/admin/certificates/route.ts must use ignoreDuplicates: true when auto-seeding',
+    'app/api/admin/certificates/route.ts must use ignoreDuplicates: true when auto-syncing',
+  );
+
+  const heroWorkbench = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/hero-workbench/HeroWorkbench.tsx'),
+    'utf8',
+  );
+  assert.ok(
+    heroWorkbench.includes('projectsRef.current'),
+    'HeroWorkbench must validate wall frames and drawer suspension against live CMS projects',
   );
 });

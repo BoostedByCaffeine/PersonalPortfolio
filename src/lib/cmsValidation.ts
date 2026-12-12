@@ -374,6 +374,217 @@ export function getDefaultSeedCertificates(): CmsCertificateRecord[] {
   }));
 }
 
+const BUILT_IN_PROJECT_ID_SET = new Set(PROJECTS.map((p) => p.id));
+const BUILT_IN_CERTIFICATE_ID_SET = new Set(CERTIFICATES.map((c) => c.id));
+
+export function isBuiltInProjectId(id: string): boolean {
+  return BUILT_IN_PROJECT_ID_SET.has(id);
+}
+
+export function getBuiltInProjectById(id: string): CmsProjectRecord | null {
+  return getDefaultSeedProjects().find((item) => item.id === id) ?? null;
+}
+
+export function isBuiltInCertificateId(id: string): boolean {
+  return BUILT_IN_CERTIFICATE_ID_SET.has(id);
+}
+
+export function getBuiltInCertificateById(
+  id: string,
+): CmsCertificateRecord | null {
+  return getDefaultSeedCertificates().find((item) => item.id === id) ?? null;
+}
+
+export interface RawCmsProjectRowLike {
+  id: string;
+  section: string;
+  sort_order: number;
+  is_visible: boolean;
+  data: unknown;
+  updated_at?: string;
+}
+
+export interface RawCmsCertificateRowLike {
+  id: string;
+  sort_order: number;
+  is_visible: boolean;
+  data: unknown;
+  updated_at?: string;
+}
+
+/**
+ * Always-merge project resolver: starts with all built-in projects from src/data/projects.ts,
+ * overlays any matching Supabase rows (preserving edits, section changes, sort_order, and
+ * visibility toggles), and appends custom Supabase projects cleanly.
+ */
+export function mergeProjectsWithDefaults(
+  projectRows: readonly RawCmsProjectRowLike[],
+): CmsProjectRecord[] {
+  const validDbRows = projectRows.filter((row) =>
+    isCmsProjectSection(row.section),
+  );
+
+  const normalizedDbRecords: CmsProjectRecord[] = validDbRows.map((row) => {
+    const section = row.section as CmsProjectSection;
+    const sortOrder = Number(row.sort_order) || 0;
+    const normalized = normalizeProjectData(
+      row.data,
+      section,
+      row.id,
+      String(sortOrder + 1).padStart(2, '0'),
+    );
+    return {
+      id: row.id,
+      section,
+      sort_order: sortOrder,
+      is_visible: Boolean(row.is_visible),
+      data: {
+        ...normalized,
+        id: row.id,
+        tier: sectionToTier(section),
+      },
+      updated_at: row.updated_at,
+    };
+  });
+
+  const dbById = new Map<string, CmsProjectRecord>();
+  const dbIdBySlug = new Map<string, string>();
+  for (const rec of normalizedDbRecords) {
+    dbById.set(rec.id, rec);
+    if (!dbIdBySlug.has(rec.data.slug)) {
+      dbIdBySlug.set(rec.data.slug, rec.id);
+    }
+  }
+
+  const defaults = getDefaultSeedProjects();
+  const builtInOrderIndex = new Map<string, number>();
+  defaults.forEach((def, idx) => builtInOrderIndex.set(def.id, idx));
+
+  const consumedDbIds = new Set<string>();
+  const merged: CmsProjectRecord[] = [];
+
+  for (const def of defaults) {
+    const matchedById = dbById.get(def.id);
+    if (matchedById) {
+      consumedDbIds.add(matchedById.id);
+      merged.push(matchedById);
+      continue;
+    }
+
+    const slugMatchId = dbIdBySlug.get(def.data.slug);
+    const matchedBySlug = slugMatchId ? dbById.get(slugMatchId) : undefined;
+    if (matchedBySlug && !consumedDbIds.has(matchedBySlug.id)) {
+      consumedDbIds.add(matchedBySlug.id);
+      merged.push(matchedBySlug);
+      continue;
+    }
+
+    merged.push(def);
+  }
+
+  const customIndexById = new Map<string, number>();
+  normalizedDbRecords.forEach((rec, idx) => {
+    if (!consumedDbIds.has(rec.id)) {
+      customIndexById.set(rec.id, idx);
+      merged.push(rec);
+    }
+  });
+
+  return merged.sort((a, b) => {
+    const rankDiff =
+      SECTION_SORT_RANK[a.section] - SECTION_SORT_RANK[b.section];
+    if (rankDiff !== 0) return rankDiff;
+    if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+
+    const aBuiltInIdx = builtInOrderIndex.get(a.id);
+    const bBuiltInIdx = builtInOrderIndex.get(b.id);
+    if (aBuiltInIdx !== undefined && bBuiltInIdx !== undefined) {
+      return aBuiltInIdx - bBuiltInIdx;
+    }
+    if (aBuiltInIdx !== undefined) return -1;
+    if (bBuiltInIdx !== undefined) return 1;
+
+    return (
+      (customIndexById.get(a.id) ?? 0) - (customIndexById.get(b.id) ?? 0)
+    );
+  });
+}
+
+/**
+ * Always-merge certificate resolver: starts with all built-in certificates from
+ * src/data/certificates.ts, overlays any matching Supabase rows, and appends custom entries.
+ */
+export function mergeCertificatesWithDefaults(
+  certificateRows: readonly RawCmsCertificateRowLike[],
+): CmsCertificateRecord[] {
+  const normalizedDbRecords: CmsCertificateRecord[] = certificateRows.map(
+    (row, idx) => {
+      const sortOrder = Number(row.sort_order) || 0;
+      const normalized = normalizeCertificateData(
+        row.data,
+        row.id,
+        String(idx + 1).padStart(2, '0'),
+      );
+      return {
+        id: row.id,
+        sort_order: sortOrder,
+        is_visible: Boolean(row.is_visible),
+        data: {
+          ...normalized,
+          id: row.id,
+        },
+        updated_at: row.updated_at,
+      };
+    },
+  );
+
+  const dbById = new Map<string, CmsCertificateRecord>();
+  for (const rec of normalizedDbRecords) {
+    dbById.set(rec.id, rec);
+  }
+
+  const defaults = getDefaultSeedCertificates();
+  const builtInOrderIndex = new Map<string, number>();
+  defaults.forEach((def, idx) => builtInOrderIndex.set(def.id, idx));
+
+  const consumedDbIds = new Set<string>();
+  const merged: CmsCertificateRecord[] = [];
+
+  for (const def of defaults) {
+    const matched = dbById.get(def.id);
+    if (matched) {
+      consumedDbIds.add(matched.id);
+      merged.push(matched);
+    } else {
+      merged.push(def);
+    }
+  }
+
+  const customIndexById = new Map<string, number>();
+  normalizedDbRecords.forEach((rec, idx) => {
+    if (!consumedDbIds.has(rec.id)) {
+      customIndexById.set(rec.id, idx);
+      merged.push(rec);
+    }
+  });
+
+  return merged.sort((a, b) => {
+    if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+
+    const aBuiltInIdx = builtInOrderIndex.get(a.id);
+    const bBuiltInIdx = builtInOrderIndex.get(b.id);
+    if (aBuiltInIdx !== undefined && bBuiltInIdx !== undefined) {
+      return aBuiltInIdx - bBuiltInIdx;
+    }
+    if (aBuiltInIdx !== undefined) return -1;
+    if (bBuiltInIdx !== undefined) return 1;
+
+    return (
+      (customIndexById.get(a.id) ?? 0) - (customIndexById.get(b.id) ?? 0)
+    );
+  });
+}
+
 function cleanString(
   value: unknown,
   fallback: string,
@@ -1244,25 +1455,15 @@ export function sanitizeCertificatePayload(
 
 /**
  * Pure resolver guaranteeing Zero-Blank-Page portfolio rendering:
- * - If any Supabase CMS table is empty or unreachable, falls back cleanly to src/data/*.ts.
- * - When DB rows exist, filters to `is_visible === true`, orders by section + `sort_order`,
- *   and re-computes clean tabular display indices (`01`, `02`, ...).
+ * - Always merges built-in projects & certificates from src/data/*.ts with Supabase rows
+ *   so adding or hiding a custom entry can never cause built-in work to disappear.
+ * - Supabase rows override matching built-in IDs (respecting edits, order, and is_visible),
+ *   custom rows append seamlessly, and clean tabular indices (`01`, `02`, ...) are computed.
  */
 export function resolvePortfolioCmsDataFromRows(input: {
   profileRow: { data: unknown } | null;
-  projectRows: readonly {
-    id: string;
-    section: string;
-    sort_order: number;
-    is_visible: boolean;
-    data: unknown;
-  }[];
-  certificateRows: readonly {
-    id: string;
-    sort_order: number;
-    is_visible: boolean;
-    data: unknown;
-  }[];
+  projectRows: readonly RawCmsProjectRowLike[];
+  certificateRows: readonly RawCmsCertificateRowLike[];
   currentWorkRows?: readonly CurrentWorkItem[];
 }): PortfolioCmsData {
   const hasDbProfile = Boolean(
@@ -1277,67 +1478,45 @@ export function resolvePortfolioCmsDataFromRows(input: {
   const validDbProjects = input.projectRows.filter((row) =>
     isCmsProjectSection(row.section),
   );
-  let projects: ProjectItem[];
-  let projectsSource: 'supabase' | 'fallback';
+  const mergedProjects = mergeProjectsWithDefaults(validDbProjects);
+  const visibleProjects = mergedProjects.filter((rec) => rec.is_visible);
 
-  if (validDbProjects.length > 0) {
-    const sortedVisible = [...validDbProjects]
-      .filter((row) => row.is_visible)
-      .sort((a, b) => {
-        const rankDiff =
-          SECTION_SORT_RANK[a.section as CmsProjectSection] -
-          SECTION_SORT_RANK[b.section as CmsProjectSection];
-        if (rankDiff !== 0) return rankDiff;
-        return a.sort_order - b.sort_order;
-      });
+  const sectionCounters: Record<CmsProjectSection, number> = {
+    client: 0,
+    hobbyist: 0,
+    editorial: 0,
+  };
 
-    const sectionCounters: Record<CmsProjectSection, number> = {
-      client: 0,
-      hobbyist: 0,
-      editorial: 0,
+  const projects: ProjectItem[] = visibleProjects.map((rec) => {
+    sectionCounters[rec.section] += 1;
+    const idxLabel = String(sectionCounters[rec.section]).padStart(2, '0');
+    return {
+      ...rec.data,
+      id: rec.id,
+      tier: sectionToTier(rec.section),
+      index: idxLabel,
+      designIndex: rec.section === 'editorial' ? idxLabel : undefined,
     };
+  });
+  const projectsSource: 'supabase' | 'fallback' =
+    validDbProjects.length > 0 ? 'supabase' : 'fallback';
 
-    projects = sortedVisible.map((row) => {
-      const section = row.section as CmsProjectSection;
-      sectionCounters[section] += 1;
-      const idxLabel = String(sectionCounters[section]).padStart(2, '0');
-      const normalized = normalizeProjectData(row.data, section, row.id, idxLabel);
-      return {
-        ...normalized,
-        id: row.id,
-        tier: sectionToTier(section),
-        index: idxLabel,
-        designIndex: section === 'editorial' ? idxLabel : undefined,
-      };
-    });
-    projectsSource = 'supabase';
-  } else {
-    projects = getDefaultSeedProjects().map((rec) => rec.data);
-    projectsSource = 'fallback';
-  }
-
-  let certificates: CertificateItem[];
-  let certificatesSource: 'supabase' | 'fallback';
-
-  if (input.certificateRows.length > 0) {
-    const sortedVisible = [...input.certificateRows]
-      .filter((row) => row.is_visible)
-      .sort((a, b) => a.sort_order - b.sort_order);
-
-    certificates = sortedVisible.map((row, idx) => {
-      const idxLabel = String(idx + 1).padStart(2, '0');
-      const normalized = normalizeCertificateData(row.data, row.id, idxLabel);
-      return {
-        ...normalized,
-        id: row.id,
-        index: idxLabel,
-      };
-    });
-    certificatesSource = 'supabase';
-  } else {
-    certificates = CERTIFICATES.map((cert) => ({ ...cert }));
-    certificatesSource = 'fallback';
-  }
+  const mergedCertificates = mergeCertificatesWithDefaults(
+    input.certificateRows,
+  );
+  const visibleCertificates = mergedCertificates.filter(
+    (rec) => rec.is_visible,
+  );
+  const certificates: CertificateItem[] = visibleCertificates.map((rec, idx) => {
+    const idxLabel = String(idx + 1).padStart(2, '0');
+    return {
+      ...rec.data,
+      id: rec.id,
+      index: idxLabel,
+    };
+  });
+  const certificatesSource: 'supabase' | 'fallback' =
+    input.certificateRows.length > 0 ? 'supabase' : 'fallback';
 
   const currentWork = (input.currentWorkRows ?? [])
     .filter((item) => item.is_visible)

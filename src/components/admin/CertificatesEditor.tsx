@@ -18,6 +18,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { PROFILE } from '../../data/profile';
 import type { CmsCertificateRecord } from '../../lib/cmsTypes';
+import { isBuiltInCertificateId } from '../../lib/cmsValidation';
 import MediaDropzone from './MediaDropzone';
 
 export interface CertificatesEditorProps {
@@ -26,7 +27,10 @@ export interface CertificatesEditorProps {
   readonly missingDefaultCount?: number;
   readonly seedingDefaults?: boolean;
   readonly onRestoreDefaults?: () => Promise<void> | void;
-  readonly onCertificatesChange: (next: CmsCertificateRecord[]) => void;
+  readonly onCertificatesChange: (
+    next: CmsCertificateRecord[],
+    syncedDefaults?: boolean,
+  ) => void;
   readonly onAuthExpired: () => void;
 }
 
@@ -285,18 +289,31 @@ export default function CertificatesEditor({
 
       const payload = (await res.json().catch(() => ({}))) as {
         deleted?: boolean;
+        hiddenBuiltIn?: boolean;
+        certificate?: CmsCertificateRecord;
         error?: string;
       };
-      if (!res.ok || !payload.deleted) {
+      if (!res.ok || (!payload.deleted && !payload.hiddenBuiltIn)) {
         setErrorNotice(payload.error ?? 'Could not delete certificate.');
         return;
       }
 
-      onCertificatesChange(
-        certificates.filter((item) => item.id !== record.id),
-      );
-      setConfirmDeleteId(null);
-      setStatusNotice(`Deleted "${record.data.shortTitle}".`);
+      if (payload.hiddenBuiltIn && payload.certificate) {
+        const updated = payload.certificate;
+        onCertificatesChange(
+          certificates.map((item) => (item.id === updated.id ? updated : item)),
+        );
+        setConfirmDeleteId(null);
+        setStatusNotice(
+          `Hidden built-in certificate "${record.data.shortTitle}" from the credentials table.`,
+        );
+      } else {
+        onCertificatesChange(
+          certificates.filter((item) => item.id !== record.id),
+        );
+        setConfirmDeleteId(null);
+        setStatusNotice(`Deleted "${record.data.shortTitle}".`);
+      }
     } catch {
       setErrorNotice('Network error while deleting certificate.');
     } finally {
@@ -372,17 +389,20 @@ export default function CertificatesEditor({
 
       const saved = payload.certificate;
       if (drawerForm.mode === 'create') {
+        const didSync = Boolean(
+          payload.autoSeededCount && payload.autoSeededCount > 0,
+        );
         if (
           Array.isArray(payload.certificates) &&
           payload.certificates.length > 0
         ) {
-          onCertificatesChange(payload.certificates);
+          onCertificatesChange(payload.certificates, didSync);
         } else {
-          onCertificatesChange([...certificates, saved]);
+          onCertificatesChange([...certificates, saved], didSync);
         }
         setStatusNotice(
-          payload.autoSeededCount && payload.autoSeededCount > 0
-            ? `Created "${saved.data.shortTitle}" and preserved ${payload.autoSeededCount} built-in certificates.`
+          didSync
+            ? `Created "${saved.data.shortTitle}" and synced ${payload.autoSeededCount} built-in certificates into Supabase.`
             : `Created "${saved.data.shortTitle}".`,
         );
       } else {
@@ -504,6 +524,7 @@ export default function CertificatesEditor({
           {sortedCertificates.map((record, idx) => {
             const isBusy = busyId === record.id;
             const isConfirming = confirmDeleteId === record.id;
+            const isBuiltIn = isBuiltInCertificateId(record.id);
 
             return (
               <div
@@ -543,6 +564,12 @@ export default function CertificatesEditor({
                       >
                         {record.is_visible ? 'Visible' : 'Hidden'}
                       </span>
+
+                      {isBuiltIn ? (
+                        <span className="border border-[#E4E4E7] px-1.5 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.08em] text-[#52525B] dark:border-[#27272A] dark:text-[#A1A1AA]">
+                          Built-in
+                        </span>
+                      ) : null}
 
                       <p className="truncate text-sm font-medium text-[#09090B] dark:text-[#FAFAFA]">
                         {record.data.shortTitle}
@@ -606,37 +633,39 @@ export default function CertificatesEditor({
                     <span>Edit</span>
                   </button>
 
-                  {isConfirming ? (
-                    <div className="inline-flex items-center gap-1">
+                  {!isBuiltIn ? (
+                    isConfirming ? (
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleDelete(record)}
+                          className="inline-flex h-8 cursor-pointer items-center gap-1 border border-[#09090B] bg-[#09090B] px-2.5 font-mono text-[11px] font-medium text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]"
+                        >
+                          <Trash2 className="h-3 w-3" strokeWidth={1.7} />
+                          <span>Confirm</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="inline-flex h-8 cursor-pointer items-center border border-[#D4D4D8] px-2 font-mono text-[11px] text-[#52525B] dark:border-[#27272A] dark:text-[#A1A1AA]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => handleDelete(record)}
-                        className="inline-flex h-8 cursor-pointer items-center gap-1 border border-[#09090B] bg-[#09090B] px-2.5 font-mono text-[11px] font-medium text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]"
+                        onClick={() => setConfirmDeleteId(record.id)}
+                        aria-label={`Delete ${record.data.shortTitle}`}
+                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center border border-[#D4D4D8] text-[#52525B] hover:border-[#09090B] hover:text-[#09090B] disabled:opacity-50 dark:border-[#27272A] dark:text-[#A1A1AA] dark:hover:border-[#FAFAFA] dark:hover:text-[#FAFAFA]"
                       >
-                        <Trash2 className="h-3 w-3" strokeWidth={1.7} />
-                        <span>Confirm</span>
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
                       </button>
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="inline-flex h-8 cursor-pointer items-center border border-[#D4D4D8] px-2 font-mono text-[11px] text-[#52525B] dark:border-[#27272A] dark:text-[#A1A1AA]"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => setConfirmDeleteId(record.id)}
-                      aria-label={`Delete ${record.data.shortTitle}`}
-                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center border border-[#D4D4D8] text-[#52525B] hover:border-[#09090B] hover:text-[#09090B] disabled:opacity-50 dark:border-[#27272A] dark:text-[#A1A1AA] dark:hover:border-[#FAFAFA] dark:hover:text-[#FAFAFA]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
-                    </button>
-                  )}
+                    )
+                  ) : null}
                 </div>
               </div>
             );

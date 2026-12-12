@@ -4,8 +4,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminSession } from '@/src/lib/adminSessionServer';
 import type { CmsProjectRecord, CmsProjectSection } from '@/src/lib/cmsTypes';
 import {
+  getBuiltInProjectById,
   getDefaultSeedProjects,
+  isBuiltInProjectId,
   isCmsProjectSection,
+  mergeProjectsWithDefaults,
   normalizeProjectData,
   sanitizeProjectPayload,
 } from '@/src/lib/cmsValidation';
@@ -92,9 +95,9 @@ export async function GET() {
       );
     }
 
-    const projects = ((data ?? []) as RawProjectRow[])
-      .map(mapRawRow)
-      .filter((item): item is CmsProjectRecord => item !== null);
+    const projects = mergeProjectsWithDefaults(
+      (data ?? []) as RawProjectRow[],
+    );
 
     return NextResponse.json(
       { projects, configured: true },
@@ -159,17 +162,16 @@ export async function POST(req: NextRequest) {
     const now = new Date().toISOString();
     let autoSeededCount = 0;
 
-    // Auto-seed built-in defaults if portfolio_projects is currently empty so adding
-    // a first custom project never causes the 9 built-in projects to disappear.
-    const { data: existingAny, error: countCheckError } = await supabase
+    // Non-destructively sync ANY missing built-in projects (even if custom rows already exist)
+    // so built-in defaults stay persisted and sortable alongside custom additions.
+    const { data: existingIdRows, error: countCheckError } = await supabase
       .from('portfolio_projects')
-      .select('id')
-      .limit(1);
+      .select('id');
 
     if (countCheckError) {
       const code = logSupabaseError(
         'api/admin/projects',
-        'Pre-create empty-table check failed',
+        'Pre-create built-in check failed',
         countCheckError,
       );
       return NextResponse.json(
@@ -182,12 +184,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!existingAny || existingAny.length === 0) {
-      const seedProjects = getDefaultSeedProjects();
+    const existingIds = new Set(
+      ((existingIdRows ?? []) as { id: string }[]).map((row) => row.id),
+    );
+    const missingSeedProjects = getDefaultSeedProjects().filter(
+      (item) => !existingIds.has(item.id),
+    );
+
+    if (missingSeedProjects.length > 0) {
       const { error: seedErr } = await supabase
         .from('portfolio_projects')
         .upsert(
-          seedProjects.map((item) => ({
+          missingSeedProjects.map((item) => ({
             id: item.id,
             section: item.section,
             sort_order: item.sort_order,
@@ -201,22 +209,23 @@ export async function POST(req: NextRequest) {
       if (seedErr) {
         const code = logSupabaseError(
           'api/admin/projects',
-          'Auto-seed portfolio_projects failed',
+          'Auto-seed missing portfolio_projects failed',
           seedErr,
         );
         return NextResponse.json(
           {
             code,
             hint: getSupabaseDiagnosticHint(code),
-            error: 'Could not preserve built-in projects before creating your entry.',
+            error:
+              'Could not preserve built-in projects before creating your entry.',
           },
           { status: 500, headers: NO_STORE_HEADERS },
         );
       }
-      autoSeededCount = seedProjects.length;
+      autoSeededCount = missingSeedProjects.length;
     }
 
-    // Auto-append at end of section when sort_order was omitted OR defaults were just auto-seeded
+    // Auto-append at end of section when sort_order was omitted OR defaults were just synced
     if (
       autoSeededCount > 0 ||
       typeof body.sort_order !== 'number' ||
@@ -297,9 +306,9 @@ export async function POST(req: NextRequest) {
         .select('id, section, sort_order, is_visible, data, updated_at')
         .order('sort_order', { ascending: true });
       if (Array.isArray(allRows)) {
-        refreshedProjects = (allRows as RawProjectRow[])
-          .map(mapRawRow)
-          .filter((item): item is CmsProjectRecord => item !== null);
+        refreshedProjects = mergeProjectsWithDefaults(
+          allRows as RawProjectRow[],
+        );
       }
     }
 
@@ -395,6 +404,42 @@ export async function PUT(req: NextRequest) {
     }
 
     try {
+      // Ensure any built-in projects referenced in the reorder exist in Supabase
+      const builtInsToEnsure = updates
+        .map((u) => getBuiltInProjectById(u.id))
+        .filter((item): item is CmsProjectRecord => item !== null);
+
+      if (builtInsToEnsure.length > 0) {
+        const { error: ensureErr } = await supabase
+          .from('portfolio_projects')
+          .upsert(
+            builtInsToEnsure.map((item) => ({
+              id: item.id,
+              section: item.section,
+              sort_order: item.sort_order,
+              is_visible: item.is_visible,
+              data: item.data,
+              updated_at: now,
+            })),
+            { onConflict: 'id', ignoreDuplicates: true },
+          );
+        if (ensureErr) {
+          const code = logSupabaseError(
+            'api/admin/projects',
+            'Ensure built-in projects before reorder failed',
+            ensureErr,
+          );
+          return NextResponse.json(
+            {
+              code,
+              hint: getSupabaseDiagnosticHint(code),
+              error: 'Could not sync built-in projects before reordering.',
+            },
+            { status: 500, headers: NO_STORE_HEADERS },
+          );
+        }
+      }
+
       const results = await Promise.all(
         updates.map((u) =>
           supabase
@@ -454,12 +499,36 @@ export async function PUT(req: NextRequest) {
     }
 
     try {
-      const { data, error } = await supabase
+      const targetId = body.id.trim();
+      let { data, error } = await supabase
         .from('portfolio_projects')
         .update({ is_visible: body.is_visible, updated_at: now })
-        .eq('id', body.id.trim())
+        .eq('id', targetId)
         .select('id, section, sort_order, is_visible, data, updated_at')
         .maybeSingle();
+
+      if (!error && !data) {
+        const builtIn = getBuiltInProjectById(targetId);
+        if (builtIn) {
+          const upsertRes = await supabase
+            .from('portfolio_projects')
+            .upsert(
+              {
+                id: builtIn.id,
+                section: builtIn.section,
+                sort_order: builtIn.sort_order,
+                is_visible: body.is_visible,
+                data: builtIn.data,
+                updated_at: now,
+              },
+              { onConflict: 'id' },
+            )
+            .select('id, section, sort_order, is_visible, data, updated_at')
+            .maybeSingle();
+          data = upsertRes.data;
+          error = upsertRes.error;
+        }
+      }
 
       if (error) {
         const code = logSupabaseError(
@@ -527,21 +596,33 @@ export async function PUT(req: NextRequest) {
   const targetId = body.id.trim();
 
   try {
-    const { data, error } = await supabase
+    const updatePayload = {
+      section: sanitized.record.section,
+      sort_order: sanitized.record.sort_order,
+      is_visible: sanitized.record.is_visible,
+      data: {
+        ...sanitized.record.data,
+        id: targetId,
+      },
+      updated_at: now,
+    };
+
+    let { data, error } = await supabase
       .from('portfolio_projects')
-      .update({
-        section: sanitized.record.section,
-        sort_order: sanitized.record.sort_order,
-        is_visible: sanitized.record.is_visible,
-        data: {
-          ...sanitized.record.data,
-          id: targetId,
-        },
-        updated_at: now,
-      })
+      .update(updatePayload)
       .eq('id', targetId)
       .select('id, section, sort_order, is_visible, data, updated_at')
       .maybeSingle();
+
+    if (!error && !data && isBuiltInProjectId(targetId)) {
+      const upsertRes = await supabase
+        .from('portfolio_projects')
+        .upsert({ id: targetId, ...updatePayload }, { onConflict: 'id' })
+        .select('id, section, sort_order, is_visible, data, updated_at')
+        .maybeSingle();
+      data = upsertRes.data;
+      error = upsertRes.error;
+    }
 
     if (error) {
       const code = logSupabaseError(
@@ -622,10 +703,75 @@ export async function DELETE(req: NextRequest) {
   }
 
   try {
+    const targetId = projectId.trim();
+    const builtIn = getBuiltInProjectById(targetId);
+
+    // Built-in projects are hidden non-destructively instead of hard-deleted so they
+    // never resurrect from the always-merge catalog and remain reversible.
+    if (builtIn) {
+      const now = new Date().toISOString();
+      let { data, error } = await supabase
+        .from('portfolio_projects')
+        .update({ is_visible: false, updated_at: now })
+        .eq('id', targetId)
+        .select('id, section, sort_order, is_visible, data, updated_at')
+        .maybeSingle();
+
+      if (!error && !data) {
+        const upsertRes = await supabase
+          .from('portfolio_projects')
+          .upsert(
+            {
+              id: builtIn.id,
+              section: builtIn.section,
+              sort_order: builtIn.sort_order,
+              is_visible: false,
+              data: builtIn.data,
+              updated_at: now,
+            },
+            { onConflict: 'id' },
+          )
+          .select('id, section, sort_order, is_visible, data, updated_at')
+          .maybeSingle();
+        data = upsertRes.data;
+        error = upsertRes.error;
+      }
+
+      if (error || !data) {
+        const code = logSupabaseError(
+          'api/admin/projects',
+          'Hide built-in portfolio_projects failed',
+          error ?? new Error('Hide returned no row'),
+        );
+        return NextResponse.json(
+          {
+            code,
+            hint: getSupabaseDiagnosticHint(code),
+            error: 'Could not hide built-in project.',
+          },
+          { status: 500, headers: NO_STORE_HEADERS },
+        );
+      }
+
+      revalidatePath('/');
+      revalidatePath('/admin');
+
+      return NextResponse.json(
+        {
+          ok: true,
+          deleted: false,
+          hiddenBuiltIn: true,
+          id: targetId,
+          project: mapRawRow(data as RawProjectRow),
+        },
+        { status: 200, headers: NO_STORE_HEADERS },
+      );
+    }
+
     const { data, error } = await supabase
       .from('portfolio_projects')
       .delete()
-      .eq('id', projectId.trim())
+      .eq('id', targetId)
       .select('id')
       .maybeSingle();
 

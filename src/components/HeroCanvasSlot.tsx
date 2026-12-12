@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { Component, type ReactNode } from 'react';
+import type { ProjectItem } from '../data/projects';
 import WorkbenchBootOverlay from './hero-workbench/WorkbenchBootOverlay';
 
 const HeroWorkbench = dynamic(() => import('./hero-workbench/HeroWorkbench'), {
@@ -85,15 +86,19 @@ class HeroWorkbenchBoundary extends Component<
   }
 }
 
+interface HeroCanvasSlotProps {
+  projects?: readonly ProjectItem[];
+}
+
 /**
  * Isolated full-width interactive 3D workbench slot.
  * Dynamically loads AV-WORKBENCH with ssr: false so Three.js never blocks
  * initial server HTML paint or static GitHub Pages generation.
  */
-export default function HeroCanvasSlot() {
+export default function HeroCanvasSlot({ projects }: HeroCanvasSlotProps) {
   return (
     <HeroWorkbenchBoundary>
-      <HeroWorkbench />
+      <HeroWorkbench projects={projects} />
     </HeroWorkbenchBoundary>
   );
 }

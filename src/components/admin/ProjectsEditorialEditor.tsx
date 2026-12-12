@@ -25,6 +25,7 @@ import type { CmsProjectRecord, CmsProjectSection } from '../../lib/cmsTypes';
 import {
   VALID_DESIGN_CATEGORIES,
   VALID_PROJECT_CRT_DISKS,
+  isBuiltInProjectId,
   sectionToTier,
   slugifyIdentifier,
 } from '../../lib/cmsValidation';
@@ -36,7 +37,10 @@ export interface ProjectsEditorialEditorProps {
   readonly missingDefaultCount?: number;
   readonly seedingDefaults?: boolean;
   readonly onRestoreDefaults?: () => Promise<void> | void;
-  readonly onProjectsChange: (next: CmsProjectRecord[]) => void;
+  readonly onProjectsChange: (
+    next: CmsProjectRecord[],
+    syncedDefaults?: boolean,
+  ) => void;
   readonly onAuthExpired: () => void;
 }
 
@@ -360,16 +364,29 @@ export default function ProjectsEditorialEditor({
 
       const payload = (await res.json().catch(() => ({}))) as {
         deleted?: boolean;
+        hiddenBuiltIn?: boolean;
+        project?: CmsProjectRecord;
         error?: string;
       };
-      if (!res.ok || !payload.deleted) {
+      if (!res.ok || (!payload.deleted && !payload.hiddenBuiltIn)) {
         setErrorNotice(payload.error ?? 'Could not delete project.');
         return;
       }
 
-      onProjectsChange(projects.filter((item) => item.id !== record.id));
-      setConfirmDeleteId(null);
-      setStatusNotice(`Deleted "${record.data.title}".`);
+      if (payload.hiddenBuiltIn && payload.project) {
+        const updated = payload.project;
+        onProjectsChange(
+          projects.map((item) => (item.id === updated.id ? updated : item)),
+        );
+        setConfirmDeleteId(null);
+        setStatusNotice(
+          `Hidden built-in project "${record.data.title}" from the live portfolio.`,
+        );
+      } else {
+        onProjectsChange(projects.filter((item) => item.id !== record.id));
+        setConfirmDeleteId(null);
+        setStatusNotice(`Deleted "${record.data.title}".`);
+      }
     } catch {
       setErrorNotice('Network error while deleting project.');
     } finally {
@@ -497,14 +514,17 @@ export default function ProjectsEditorialEditor({
 
       const saved = payload.project;
       if (drawerForm.mode === 'create') {
+        const didSync = Boolean(
+          payload.autoSeededCount && payload.autoSeededCount > 0,
+        );
         if (Array.isArray(payload.projects) && payload.projects.length > 0) {
-          onProjectsChange(payload.projects);
+          onProjectsChange(payload.projects, didSync);
         } else {
-          onProjectsChange([...projects, saved]);
+          onProjectsChange([...projects, saved], didSync);
         }
         setStatusNotice(
-          payload.autoSeededCount && payload.autoSeededCount > 0
-            ? `Created "${saved.data.title}" and automatically imported ${payload.autoSeededCount} built-in projects so nothing disappeared.`
+          didSync
+            ? `Created "${saved.data.title}" and synced ${payload.autoSeededCount} built-in projects into Supabase.`
             : `Created "${saved.data.title}".`,
         );
       } else {
@@ -660,6 +680,7 @@ export default function ProjectsEditorialEditor({
           {visibleSectionProjects.map((record, idx) => {
             const isBusy = busyId === record.id;
             const isConfirming = confirmDeleteId === record.id;
+            const isBuiltIn = isBuiltInProjectId(record.id);
             const thumbSrc =
               record.data.heroMedia?.lightSrc ??
               record.data.galleryScreens?.[0]?.lightSrc ??
@@ -703,6 +724,12 @@ export default function ProjectsEditorialEditor({
                       >
                         {record.is_visible ? 'Visible' : 'Hidden'}
                       </span>
+
+                      {isBuiltIn ? (
+                        <span className="border border-[#E4E4E7] px-1.5 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.08em] text-[#52525B] dark:border-[#27272A] dark:text-[#A1A1AA]">
+                          Built-in
+                        </span>
+                      ) : null}
 
                       <p className="truncate text-sm font-medium text-[#09090B] dark:text-[#FAFAFA]">
                         {record.data.title}
@@ -774,37 +801,39 @@ export default function ProjectsEditorialEditor({
                     <span>Edit</span>
                   </button>
 
-                  {isConfirming ? (
-                    <div className="inline-flex items-center gap-1">
+                  {!isBuiltIn ? (
+                    isConfirming ? (
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleDelete(record)}
+                          className="inline-flex h-8 cursor-pointer items-center gap-1 border border-[#09090B] bg-[#09090B] px-2.5 font-mono text-[11px] font-medium text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]"
+                        >
+                          <Trash2 className="h-3 w-3" strokeWidth={1.7} />
+                          <span>Confirm</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="inline-flex h-8 cursor-pointer items-center border border-[#D4D4D8] px-2 font-mono text-[11px] text-[#52525B] dark:border-[#27272A] dark:text-[#A1A1AA]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => handleDelete(record)}
-                        className="inline-flex h-8 cursor-pointer items-center gap-1 border border-[#09090B] bg-[#09090B] px-2.5 font-mono text-[11px] font-medium text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]"
+                        onClick={() => setConfirmDeleteId(record.id)}
+                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center border border-[#D4D4D8] text-[#52525B] hover:border-[#09090B] hover:text-[#09090B] disabled:opacity-50 dark:border-[#27272A] dark:text-[#A1A1AA] dark:hover:border-[#FAFAFA] dark:hover:text-[#FAFAFA]"
+                        aria-label={`Delete ${record.data.title}`}
                       >
-                        <Trash2 className="h-3 w-3" strokeWidth={1.7} />
-                        <span>Confirm</span>
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
                       </button>
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="inline-flex h-8 cursor-pointer items-center border border-[#D4D4D8] px-2 font-mono text-[11px] text-[#52525B] dark:border-[#27272A] dark:text-[#A1A1AA]"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => setConfirmDeleteId(record.id)}
-                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center border border-[#D4D4D8] text-[#52525B] hover:border-[#09090B] hover:text-[#09090B] disabled:opacity-50 dark:border-[#27272A] dark:text-[#A1A1AA] dark:hover:border-[#FAFAFA] dark:hover:text-[#FAFAFA]"
-                      aria-label={`Delete ${record.data.title}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
-                    </button>
-                  )}
+                    )
+                  ) : null}
                 </div>
               </div>
             );

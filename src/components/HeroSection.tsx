@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowDownRight, ArrowRight } from 'lucide-react';
+import { PROJECTS, type ProjectItem } from '../data/projects';
 import type { CmsProfileData } from '../lib/cmsTypes';
 import { getDefaultCmsProfile } from '../lib/cmsValidation';
 import { MagneticHover } from './EditorialReveal';
@@ -10,10 +11,12 @@ const DEFAULT_PROFILE = getDefaultCmsProfile();
 
 interface HeroSectionProps {
   profile?: CmsProfileData;
+  projects?: readonly ProjectItem[];
 }
 
 export default function HeroSection({
   profile = DEFAULT_PROFILE,
+  projects = PROJECTS,
 }: HeroSectionProps) {
   return (
     <section
@@ -117,7 +120,7 @@ export default function HeroSection({
       </div>
 
       {/* Full-width unobstructed interactive 3D studio workbench */}
-      <HeroCanvasSlot />
+      <HeroCanvasSlot projects={projects} />
     </section>
   );
 }

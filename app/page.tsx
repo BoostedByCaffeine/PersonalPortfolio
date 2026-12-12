@@ -20,7 +20,7 @@ export default async function HomePage() {
         <SiteHeader />
         <SiteBackdrop />
         <main>
-          <HeroSection profile={cms.profile} />
+          <HeroSection profile={cms.profile} projects={cms.projects} />
           <div className="relative z-10">
             <PortfolioShowcase
               projects={cms.projects}

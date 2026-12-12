@@ -24,8 +24,6 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CERTIFICATES } from '../../data/certificates';
-import { PROJECTS } from '../../data/projects';
 import type {
   AdminCmsSnapshot,
   CmsCertificateRecord,
@@ -33,7 +31,6 @@ import type {
   CmsProjectRecord,
   CurrentWorkItem,
 } from '../../lib/cmsTypes';
-import { computeMissingSeedCounts } from '../../lib/cmsValidation';
 import { formatEditorialNoteDate } from '../../lib/notesValidation';
 import { formatEditorialVisitCount } from '../../lib/telemetry';
 import type { AdminVisitorNote } from '../../../app/api/admin/notes/route';
@@ -156,90 +153,98 @@ export default function AdminConsole({
   }, [notes, notesFilter, searchQuery]);
 
   const cmsCatalogStats = useMemo(() => {
-    const hasDbProjects = cms.projects.length > 0;
-    const clientCount = hasDbProjects
-      ? cms.projects.filter((p) => p.section === 'client').length
-      : PROJECTS.filter((p) => p.tier === 'major').length;
-    const hobbyistCount = hasDbProjects
-      ? cms.projects.filter((p) => p.section === 'hobbyist').length
-      : PROJECTS.filter((p) => p.tier === 'hobbyist').length;
-    const editorialCount = hasDbProjects
-      ? cms.projects.filter((p) => p.section === 'editorial').length
-      : PROJECTS.filter((p) => p.tier === 'design').length;
-    const totalProjects = hasDbProjects ? cms.projects.length : PROJECTS.length;
-    const totalCerts =
-      cms.certificates.length > 0 ? cms.certificates.length : CERTIFICATES.length;
+    const clientCount = cms.projects.filter((p) => p.section === 'client').length;
+    const hobbyistCount = cms.projects.filter((p) => p.section === 'hobbyist').length;
+    const editorialCount = cms.projects.filter((p) => p.section === 'editorial').length;
+    const visibleProjects = cms.projects.filter((p) => p.is_visible).length;
+    const totalProjects = cms.projects.length;
+    const totalCerts = cms.certificates.length;
+    const visibleCerts = cms.certificates.filter((c) => c.is_visible).length;
 
     return {
-      hasDbProjects,
-      hasDbCerts: cms.certificates.length > 0,
+      projectsSynced: cms.missingCounts.projects === 0,
+      certsSynced: cms.missingCounts.certificates === 0,
       totalProjects,
+      visibleProjects,
       monitorCount: clientCount + hobbyistCount,
       editorialCount,
       totalCerts,
+      visibleCerts,
     };
-  }, [cms.certificates.length, cms.projects]);
+  }, [
+    cms.certificates,
+    cms.missingCounts.certificates,
+    cms.missingCounts.projects,
+    cms.projects,
+  ]);
 
   const handleAuthExpired = useCallback(() => {
     router.push('/');
     router.refresh();
   }, [router]);
 
-  const updateCmsWithRecomputedMissing = useCallback(
-    (updater: (prev: AdminCmsSnapshot) => AdminCmsSnapshot) => {
+  const handleProfileSaved = useCallback((updatedProfile: CmsProfileData) => {
+    setCms((prev) => {
+      const nextMissing = {
+        ...prev.missingCounts,
+        profile: 0,
+      };
+      return {
+        ...prev,
+        profile: updatedProfile,
+        profileExistsInDb: true,
+        cmsTablesReady: true,
+        missingCounts: nextMissing,
+        hasMissingSeedData:
+          nextMissing.profile > 0 ||
+          nextMissing.projects > 0 ||
+          nextMissing.certificates > 0,
+      };
+    });
+  }, []);
+
+  const handleProjectsChange = useCallback(
+    (nextProjects: CmsProjectRecord[], syncedDefaults = false) => {
       setCms((prev) => {
-        const next = updater(prev);
-        const missing = computeMissingSeedCounts({
-          profileExists: next.profileExistsInDb,
-          existingProjectIds: next.projects.map((p) => p.id),
-          existingCertificateIds: next.certificates.map((c) => c.id),
-        });
+        const nextMissing = {
+          ...prev.missingCounts,
+          projects: syncedDefaults ? 0 : prev.missingCounts.projects,
+        };
         return {
-          ...next,
-          hasMissingSeedData: missing.hasMissing,
-          missingCounts: {
-            profile: missing.profile,
-            projects: missing.projects,
-            certificates: missing.certificates,
-          },
+          ...prev,
+          projects: nextProjects,
+          cmsTablesReady: true,
+          missingCounts: nextMissing,
+          hasMissingSeedData:
+            nextMissing.profile > 0 ||
+            nextMissing.projects > 0 ||
+            nextMissing.certificates > 0,
         };
       });
     },
     [],
   );
 
-  const handleProfileSaved = useCallback(
-    (updatedProfile: CmsProfileData) => {
-      updateCmsWithRecomputedMissing((prev) => ({
-        ...prev,
-        profile: updatedProfile,
-        profileExistsInDb: true,
-        cmsTablesReady: true,
-      }));
-    },
-    [updateCmsWithRecomputedMissing],
-  );
-
-  const handleProjectsChange = useCallback(
-    (nextProjects: CmsProjectRecord[]) => {
-      updateCmsWithRecomputedMissing((prev) => ({
-        ...prev,
-        projects: nextProjects,
-        cmsTablesReady: true,
-      }));
-    },
-    [updateCmsWithRecomputedMissing],
-  );
-
   const handleCertificatesChange = useCallback(
-    (nextCertificates: CmsCertificateRecord[]) => {
-      updateCmsWithRecomputedMissing((prev) => ({
-        ...prev,
-        certificates: nextCertificates,
-        cmsTablesReady: true,
-      }));
+    (nextCertificates: CmsCertificateRecord[], syncedDefaults = false) => {
+      setCms((prev) => {
+        const nextMissing = {
+          ...prev.missingCounts,
+          certificates: syncedDefaults ? 0 : prev.missingCounts.certificates,
+        };
+        return {
+          ...prev,
+          certificates: nextCertificates,
+          cmsTablesReady: true,
+          missingCounts: nextMissing,
+          hasMissingSeedData:
+            nextMissing.profile > 0 ||
+            nextMissing.projects > 0 ||
+            nextMissing.certificates > 0,
+        };
+      });
     },
-    [updateCmsWithRecomputedMissing],
+    [],
   );
 
   const handleCurrentWorkChange = useCallback(
@@ -699,9 +704,10 @@ export default function AdminConsole({
                     {cmsCatalogStats.totalProjects}
                   </p>
                   <p className="mt-2 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                    {cmsCatalogStats.visibleProjects} visible ·{' '}
                     {cmsCatalogStats.monitorCount} monitor ·{' '}
                     {cmsCatalogStats.editorialCount} editorial (
-                    {cmsCatalogStats.hasDbProjects ? 'live' : 'fallback'})
+                    {cmsCatalogStats.projectsSynced ? 'synced' : 'merged'})
                   </p>
                 </div>
 
@@ -713,8 +719,9 @@ export default function AdminConsole({
                     {cmsCatalogStats.totalCerts}
                   </p>
                   <p className="mt-2 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                    {cmsCatalogStats.visibleCerts} visible ·{' '}
                     {cms.profile.skills.length} skills · {cms.profile.tools.length}{' '}
-                    tools ({cmsCatalogStats.hasDbCerts ? 'live' : 'fallback'})
+                    tools ({cmsCatalogStats.certsSynced ? 'synced' : 'merged'})
                   </p>
                 </div>
               </div>

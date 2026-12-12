@@ -2,7 +2,6 @@ import type {
   AdminCmsSnapshot,
   CmsCertificateRecord,
   CmsProjectRecord,
-  CmsProjectSection,
   CurrentWorkItem,
   PortfolioCmsData,
 } from './cmsTypes';
@@ -11,10 +10,9 @@ import {
   getDefaultCmsProfile,
   getDefaultSeedCertificates,
   getDefaultSeedProjects,
-  isCmsProjectSection,
+  mergeCertificatesWithDefaults,
   mergeCmsProfile,
-  normalizeCertificateData,
-  normalizeProjectData,
+  mergeProjectsWithDefaults,
   resolvePortfolioCmsDataFromRows,
 } from './cmsValidation';
 import {
@@ -53,9 +51,8 @@ interface RawCertificateRow {
 
 /**
  * Loads live CMS data (profile, visible projects, visible certificates) on the server.
- * Zero-Blank-Page Guarantee: if static export is active, Supabase is unconfigured,
- * tables haven't been migrated yet, or any table is empty, transparently falls back
- * to the typed data in src/data/*.ts.
+ * Zero-Blank-Page Guarantee: always merges typed defaults in src/data/*.ts with live
+ * Supabase rows so partial or empty tables never cause built-in work to disappear.
  */
 export async function getPortfolioCmsData(): Promise<PortfolioCmsData> {
   if (isStaticExport) {
@@ -162,22 +159,26 @@ export async function getPortfolioCmsData(): Promise<PortfolioCmsData> {
 
 /**
  * Loads full CMS state (including hidden entries and missing-seed counts) for /admin.
+ * Non-destructively auto-syncs missing built-in projects & certificates into Supabase
+ * (ignoreDuplicates: true) and always returns the merged built-in + custom catalog.
  * Must only be called after server-side admin authentication succeeds.
  */
 export async function getAdminCmsSnapshot(): Promise<AdminCmsSnapshot> {
   const defaultProfile = getDefaultCmsProfile();
+  const defaultProjects = getDefaultSeedProjects();
+  const defaultCertificates = getDefaultSeedCertificates();
   const defaultMissing = {
     profile: 1,
-    projects: getDefaultSeedProjects().length,
-    certificates: getDefaultSeedCertificates().length,
+    projects: defaultProjects.length,
+    certificates: defaultCertificates.length,
   };
 
   if (isStaticExport) {
     return {
       profile: defaultProfile,
       profileExistsInDb: false,
-      projects: [],
-      certificates: [],
+      projects: defaultProjects,
+      certificates: defaultCertificates,
       currentWork: [],
       hasMissingSeedData: true,
       missingCounts: defaultMissing,
@@ -190,8 +191,8 @@ export async function getAdminCmsSnapshot(): Promise<AdminCmsSnapshot> {
     return {
       profile: defaultProfile,
       profileExistsInDb: false,
-      projects: [],
-      certificates: [],
+      projects: defaultProjects,
+      certificates: defaultCertificates,
       currentWork: [],
       hasMissingSeedData: true,
       missingCounts: defaultMissing,
@@ -201,8 +202,10 @@ export async function getAdminCmsSnapshot(): Promise<AdminCmsSnapshot> {
 
   let profileExistsInDb = false;
   let profile = defaultProfile;
-  let projects: CmsProjectRecord[] = [];
-  let certificates: CmsCertificateRecord[] = [];
+  let rawProjectRows: RawProjectRow[] = [];
+  let rawCertificateRows: RawCertificateRow[] = [];
+  let persistedProjectIds: string[] = [];
+  let persistedCertificateIds: string[] = [];
   let currentWork: CurrentWorkItem[] = [];
   let cmsTablesReady = true;
 
@@ -243,6 +246,8 @@ export async function getAdminCmsSnapshot(): Promise<AdminCmsSnapshot> {
       profile = mergeCmsProfile(profileRes.data.data);
     }
 
+    const now = new Date().toISOString();
+
     if (projectsRes.error) {
       cmsTablesReady = false;
       logSupabaseError(
@@ -251,24 +256,40 @@ export async function getAdminCmsSnapshot(): Promise<AdminCmsSnapshot> {
         projectsRes.error,
       );
     } else if (Array.isArray(projectsRes.data)) {
-      projects = (projectsRes.data as RawProjectRow[])
-        .filter((row) => isCmsProjectSection(row.section))
-        .map((row) => {
-          const section = row.section as CmsProjectSection;
-          return {
-            id: row.id,
-            section,
-            sort_order: Number(row.sort_order) || 0,
-            is_visible: Boolean(row.is_visible),
-            data: normalizeProjectData(
-              row.data,
-              section,
-              row.id,
-              String((Number(row.sort_order) || 0) + 1).padStart(2, '0'),
-            ),
-            updated_at: row.updated_at,
-          };
-        });
+      rawProjectRows = projectsRes.data as RawProjectRow[];
+      const existingIds = new Set(rawProjectRows.map((row) => row.id));
+      persistedProjectIds = Array.from(existingIds);
+
+      const missingProjects = defaultProjects.filter(
+        (item) => !existingIds.has(item.id),
+      );
+      if (missingProjects.length > 0) {
+        const { error: autoSyncProjErr } = await supabase
+          .from('portfolio_projects')
+          .upsert(
+            missingProjects.map((item) => ({
+              id: item.id,
+              section: item.section,
+              sort_order: item.sort_order,
+              is_visible: item.is_visible,
+              data: item.data,
+              updated_at: now,
+            })),
+            { onConflict: 'id', ignoreDuplicates: true },
+          );
+
+        if (autoSyncProjErr) {
+          logSupabaseError(
+            'admin/cmsSnapshot',
+            'Auto-sync missing built-in projects failed',
+            autoSyncProjErr,
+          );
+        } else {
+          for (const item of missingProjects) {
+            persistedProjectIds.push(item.id);
+          }
+        }
+      }
     }
 
     if (certsRes.error) {
@@ -279,17 +300,39 @@ export async function getAdminCmsSnapshot(): Promise<AdminCmsSnapshot> {
         certsRes.error,
       );
     } else if (Array.isArray(certsRes.data)) {
-      certificates = (certsRes.data as RawCertificateRow[]).map((row, idx) => ({
-        id: row.id,
-        sort_order: Number(row.sort_order) || 0,
-        is_visible: Boolean(row.is_visible),
-        data: normalizeCertificateData(
-          row.data,
-          row.id,
-          String(idx + 1).padStart(2, '0'),
-        ),
-        updated_at: row.updated_at,
-      }));
+      rawCertificateRows = certsRes.data as RawCertificateRow[];
+      const existingCertIds = new Set(rawCertificateRows.map((row) => row.id));
+      persistedCertificateIds = Array.from(existingCertIds);
+
+      const missingCertificates = defaultCertificates.filter(
+        (item) => !existingCertIds.has(item.id),
+      );
+      if (missingCertificates.length > 0) {
+        const { error: autoSyncCertErr } = await supabase
+          .from('portfolio_certificates')
+          .upsert(
+            missingCertificates.map((item) => ({
+              id: item.id,
+              sort_order: item.sort_order,
+              is_visible: item.is_visible,
+              data: item.data,
+              updated_at: now,
+            })),
+            { onConflict: 'id', ignoreDuplicates: true },
+          );
+
+        if (autoSyncCertErr) {
+          logSupabaseError(
+            'admin/cmsSnapshot',
+            'Auto-sync missing built-in certificates failed',
+            autoSyncCertErr,
+          );
+        } else {
+          for (const item of missingCertificates) {
+            persistedCertificateIds.push(item.id);
+          }
+        }
+      }
     }
 
     if (currentWorkRes.error) {
@@ -312,10 +355,14 @@ export async function getAdminCmsSnapshot(): Promise<AdminCmsSnapshot> {
     );
   }
 
+  const projects: CmsProjectRecord[] = mergeProjectsWithDefaults(rawProjectRows);
+  const certificates: CmsCertificateRecord[] =
+    mergeCertificatesWithDefaults(rawCertificateRows);
+
   const missing = computeMissingSeedCounts({
     profileExists: profileExistsInDb,
-    existingProjectIds: projects.map((p) => p.id),
-    existingCertificateIds: certificates.map((c) => c.id),
+    existingProjectIds: persistedProjectIds,
+    existingCertificateIds: persistedCertificateIds,
   });
 
   return {

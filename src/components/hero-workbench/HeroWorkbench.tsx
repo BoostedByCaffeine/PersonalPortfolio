@@ -23,7 +23,7 @@ import {
   parseProjectSlugFromSearch,
   syncProjectDrawerUrl,
 } from '../../lib/drawerNavigation';
-import { PROJECTS } from '../../data/projects';
+import { PROJECTS, type ProjectItem } from '../../data/projects';
 import { useSafeReducedMotion } from '../../lib/useSafeReducedMotion';
 import {
   CRT_CANVAS_HEIGHT,
@@ -63,7 +63,13 @@ function readDocumentDarkTheme(): boolean {
   return document.documentElement.classList.contains('dark');
 }
 
-export default function HeroWorkbench() {
+export interface HeroWorkbenchProps {
+  projects?: readonly ProjectItem[];
+}
+
+export default function HeroWorkbench({
+  projects = PROJECTS,
+}: HeroWorkbenchProps) {
   const prefersReducedMotion = useSafeReducedMotion();
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -71,6 +77,7 @@ export default function HeroWorkbench() {
   const sceneRef = useRef<DeskScene | null>(null);
 
   const reducedMotionRef = useRef(prefersReducedMotion);
+  const projectsRef = useRef<readonly ProjectItem[]>(projects);
 
   const [webglFailed, setWebglFailed] = useState(false);
   const [contextLost, setContextLost] = useState(false);
@@ -98,6 +105,20 @@ export default function HeroWorkbench() {
 
   const workDisks = useMemo(() => getDisksByGroup('work'), []);
   const activeDisk = useMemo(() => getDiskById(activeDiskId), [activeDiskId]);
+  const liveProjectBySlug = useMemo(
+    () => new Map(projects.map((project) => [project.slug, project])),
+    [projects],
+  );
+  const activeDiskProject = useMemo(
+    () =>
+      activeDisk?.drawerSlug
+        ? (liveProjectBySlug.get(activeDisk.drawerSlug) ?? null)
+        : null,
+    [activeDisk, liveProjectBySlug],
+  );
+  const activeDiskHasCaseStudy = activeDiskProject !== null;
+  const activeDiskExternalUrl =
+    activeDiskProject?.liveUrl ?? activeDisk?.externalUrl;
 
   const { visits, visitsConfigured, visitsLoading, latestNote } =
     usePortfolioTelemetry();
@@ -146,7 +167,13 @@ export default function HeroWorkbench() {
             setHoverInfo(nextHover);
           },
           onWallFrameSelect: (projectSlug) => {
-            syncProjectDrawerUrl(projectSlug, 'push');
+            if (
+              projectsRef.current.some(
+                (project) => project.slug === projectSlug,
+              )
+            ) {
+              syncProjectDrawerUrl(projectSlug, 'push');
+            }
           },
           onLightingMoodChange: (nextMood) => {
             setLightingMood(nextMood);
@@ -195,10 +222,13 @@ export default function HeroWorkbench() {
       telemetryRef.current.latestDispatch,
     );
 
-    // Suspend 3D render loop immediately whenever a Case Study Drawer or Admin Modal is open or the tab is hidden
+    // Suspend 3D render loop immediately whenever a visible Case Study Drawer or Admin Modal is open or the tab is hidden
     const syncSuspension = () => {
       const hasOpenCaseStudy =
-        parseProjectSlugFromSearch(window.location.search, PROJECTS) !== null;
+        parseProjectSlugFromSearch(
+          window.location.search,
+          projectsRef.current,
+        ) !== null;
       scene.setSuspended(
         document.hidden || hasOpenCaseStudy || adminModalOpenRef.current,
       );
@@ -461,15 +491,16 @@ export default function HeroWorkbench() {
     setAdminModalOpen(false);
   }, []);
 
-  // Reconcile 3D render suspension whenever the hidden AdminAuthModal opens or closes
+  // Reconcile 3D render suspension whenever the live project catalog or hidden AdminAuthModal changes
   useEffect(() => {
+    projectsRef.current = projects;
     adminModalOpenRef.current = adminModalOpen;
     const hasOpenCaseStudy =
-      parseProjectSlugFromSearch(window.location.search, PROJECTS) !== null;
+      parseProjectSlugFromSearch(window.location.search, projects) !== null;
     sceneRef.current?.setSuspended(
       document.hidden || hasOpenCaseStudy || adminModalOpen,
     );
-  }, [adminModalOpen]);
+  }, [adminModalOpen, projects]);
 
   const handleToggleMute = useCallback(() => {
     const scene = sceneRef.current;
@@ -506,7 +537,9 @@ export default function HeroWorkbench() {
   );
 
   const handleOpenDrawer = useCallback((slug: string) => {
-    syncProjectDrawerUrl(slug, 'push');
+    if (projectsRef.current.some((project) => project.slug === slug)) {
+      syncProjectDrawerUrl(slug, 'push');
+    }
   }, []);
 
   const handleRetryWorkbench = useCallback(() => {
@@ -539,32 +572,43 @@ export default function HeroWorkbench() {
             project directly below.
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
-            {workDisks.map((disk) =>
-              disk.externalUrl ? (
-                <a
-                  key={disk.id}
-                  href={disk.externalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-sm border border-[#E4E4E7] px-3.5 py-2 font-mono text-xs text-[#18181B] transition-colors hover:border-[#18181B] dark:border-[#27272A] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA]"
-                >
-                  <span>{disk.fileName}</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-                </a>
-              ) : (
-                <button
-                  key={disk.id}
-                  type="button"
-                  onClick={() =>
-                    disk.drawerSlug && handleOpenDrawer(disk.drawerSlug)
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-sm border border-[#E4E4E7] px-3.5 py-2 font-mono text-xs text-[#18181B] transition-colors hover:border-[#18181B] dark:border-[#27272A] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA]"
-                >
-                  <span>{disk.fileName}</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-                </button>
-              ),
-            )}
+            {workDisks.map((disk) => {
+              const linkedProject = disk.drawerSlug
+                ? (liveProjectBySlug.get(disk.drawerSlug) ?? null)
+                : null;
+              const externalHref = linkedProject?.liveUrl ?? disk.externalUrl;
+
+              if (externalHref) {
+                return (
+                  <a
+                    key={disk.id}
+                    href={externalHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-sm border border-[#E4E4E7] px-3.5 py-2 font-mono text-xs text-[#18181B] transition-colors hover:border-[#18181B] dark:border-[#27272A] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA]"
+                  >
+                    <span>{disk.fileName}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  </a>
+                );
+              }
+
+              if (linkedProject && disk.drawerSlug) {
+                return (
+                  <button
+                    key={disk.id}
+                    type="button"
+                    onClick={() => handleOpenDrawer(disk.drawerSlug!)}
+                    className="inline-flex items-center gap-1.5 rounded-sm border border-[#E4E4E7] px-3.5 py-2 font-mono text-xs text-[#18181B] transition-colors hover:border-[#18181B] dark:border-[#27272A] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA]"
+                  >
+                    <span>{disk.fileName}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  </button>
+                );
+              }
+
+              return null;
+            })}
           </div>
         </div>
       </div>
@@ -899,7 +943,9 @@ export default function HeroWorkbench() {
         {/* Desktop bottom-right deep-link CTA when a Portfolio disk is running */}
         {mode === 'PLAYING' && activeDisk && activeDisk.group === 'work' ? (
           <div className="pointer-events-auto absolute right-4 bottom-4 z-10 hidden items-center gap-2 sm:right-6 sm:bottom-5 md:flex">
-            {activeDisk.externalUrl && activeDisk.drawerSlug ? (
+            {activeDiskExternalUrl &&
+            activeDiskHasCaseStudy &&
+            activeDisk.drawerSlug ? (
               <button
                 type="button"
                 onClick={() => handleOpenDrawer(activeDisk.drawerSlug!)}
@@ -909,9 +955,9 @@ export default function HeroWorkbench() {
               </button>
             ) : null}
 
-            {activeDisk.externalUrl ? (
+            {activeDiskExternalUrl ? (
               <a
-                href={activeDisk.externalUrl}
+                href={activeDiskExternalUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-[#FAFAFA] bg-[#FAFAFA] px-3.5 font-mono text-[11px] font-medium text-[#09090B] transition-colors duration-150 hover:bg-[#E4E4E7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA]"
@@ -919,7 +965,7 @@ export default function HeroWorkbench() {
                 <span>{activeDisk.deepLinkLabel ?? 'Open Live App'}</span>
                 <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.7} />
               </a>
-            ) : activeDisk.drawerSlug ? (
+            ) : activeDiskHasCaseStudy && activeDisk.drawerSlug ? (
               <button
                 type="button"
                 onClick={() => handleOpenDrawer(activeDisk.drawerSlug!)}
@@ -1078,7 +1124,9 @@ export default function HeroWorkbench() {
             {activeDisk.fileName}
           </span>
           <div className="flex shrink-0 items-center gap-2">
-            {activeDisk.externalUrl && activeDisk.drawerSlug ? (
+            {activeDiskExternalUrl &&
+            activeDiskHasCaseStudy &&
+            activeDisk.drawerSlug ? (
               <button
                 type="button"
                 onClick={() => handleOpenDrawer(activeDisk.drawerSlug!)}
@@ -1087,9 +1135,9 @@ export default function HeroWorkbench() {
                 <span>Case study</span>
               </button>
             ) : null}
-            {activeDisk.externalUrl ? (
+            {activeDiskExternalUrl ? (
               <a
-                href={activeDisk.externalUrl}
+                href={activeDiskExternalUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex h-9 items-center gap-1 rounded-sm border border-[#09090B] bg-[#09090B] px-3 font-mono text-[10.5px] font-medium text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]"
@@ -1097,7 +1145,7 @@ export default function HeroWorkbench() {
                 <span>{activeDisk.deepLinkLabel ?? 'Open Live App'}</span>
                 <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.7} />
               </a>
-            ) : activeDisk.drawerSlug ? (
+            ) : activeDiskHasCaseStudy && activeDisk.drawerSlug ? (
               <button
                 type="button"
                 onClick={() => handleOpenDrawer(activeDisk.drawerSlug!)}

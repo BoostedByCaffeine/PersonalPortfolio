@@ -4,7 +4,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminSession } from '@/src/lib/adminSessionServer';
 import type { CmsCertificateRecord } from '@/src/lib/cmsTypes';
 import {
+  getBuiltInCertificateById,
   getDefaultSeedCertificates,
+  isBuiltInCertificateId,
+  mergeCertificatesWithDefaults,
   normalizeCertificateData,
   sanitizeCertificatePayload,
 } from '@/src/lib/cmsValidation';
@@ -86,7 +89,9 @@ export async function GET() {
       );
     }
 
-    const certificates = ((data ?? []) as RawCertificateRow[]).map(mapRawRow);
+    const certificates = mergeCertificatesWithDefaults(
+      (data ?? []) as RawCertificateRow[],
+    );
 
     return NextResponse.json(
       { certificates, configured: true },
@@ -151,15 +156,15 @@ export async function POST(req: NextRequest) {
     const now = new Date().toISOString();
     let autoSeededCount = 0;
 
-    const { data: existingAny, error: countCheckError } = await supabase
+    // Non-destructively sync ANY missing built-in certificates (even if custom rows already exist)
+    const { data: existingIdRows, error: countCheckError } = await supabase
       .from('portfolio_certificates')
-      .select('id')
-      .limit(1);
+      .select('id');
 
     if (countCheckError) {
       const code = logSupabaseError(
         'api/admin/certificates',
-        'Pre-create empty-table check failed',
+        'Pre-create built-in check failed',
         countCheckError,
       );
       return NextResponse.json(
@@ -172,12 +177,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!existingAny || existingAny.length === 0) {
-      const seedCerts = getDefaultSeedCertificates();
+    const existingIds = new Set(
+      ((existingIdRows ?? []) as { id: string }[]).map((row) => row.id),
+    );
+    const missingSeedCerts = getDefaultSeedCertificates().filter(
+      (item) => !existingIds.has(item.id),
+    );
+
+    if (missingSeedCerts.length > 0) {
       const { error: seedErr } = await supabase
         .from('portfolio_certificates')
         .upsert(
-          seedCerts.map((item) => ({
+          missingSeedCerts.map((item) => ({
             id: item.id,
             sort_order: item.sort_order,
             is_visible: item.is_visible,
@@ -190,7 +201,7 @@ export async function POST(req: NextRequest) {
       if (seedErr) {
         const code = logSupabaseError(
           'api/admin/certificates',
-          'Auto-seed portfolio_certificates failed',
+          'Auto-seed missing portfolio_certificates failed',
           seedErr,
         );
         return NextResponse.json(
@@ -203,7 +214,7 @@ export async function POST(req: NextRequest) {
           { status: 500, headers: NO_STORE_HEADERS },
         );
       }
-      autoSeededCount = seedCerts.length;
+      autoSeededCount = missingSeedCerts.length;
     }
 
     if (
@@ -282,7 +293,9 @@ export async function POST(req: NextRequest) {
         .select('id, sort_order, is_visible, data, updated_at')
         .order('sort_order', { ascending: true });
       if (Array.isArray(allRows)) {
-        refreshedCertificates = (allRows as RawCertificateRow[]).map(mapRawRow);
+        refreshedCertificates = mergeCertificatesWithDefaults(
+          allRows as RawCertificateRow[],
+        );
       }
     }
 
@@ -380,6 +393,40 @@ export async function PUT(req: NextRequest) {
     }
 
     try {
+      const builtInsToEnsure = updates
+        .map((u) => getBuiltInCertificateById(u.id))
+        .filter((item): item is CmsCertificateRecord => item !== null);
+
+      if (builtInsToEnsure.length > 0) {
+        const { error: ensureErr } = await supabase
+          .from('portfolio_certificates')
+          .upsert(
+            builtInsToEnsure.map((item) => ({
+              id: item.id,
+              sort_order: item.sort_order,
+              is_visible: item.is_visible,
+              data: item.data,
+              updated_at: now,
+            })),
+            { onConflict: 'id', ignoreDuplicates: true },
+          );
+        if (ensureErr) {
+          const code = logSupabaseError(
+            'api/admin/certificates',
+            'Ensure built-in certificates before reorder failed',
+            ensureErr,
+          );
+          return NextResponse.json(
+            {
+              code,
+              hint: getSupabaseDiagnosticHint(code),
+              error: 'Could not sync built-in certificates before reordering.',
+            },
+            { status: 500, headers: NO_STORE_HEADERS },
+          );
+        }
+      }
+
       const results = await Promise.all(
         updates.map((u) =>
           supabase
@@ -439,12 +486,35 @@ export async function PUT(req: NextRequest) {
     }
 
     try {
-      const { data, error } = await supabase
+      const targetId = body.id.trim();
+      let { data, error } = await supabase
         .from('portfolio_certificates')
         .update({ is_visible: body.is_visible, updated_at: now })
-        .eq('id', body.id.trim())
+        .eq('id', targetId)
         .select('id, sort_order, is_visible, data, updated_at')
         .maybeSingle();
+
+      if (!error && !data) {
+        const builtIn = getBuiltInCertificateById(targetId);
+        if (builtIn) {
+          const upsertRes = await supabase
+            .from('portfolio_certificates')
+            .upsert(
+              {
+                id: builtIn.id,
+                sort_order: builtIn.sort_order,
+                is_visible: body.is_visible,
+                data: builtIn.data,
+                updated_at: now,
+              },
+              { onConflict: 'id' },
+            )
+            .select('id, sort_order, is_visible, data, updated_at')
+            .maybeSingle();
+          data = upsertRes.data;
+          error = upsertRes.error;
+        }
+      }
 
       if (error) {
         const code = logSupabaseError(
@@ -518,20 +588,32 @@ export async function PUT(req: NextRequest) {
   const targetId = body.id.trim();
 
   try {
-    const { data, error } = await supabase
+    const updatePayload = {
+      sort_order: sanitized.record.sort_order,
+      is_visible: sanitized.record.is_visible,
+      data: {
+        ...sanitized.record.data,
+        id: targetId,
+      },
+      updated_at: now,
+    };
+
+    let { data, error } = await supabase
       .from('portfolio_certificates')
-      .update({
-        sort_order: sanitized.record.sort_order,
-        is_visible: sanitized.record.is_visible,
-        data: {
-          ...sanitized.record.data,
-          id: targetId,
-        },
-        updated_at: now,
-      })
+      .update(updatePayload)
       .eq('id', targetId)
       .select('id, sort_order, is_visible, data, updated_at')
       .maybeSingle();
+
+    if (!error && !data && isBuiltInCertificateId(targetId)) {
+      const upsertRes = await supabase
+        .from('portfolio_certificates')
+        .upsert({ id: targetId, ...updatePayload }, { onConflict: 'id' })
+        .select('id, sort_order, is_visible, data, updated_at')
+        .maybeSingle();
+      data = upsertRes.data;
+      error = upsertRes.error;
+    }
 
     if (error) {
       const code = logSupabaseError(
@@ -618,10 +700,76 @@ export async function DELETE(req: NextRequest) {
   }
 
   try {
+    const targetId = certId.trim();
+    const builtIn = getBuiltInCertificateById(targetId);
+
+    // Built-in certificates are hidden non-destructively instead of hard-deleted
+    if (builtIn) {
+      const now = new Date().toISOString();
+      let { data, error } = await supabase
+        .from('portfolio_certificates')
+        .update({ is_visible: false, updated_at: now })
+        .eq('id', targetId)
+        .select('id, sort_order, is_visible, data, updated_at')
+        .maybeSingle();
+
+      if (!error && !data) {
+        const upsertRes = await supabase
+          .from('portfolio_certificates')
+          .upsert(
+            {
+              id: builtIn.id,
+              sort_order: builtIn.sort_order,
+              is_visible: false,
+              data: builtIn.data,
+              updated_at: now,
+            },
+            { onConflict: 'id' },
+          )
+          .select('id, sort_order, is_visible, data, updated_at')
+          .maybeSingle();
+        data = upsertRes.data;
+        error = upsertRes.error;
+      }
+
+      if (error || !data) {
+        const code = logSupabaseError(
+          'api/admin/certificates',
+          'Hide built-in portfolio_certificates failed',
+          error ?? new Error('Hide returned no row'),
+        );
+        return NextResponse.json(
+          {
+            code,
+            hint: getSupabaseDiagnosticHint(code),
+            error: 'Could not hide built-in certificate.',
+          },
+          { status: 500, headers: NO_STORE_HEADERS },
+        );
+      }
+
+      revalidatePath('/');
+      revalidatePath('/admin');
+
+      return NextResponse.json(
+        {
+          ok: true,
+          deleted: false,
+          hiddenBuiltIn: true,
+          id: targetId,
+          certificate: mapRawRow(
+            data as RawCertificateRow,
+            Number((data as RawCertificateRow).sort_order) || 0,
+          ),
+        },
+        { status: 200, headers: NO_STORE_HEADERS },
+      );
+    }
+
     const { data, error } = await supabase
       .from('portfolio_certificates')
       .delete()
-      .eq('id', certId.trim())
+      .eq('id', targetId)
       .select('id')
       .maybeSingle();
 
