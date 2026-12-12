@@ -205,6 +205,7 @@ const VALID_PROJECT_ICONS: readonly ProjectIconType[] = [
   'book-open',
   'figma',
   'layout-template',
+  'zap',
 ];
 
 const DEFAULT_CRT_DISK_BY_SLUG: Record<string, string> = {

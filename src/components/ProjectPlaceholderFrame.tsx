@@ -6,6 +6,7 @@ import {
   Grid3X3,
   LayoutDashboard,
   LayoutTemplate,
+  Zap,
 } from 'lucide-react';
 import type {
   PlaceholderTone,
@@ -39,6 +40,8 @@ function renderIcon(iconType: ProjectIconType, className: string) {
       return <Figma className={className} strokeWidth={1.5} />;
     case 'layout-template':
       return <LayoutTemplate className={className} strokeWidth={1.5} />;
+    case 'zap':
+      return <Zap className={className} strokeWidth={1.5} />;
   }
 }
 

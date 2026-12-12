@@ -27,16 +27,17 @@ test('PROFILE uses the optimized WebP 3D avatar portrait asset', () => {
   );
 });
 
-test('PROJECTS contains 9 entries (1 major, 3 hobbyist, 5 design & editorial) with section-reset 01 numbering and unique slugs', () => {
-  assert.equal(PROJECTS.length, 9);
+test('PROJECTS contains 10 entries (1 major, 4 hobbyist, 5 design & editorial) with section-reset 01 numbering and unique slugs', () => {
+  assert.equal(PROJECTS.length, 10);
   assert.deepEqual(
     PROJECTS.map((p) => p.index),
-    ['01', '01', '02', '03', '01', '02', '03', '04', '05'],
+    ['01', '01', '02', '03', '04', '01', '02', '03', '04', '05'],
   );
   assert.deepEqual(
     PROJECTS.map((p) => p.slug),
     [
       'bloomhub',
+      'kuryentipid',
       'klasik-3d',
       'lilos-garden',
       'aseet',
@@ -56,10 +57,10 @@ test('getProjectsByTier separates major, hobbyist, and design & editorial entrie
 
   assert.equal(major.length, 1);
   assert.equal(major[0].slug, 'bloomhub');
-  assert.equal(hobbyist.length, 3);
+  assert.equal(hobbyist.length, 4);
   assert.deepEqual(
     hobbyist.map((p) => p.slug),
-    ['klasik-3d', 'lilos-garden', 'aseet'],
+    ['kuryentipid', 'klasik-3d', 'lilos-garden', 'aseet'],
   );
   assert.equal(design.length, 5);
 });
@@ -126,7 +127,7 @@ test('getProjectBySlug resolves valid slugs and returns null for unknown or empt
 test('getAdjacentProjects wraps cleanly at start and end of project list', () => {
   const fromFirst = getAdjacentProjects(PROJECTS, 'bloomhub');
   assert.equal(fromFirst.previous?.slug, 'frontend-prototype-study');
-  assert.equal(fromFirst.next?.slug, 'klasik-3d');
+  assert.equal(fromFirst.next?.slug, 'kuryentipid');
 
   const fromLast = getAdjacentProjects(PROJECTS, 'frontend-prototype-study');
   assert.equal(fromLast.previous?.slug, 'figma-uiux-template-03');
@@ -142,9 +143,10 @@ test('getProjectTierLabel and formatProjectRoute format section-reset labels acr
   assert.equal(getProjectTierLabel(PROJECTS[1]), '01. Hobbyist Project');
   assert.equal(getProjectTierLabel(PROJECTS[2]), '02. Hobbyist Project');
   assert.equal(getProjectTierLabel(PROJECTS[3]), '03. Hobbyist Project');
-  assert.equal(getProjectTierLabel(PROJECTS[4]), '01. Editorial Print');
-  assert.equal(getProjectTierLabel(PROJECTS[5]), '02. UI/UX & Figma');
-  assert.equal(getProjectTierLabel(PROJECTS[8]), '05. Frontend Prototype');
+  assert.equal(getProjectTierLabel(PROJECTS[4]), '04. Hobbyist Project');
+  assert.equal(getProjectTierLabel(PROJECTS[5]), '01. Editorial Print');
+  assert.equal(getProjectTierLabel(PROJECTS[6]), '02. UI/UX & Figma');
+  assert.equal(getProjectTierLabel(PROJECTS[9]), '05. Frontend Prototype');
   assert.equal(formatProjectRoute('bloomhub'), '/work/bloomhub');
 });
 
@@ -181,6 +183,35 @@ test('BloomHub uses transparent agentic positioning, clarifies 49/52 tests, and 
   assert.ok(funcTests?.detail?.includes('3 deferred'));
   assert.equal(bloomhub.architectureLayers?.length, 4);
   assert.equal(bloomhub.liveUrl, 'https://bloomhub.shop');
+});
+
+test('KuryenTipid leads Hobbyist Lab with theme-aware banners, 10 curated clean Android screens, and GitHub repo link', () => {
+  const kuryen = getProjectBySlug(PROJECTS, 'kuryentipid');
+  assert.ok(kuryen);
+  assert.equal(kuryen.tier, 'hobbyist');
+  assert.equal(kuryen.index, '01');
+  assert.equal(kuryen.iconType, 'zap');
+  assert.equal(kuryen.crtDiskId, null);
+  assert.equal(
+    kuryen.repoUrl,
+    'https://github.com/BoostedByCaffeine/KuryenTipid-.git',
+  );
+  assert.equal(
+    kuryen.heroMedia?.lightSrc,
+    '/assets/aistudio/1797066867578_df0e0a97.jpg',
+  );
+  assert.equal(
+    kuryen.heroMedia?.darkSrc,
+    '/assets/aistudio/1797067268718_5e4ce169.jpg',
+  );
+  assert.equal(kuryen.galleryScreens?.length, 11);
+  assert.equal(kuryen.galleryScreens?.[0].orientation, 'landscape');
+  assert.equal(
+    kuryen.galleryScreens?.slice(1).every((s) => s.orientation === 'portrait'),
+    true,
+  );
+  assert.equal(kuryen.metrics?.length, 4);
+  assert.equal(kuryen.architectureLayers?.length, 4);
 });
 
 test('Hobbyist projects disclose agentic building, align stacks, and set aSEEt as Live Web Tool', () => {

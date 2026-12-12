@@ -45,7 +45,7 @@ const NAV_LINKS: readonly NavLinkItem[] = [
     href: '#projects',
     sectionNumber: '02',
     scrollTargetId: 'work',
-    monitorSlug: 'klasik-3d',
+    monitorSlug: 'kuryentipid',
   },
   {
     id: 'design',

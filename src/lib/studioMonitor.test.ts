@@ -6,6 +6,7 @@ import {
 } from '../components/hero-workbench/data/diskManifest';
 import { PROJECTS } from '../data/projects';
 import {
+  buildStudioMonitorChannels,
   computeMonitorPointerTilt,
   computeMonitorScrollStaging,
   consumePendingWorkbenchBootDisk,
@@ -86,10 +87,23 @@ test('cycleStudioChannel, toggleStudioViewMode, and resolveChannelFromHash handl
   assert.equal(toggleStudioViewMode('specs'), 'overview');
 
   assert.equal(resolveChannelFromHash('#work'), 'bloomhub');
-  assert.equal(resolveChannelFromHash('#projects'), 'klasik-3d');
+  assert.equal(resolveChannelFromHash('#projects'), 'kuryentipid');
+  assert.equal(resolveChannelFromHash('#kuryentipid'), 'kuryentipid');
   assert.equal(resolveChannelFromHash('#aseet'), 'aseet');
   assert.equal(resolveChannelFromHash('#design'), null);
   assert.equal(resolveChannelFromHash(''), null);
+
+  const dynamicChannels = buildStudioMonitorChannels(PROJECTS);
+  assert.deepEqual(
+    dynamicChannels.map((c) => c.slug),
+    ['bloomhub', 'kuryentipid', 'klasik-3d', 'lilos-garden', 'aseet'],
+  );
+  const kuryenChannel = dynamicChannels[1];
+  assert.equal(kuryenChannel.channelNumber, '02');
+  assert.equal(kuryenChannel.group, 'hobbyist-lab');
+  assert.equal(kuryenChannel.heroDiskId, null);
+  assert.equal(kuryenChannel.screenTabLabels.length, 11);
+  assert.equal(kuryenChannel.screenTabLabels[0], 'Showcase');
 });
 
 test('computeMonitorScrollStaging pitches gently from 9deg / 24px to upright 0deg and flattens on mobile or reduced motion', () => {

@@ -282,48 +282,69 @@ export default function StudioMonitorSection({
         >
           {/* Left (~62%): Large Unboxed 16:10 Screenshot + Inline Monospace View Switcher */}
           <div>
-            <div className="relative aspect-[16/10] w-full overflow-hidden border border-zinc-900/10 bg-[#F4F4F5] dark:border-white/10 dark:bg-[#111113]">
-              <div
-                className={`h-full w-full transition-opacity duration-150 ${
-                  isImageFading ? 'opacity-0' : 'opacity-100'
-                }`}
-              >
-                {activeScreen ? (
-                  <ThemeAwareImage
-                    key={`${activeProject.slug}-${activeScreen.id}`}
-                    lightSrc={activeScreen.lightSrc}
-                    darkSrc={activeScreen.darkSrc}
-                    alt={activeScreen.alt}
-                    width={activeScreen.width ?? 1600}
-                    height={activeScreen.height ?? 1000}
-                    activeOnly
-                    sizes="(max-width: 1024px) 100vw, 720px"
-                    className="flex h-full w-full items-center justify-center"
-                    imgClassName="block h-full w-full object-cover object-top"
-                  />
-                ) : activeProject.heroMedia ? (
-                  <ThemeAwareImage
-                    key={activeProject.slug}
-                    lightSrc={activeProject.heroMedia.lightSrc}
-                    darkSrc={activeProject.heroMedia.darkSrc}
-                    alt={activeProject.heroMedia.alt}
-                    width={activeProject.heroMedia.width ?? 1600}
-                    height={activeProject.heroMedia.height ?? 1000}
-                    activeOnly
-                    sizes="(max-width: 1024px) 100vw, 720px"
-                    className="flex h-full w-full items-center justify-center"
-                    imgClassName="block h-full w-full object-cover object-top"
-                  />
-                ) : (
-                  <ProjectPlaceholderFrame
-                    label={activeProject.placeholderLabel}
-                    tone={activeProject.placeholderTone}
-                    iconType={activeProject.iconType}
-                    aspectRatio={activeProject.aspectRatio}
-                  />
-                )}
-              </div>
-            </div>
+            {(() => {
+              const isCompactScreen =
+                activeScreen?.orientation === 'portrait' ||
+                activeScreen?.orientation === 'square';
+              return (
+                <div
+                  className={`relative aspect-[16/10] w-full overflow-hidden border border-zinc-900/10 bg-[#F4F4F5] dark:border-white/10 dark:bg-[#111113] ${
+                    isCompactScreen
+                      ? 'architectural-dot-grid p-3 sm:p-4'
+                      : ''
+                  }`}
+                >
+                  <div
+                    className={`h-full w-full transition-opacity duration-150 ${
+                      isImageFading ? 'opacity-0' : 'opacity-100'
+                    }`}
+                  >
+                    {activeScreen ? (
+                      <ThemeAwareImage
+                        key={`${activeProject.slug}-${activeScreen.id}`}
+                        lightSrc={activeScreen.lightSrc}
+                        darkSrc={activeScreen.darkSrc}
+                        alt={activeScreen.alt}
+                        width={activeScreen.width ?? 1600}
+                        height={activeScreen.height ?? 1000}
+                        activeOnly
+                        sizes={
+                          isCompactScreen
+                            ? '(max-width: 1024px) 60vw, 320px'
+                            : '(max-width: 1024px) 100vw, 720px'
+                        }
+                        className="flex h-full w-full items-center justify-center"
+                        imgClassName={
+                          isCompactScreen
+                            ? 'block max-h-full w-auto max-w-full border border-zinc-900/15 object-contain shadow-xs dark:border-white/15'
+                            : 'block h-full w-full object-cover object-top'
+                        }
+                      />
+                    ) : activeProject.heroMedia ? (
+                      <ThemeAwareImage
+                        key={activeProject.slug}
+                        lightSrc={activeProject.heroMedia.lightSrc}
+                        darkSrc={activeProject.heroMedia.darkSrc}
+                        alt={activeProject.heroMedia.alt}
+                        width={activeProject.heroMedia.width ?? 1600}
+                        height={activeProject.heroMedia.height ?? 1000}
+                        activeOnly
+                        sizes="(max-width: 1024px) 100vw, 720px"
+                        className="flex h-full w-full items-center justify-center"
+                        imgClassName="block h-full w-full object-cover object-top"
+                      />
+                    ) : (
+                      <ProjectPlaceholderFrame
+                        label={activeProject.placeholderLabel}
+                        tone={activeProject.placeholderTone}
+                        iconType={activeProject.iconType}
+                        aspectRatio={activeProject.aspectRatio}
+                      />
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Monospace View Switcher Links & Single-Line Caption */}
             {screens.length > 0 && (
@@ -432,7 +453,7 @@ export default function StudioMonitorSection({
                 <span>Full Case Study →</span>
               </button>
 
-              {activeProject.liveUrl && (
+              {activeProject.liveUrl ? (
                 <a
                   href={activeProject.liveUrl}
                   target="_blank"
@@ -441,7 +462,16 @@ export default function StudioMonitorSection({
                 >
                   <span>Live Site ↗</span>
                 </a>
-              )}
+              ) : activeProject.repoUrl ? (
+                <a
+                  href={activeProject.repoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 border-b border-transparent pb-0.5 font-mono text-xs text-[#52525B] transition-colors duration-150 hover:border-[#09090B] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:border-white dark:hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#09090B] dark:focus-visible:outline-white"
+                >
+                  <span>Source Repo ↗</span>
+                </a>
+              ) : null}
 
               {activeChannel.heroDiskId && (
                 <button

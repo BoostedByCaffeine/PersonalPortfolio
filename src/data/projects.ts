@@ -12,7 +12,8 @@ export type ProjectIconType =
   | 'grid-3x3'
   | 'book-open'
   | 'figma'
-  | 'layout-template';
+  | 'layout-template'
+  | 'zap';
 export type PlaceholderTone =
   | 'light-gray'
   | 'mid-gray'
@@ -265,8 +266,288 @@ export const PROJECTS: ProjectItem[] = [
     liveUrl: 'https://bloomhub.shop',
   },
   {
-    id: 'project-klasik-3d',
+    id: 'project-kuryentipid',
     index: '01',
+    slug: 'kuryentipid',
+    title: 'KuryenTipid',
+    tier: 'hobbyist',
+    clientOrContext:
+      'Know your bill before it arrives. — Native Android (Offline-First) · boostedbycaffeine · Active Development (v2.0)',
+    aspectRatio: '16:9',
+    placeholderLabel: 'KuryenTipid — Offline-First Native Android Preview',
+    placeholderTone: 'dark-graphite',
+    iconType: 'zap',
+    tags: [
+      'Kotlin',
+      'Jetpack Compose',
+      'Offline-First Android',
+      'CameraX · ML Kit',
+    ],
+    role: 'Solo Android Developer & UI/UX Designer',
+    buildApproach:
+      'Native Android (Offline-First) · boostedbycaffeine · Active Development (v2.0)',
+    stack: [
+      'Kotlin',
+      'Jetpack Compose',
+      'Material 3',
+      'Jetpack DataStore',
+      'kotlinx.serialization',
+      'CameraX',
+      'Google ML Kit',
+      'MediaPipe',
+      'JUnit 4',
+      'Gradle',
+      'GitHub Actions',
+    ],
+    summary:
+      'An offline-first native Android electricity estimator, Philippine co-op rate tracker, and household bill splitter built around realistic appliance load modeling and an accessible monochrome interface.',
+    problemStatement:
+      'Philippine households, families, and boarding houses frequently face bill shock from fluctuating electric cooperative generation charges—and standard wattage calculators worsen the problem by multiplying peak nameplate watts across flat hours. KuryenTipid replaces naive wattage math with a physics-grounded Philippine residential estimator that runs 100% offline, combines local utility rate tracking with shared-and-personal bill splitting, and lets users verify estimates directly against their electric meter or appliance rating plates.',
+    heroMedia: {
+      lightSrc: '/assets/aistudio/1797066867578_df0e0a97.jpg',
+      darkSrc: '/assets/aistudio/1797067268718_5e4ce169.jpg',
+      alt: 'KuryenTipid adaptive light and OLED dark showcase displaying the monthly bill estimator, offline camera wattage scanner, Philippine utility presets, and shareable bill breakdown',
+      caption:
+        'KuryenTipid — Know your bill before it arrives (Light #FAFAFA & Dark OLED #0A0A0A)',
+      width: 2720,
+      height: 1530,
+    },
+    galleryScreens: [
+      {
+        id: 'kuryentipid-showcase',
+        index: '01',
+        title: 'Adaptive Light & OLED Dark Showcase',
+        subtitle:
+          'Editorial monochrome system pairing high-contrast light (#FAFAFA) and battery-saving OLED dark (#0A0A0A) themes with tnum tabular peso alignment, 14sp+ scalable type, and a custom 1.75dp-stroke lightning-percentage identity.',
+        lightSrc: '/assets/aistudio/1797066867578_df0e0a97.jpg',
+        darkSrc: '/assets/aistudio/1797067268718_5e4ce169.jpg',
+        alt: 'KuryenTipid four-screen showcase banner showing Home Estimator, Detected Appliance Scanner, Rates & Split, and Share Bill Breakdown in adaptive Light and OLED Dark themes',
+        orientation: 'landscape',
+        width: 2720,
+        height: 1530,
+      },
+      {
+        id: 'kuryentipid-home',
+        index: '02',
+        title: 'Home Dashboard & Tipid Simulator',
+        subtitle:
+          'Monthly bill readout (₱1,072) with an honest ±12% estimate range, active CASURECO I rate pill, daily cost and kWh totals, swipe-to-remove appliance cards, and 48dp accessible hour steppers.',
+        lightSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-04-06-441_com.aistudio.kuryentipid.mkrxqz_6381dac8.jpg',
+        darkSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-04-06-441_com.aistudio.kuryentipid.mkrxqz_6381dac8.jpg',
+        alt: 'KuryenTipid Home dashboard showing ₱1,072 estimated monthly bill, ±12% range, CASURECO I ₱12.50/kWh rate, Tipid Simulator button, and Stand/Desk Fan appliance card with 8h/day stepper',
+        orientation: 'portrait',
+        width: 720,
+        height: 1650,
+      },
+      {
+        id: 'kuryentipid-scanner-viewfinder',
+        index: '03',
+        title: 'Offline Camera Wattage Scanner',
+        subtitle:
+          'Zero-cost on-device CameraX scanner supporting Spec Label OCR, visual Appliance classification, DOE energy label QR scanning, and Model No. lookup with instant quick-pick chips and zero cloud APIs.',
+        lightSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-03-04-093_com.aistudio.kuryentipid.mkrxqz_ec2a693f.jpg',
+        darkSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-03-04-093_com.aistudio.kuryentipid.mkrxqz_ec2a693f.jpg',
+        alt: 'KuryenTipid offline CameraX wattage scanner viewfinder framing a wall fan with Spec Label, Appliance, and Model No. mode selector tabs',
+        orientation: 'portrait',
+        width: 720,
+        height: 1650,
+      },
+      {
+        id: 'kuryentipid-visual-detection',
+        index: '04',
+        title: 'On-Device Appliance Detection & Cycling Toggle',
+        subtitle:
+          'MediaPipe and Google ML Kit visual detection pre-filling appliance name and wattage (electric fan · 81% · 65W) alongside an Inverter / Cycling Load toggle for realistic compressor duty cycles.',
+        lightSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-03-12-696_com.aistudio.kuryentipid.mkrxqz_4202e9eb.jpg',
+        darkSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-03-12-696_com.aistudio.kuryentipid.mkrxqz_4202e9eb.jpg',
+        alt: 'KuryenTipid Detected Appliance sheet showing visual estimate matched to electric fan at 81% confidence, 65W pre-fill, and Inverter / Cycling Load switch',
+        orientation: 'portrait',
+        width: 720,
+        height: 1650,
+      },
+      {
+        id: 'kuryentipid-appliance-estimator',
+        index: '05',
+        title: 'Guided Appliance Type Estimator',
+        subtitle:
+          'No-sticker wattage lookup across Philippine household Lights, Fans, Heaters, and Split AC tiers—resolving Room Standard LED bulbs (10W) without hunting for faded rating plates.',
+        lightSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-03-00-051_com.aistudio.kuryentipid.mkrxqz_164bf2eb.jpg',
+        darkSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-03-00-051_com.aistudio.kuryentipid.mkrxqz_164bf2eb.jpg',
+        alt: 'KuryenTipid Estimate by Appliance Type sheet comparing Lights, Fans, Heater, and Split AC specs to generate a 10W Room Standard LED Bulb estimate',
+        orientation: 'portrait',
+        width: 720,
+        height: 1650,
+      },
+      {
+        id: 'kuryentipid-add-appliance',
+        index: '06',
+        title: 'Add Appliance & Power Behavior Sheet',
+        subtitle:
+          'Ergonomic entry combining quick-pick presets, manual wattage input, 48dp quantity and hours/minutes steppers, selectable Power Behavior (Steady vs. Cycling), variable Usage Patterns, and bill assignment.',
+        lightSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-07-14-530_com.aistudio.kuryentipid.mkrxqz_a2ec2da9.jpg',
+        darkSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-07-14-530_com.aistudio.kuryentipid.mkrxqz_a2ec2da9.jpg',
+        alt: 'KuryenTipid Add Appliance sheet displaying Quick-Pick Presets, Wattage input, Quantity and Hours/Minutes steppers, Power Behavior, Usage Pattern, and Icon & Bill Assignment',
+        orientation: 'portrait',
+        width: 720,
+        height: 1650,
+      },
+      {
+        id: 'kuryentipid-utility-rates',
+        index: '07',
+        title: 'Philippine Electric Co-op & Utility Presets',
+        subtitle:
+          'Editable ₱/kWh presets for CASURECO I–IV, MERALCO (with tiered distribution scaling), VECO, ALECO, Davao Light, and Custom manual rates to track shifting monthly generation charges.',
+        lightSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-04-12-544_com.aistudio.kuryentipid.mkrxqz_10cc024c.jpg',
+        darkSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-04-12-544_com.aistudio.kuryentipid.mkrxqz_10cc024c.jpg',
+        alt: 'KuryenTipid Utility Rate screen listing editable presets for CASURECO I through IV, MERALCO, VECO, ALECO, Davao Light, and Custom manual rate entry',
+        orientation: 'portrait',
+        width: 720,
+        height: 1650,
+      },
+      {
+        id: 'kuryentipid-true-rate',
+        index: '08',
+        title: 'True Rate Helper, Phantom Load & Discounts',
+        subtitle:
+          'Bill-to-rate calculator baking generation, transmission, system loss, and VAT into one effective ₱/kWh figure—paired with optional Standby Phantom Load (+15 kWh/mo) and Senior/Lifeline discounts (≤ 100 kWh).',
+        lightSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-04-16-748_com.aistudio.kuryentipid.mkrxqz_aba4b168.jpg',
+        darkSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-04-16-748_com.aistudio.kuryentipid.mkrxqz_aba4b168.jpg',
+        alt: 'KuryenTipid Bill Adjustments & Discounts screen featuring True Rate Helper inputs, Standby Phantom Load toggle, and Senior/Lifeline residential discounts',
+        orientation: 'portrait',
+        width: 720,
+        height: 1650,
+      },
+      {
+        id: 'kuryentipid-bill-splitter',
+        index: '09',
+        title: 'Household & Dorm Shared + Personal Splitter',
+        subtitle:
+          'Switches cleanly between Even Split and Shared + Personal billing—dividing common household appliances equally while isolating private room loads per housemate with exportable breakdown cards.',
+        lightSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-04-40-331_com.aistudio.kuryentipid.mkrxqz_54c7d120.jpg',
+        darkSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-04-40-331_com.aistudio.kuryentipid.mkrxqz_54c7d120.jpg',
+        alt: 'KuryenTipid Household Bill Splitter in Shared + Personal mode displaying the Shared Appliances Pool and individual member monthly and daily shares',
+        orientation: 'portrait',
+        width: 720,
+        height: 1650,
+      },
+      {
+        id: 'kuryentipid-assignments',
+        index: '10',
+        title: 'Per-Member Appliance Assignments',
+        subtitle:
+          'Fast single-tap matrix assigning each household device—fans, inverter fridge, rice cooker, LED lights, and Wi-Fi router—to Shared or an individual member for transparent dorm accounting.',
+        lightSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-04-29-432_com.aistudio.kuryentipid.mkrxqz_8a9f73e5.jpg',
+        darkSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-04-29-432_com.aistudio.kuryentipid.mkrxqz_8a9f73e5.jpg',
+        alt: 'KuryenTipid Appliance Assignments list allowing one-tap switching between Shared, Member 1, and Member 2 per appliance',
+        orientation: 'portrait',
+        width: 720,
+        height: 1650,
+      },
+      {
+        id: 'kuryentipid-meter-check',
+        index: '11',
+        title: 'Meter Cross-Check & Standby Calibration',
+        subtitle:
+          'Reconciles consecutive electric meter dial readings against the appliance estimate to surface hidden consumption variance (+20.2 kWh / +24%), archive history, and calibrate standby load in one tap.',
+        lightSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-05-38-383_com.aistudio.kuryentipid.mkrxqz_67bd1fc1.jpg',
+        darkSrc:
+          '/assets/aistudio/Screenshot_2026-12-12-17-05-38-383_com.aistudio.kuryentipid.mkrxqz_67bd1fc1.jpg',
+        alt: 'KuryenTipid Meter Check variance panel showing ₱1,325.00 actual meter bill versus 85.8 kWh appliance estimate with +20.2 kWh variance alert and Calibrate Standby Load action',
+        orientation: 'portrait',
+        width: 720,
+        height: 1650,
+      },
+    ],
+    metrics: [
+      {
+        label: 'Offline Engine',
+        value: '100% Local',
+        detail: 'Zero cloud APIs · DataStore',
+      },
+      {
+        label: 'Estimate Range',
+        value: '±12%',
+        detail: 'Physics-grounded load math',
+      },
+      {
+        label: 'PH Utilities',
+        value: '8+ Presets',
+        detail: 'CASURECO I–IV, MERALCO+',
+      },
+      {
+        label: 'Accessibility',
+        value: '48dp · 14sp+',
+        detail: 'OLED dark & tnum numerals',
+      },
+    ],
+    architectureHeading: 'Offline-First Android & Load Engine Architecture',
+    architectureTag: 'Kotlin · Jetpack Compose · On-Device ML',
+    architectureLayers: [
+      {
+        index: 'L1',
+        name: 'Realistic Philippine Residential Load Engine',
+        summary:
+          'Replaces flat peak-watt multiplication with appliance-specific duty modeling: inverter aircon pull-down and steady-state cycles, refrigerator daily PELP baselines, two-stage rice cooker cook/keep-warm phases, per-load washing machines, optional standby phantom load, and an honest ±12% estimate band.',
+      },
+      {
+        index: 'L2',
+        name: 'On-Device CameraX, ML Kit & MediaPipe Scanner',
+        summary:
+          'Runs zero-cost rating plate OCR, DOE energy label QR scanning, and visual appliance classification completely offline on-device—pre-filling wattage and cycling defaults without cloud round-trips or subscription keys.',
+      },
+      {
+        index: 'L3',
+        name: 'PH Utility Rates, Discounts & Shared/Personal Splitter',
+        summary:
+          'Combines editable presets for CASURECO I–IV, MERALCO (with tiered distribution scaling), VECO, ALECO, and Davao Light with a True Rate Helper, ≤ 100 kWh Lifeline/Senior Citizen discounts, Shared + Personal dorm splitting, and consecutive Meter Reading Cross-Check variance alerts.',
+      },
+      {
+        index: 'L4',
+        name: 'Editorial Monochrome Compose UI, DataStore & Cloud CI',
+        summary:
+          'Built in Kotlin + Jetpack Compose (Material 3) with #FAFAFA light and #0A0A0A OLED dark themes, tnum tabular peso numerals, custom 1.75dp-stroke Android Vector Drawables (zero emoji), Jetpack DataStore + kotlinx.serialization persistence, JUnit 4 tests, and automated GitHub Actions APK builds.',
+      },
+    ],
+    uxDecisions: [
+      'Replaced misleading nameplate-watt multiplication with a physics-grounded Philippine load engine covering inverter aircon pull-down/steady-state cycles, refrigerator daily PELP baselines, two-stage rice cooker cook/keep-warm phases, per-load washing machines, optional standby draw, and a transparent ±12% estimate range.',
+      'Built an editable Philippine utility preset catalog (CASURECO I–IV, MERALCO tiered distribution scaling, VECO, ALECO, Davao Light) paired with a True Rate Helper (last total ₱ ÷ total kWh) and optional Lifeline/Senior Citizen discounts for accounts at or under 100 kWh.',
+      'Designed Household & Dorm Bill Splitting around both Even Split and Shared + Personal modes so housemates split shared appliances equally while isolating private room loads—exportable as clean card images or plain text.',
+      'Added a consecutive Meter Reading Cross-Check that compares actual electric meter dials against the appliance estimate to flag hidden standby or AC variance and calibrate phantom load in a single tap.',
+      'Eliminated cloud OCR dependencies by pairing CameraX, Google ML Kit, and MediaPipe for 100% offline rating-plate OCR, DOE energy label QR scanning, and visual appliance classification.',
+      'Crafted an all-ages Editorial Monochrome interface (#FAFAFA light / #0A0A0A OLED dark) with 48dp steppers alongside manual hour entry, swipe-to-remove gestures, tnum tabular peso alignment, 14sp+ scalable type, and zero emoji icons—backed by Jetpack DataStore and automated GitHub Actions APK CI.',
+    ],
+    wireframeLabels: [
+      'Home Estimator & Tipid Simulator',
+      'Offline Camera Wattage Scanner',
+      'PH Utility Presets & Household Splitter',
+      'Meter Cross-Check & Standby Calibration',
+    ],
+    liveStatusLabel: 'Active Dev · v2.0',
+    repoUrl: 'https://github.com/BoostedByCaffeine/KuryenTipid-.git',
+    crtDiskId: null,
+  },
+  {
+    id: 'project-klasik-3d',
+    index: '02',
     slug: 'klasik-3d',
     title: 'Klasik 3D: Garage Garden Cafe',
     tier: 'hobbyist',
@@ -459,7 +740,7 @@ export const PROJECTS: ProjectItem[] = [
   },
   {
     id: 'project-lilos-garden',
-    index: '02',
+    index: '03',
     slug: 'lilos-garden',
     title: "Lilo's Garden",
     tier: 'hobbyist',
@@ -632,7 +913,7 @@ export const PROJECTS: ProjectItem[] = [
   },
   {
     id: 'project-aseet',
-    index: '03',
+    index: '04',
     slug: 'aseet',
     title: 'aSEEt',
     tier: 'hobbyist',

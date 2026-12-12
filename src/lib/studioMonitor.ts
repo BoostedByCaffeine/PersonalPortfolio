@@ -7,6 +7,7 @@ export type StudioLiveStatus = 'PRODUCTION' | 'PLAYABLE' | 'LIVE TOOL';
 
 export type StudioChannelSlug =
   | 'bloomhub'
+  | 'kuryentipid'
   | 'klasik-3d'
   | 'lilos-garden'
   | 'aseet';
@@ -211,7 +212,9 @@ export function resolveChannelFromHash(
   if (!hash) return null;
   const normalized = hash.trim().toLowerCase().replace(/^#/, '');
   if (normalized === 'work') return 'bloomhub';
-  if (normalized === 'projects') return 'klasik-3d';
+  if (normalized === 'projects' || normalized === 'kuryentipid') {
+    return 'kuryentipid';
+  }
   const direct = STUDIO_MONITOR_CHANNELS.find((c) => c.slug === normalized);
   return direct ? direct.slug : null;
 }
@@ -257,6 +260,22 @@ const VALID_WORK_DISK_IDS: ReadonlySet<string> = new Set([
   'lilo-garden',
   'aseet-view',
 ]);
+
+const DYNAMIC_SCREEN_TAB_LABELS_BY_SLUG: Record<string, readonly string[]> = {
+  kuryentipid: [
+    'Showcase',
+    'Home',
+    'Scanner',
+    'Detection',
+    'Estimator',
+    'Add Load',
+    'PH Rates',
+    'True Rate',
+    'Bill Split',
+    'Assignments',
+    'Meter Check',
+  ],
+};
 
 /**
  * Dynamically maps visible Client (`major`) and Hobbyist (`hobbyist`) CMS projects
@@ -311,7 +330,10 @@ export function buildStudioMonitorChannels(
         (group === 'client-flagship' ? 'PRODUCTION' : 'LAB BUILD'),
       heroDiskId,
       diskFileName,
-      screenTabLabels: known?.screenTabLabels ?? [],
+      screenTabLabels:
+        known?.screenTabLabels ??
+        DYNAMIC_SCREEN_TAB_LABELS_BY_SLUG[project.slug] ??
+        [],
     };
   });
 }
