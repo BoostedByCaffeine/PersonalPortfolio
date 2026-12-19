@@ -1,4 +1,28 @@
+import type {
+  CmsParticleConfig,
+  CustomMixShapeKey,
+  ParticlePresetId,
+} from './themeAndParticles';
+
 export type ParticleShape = 'cross' | 'circle' | 'triangle' | 'square';
+export type ExtendedParticleShape =
+  | ParticleShape
+  | 'cube'
+  | 'octahedron'
+  | 'tetrahedron'
+  | 'hexprism'
+  | 'glyph'
+  | 'node'
+  | 'bokeh';
+
+export const CODE_GLYPH_TOKENS: readonly string[] = [
+  '</>',
+  '{ }',
+  '01',
+  '::',
+  '[]',
+  '+',
+] as const;
 
 export interface Vec3 {
   x: number;
@@ -15,6 +39,9 @@ export interface ShapeWireframe {
 export interface GeometricParticle {
   id: number;
   shape: ParticleShape;
+  extendedShape: ExtendedParticleShape;
+  glyph: string;
+  colorSlot: 0 | 1 | 2;
   /** Normalized base coordinates: x in [-1, 1], y in [-1, 1] */
   baseX: number;
   baseY: number;
@@ -143,6 +170,67 @@ function buildSquarePolygon(): [number, number][] {
   ];
 }
 
+function buildOctahedronWireframe(): ShapeWireframe {
+  const s = 0.96;
+  const vertices: Vec3[] = [
+    { x: 0, y: s, z: 0 },
+    { x: 0, y: -s, z: 0 },
+    { x: s, y: 0, z: 0 },
+    { x: -s, y: 0, z: 0 },
+    { x: 0, y: 0, z: s },
+    { x: 0, y: 0, z: -s },
+  ];
+  const frontEdges: [number, number][] = [
+    [0, 2],
+    [0, 4],
+    [0, 3],
+    [1, 2],
+    [1, 4],
+    [1, 3],
+  ];
+  const depthEdges: [number, number][] = [
+    [0, 5],
+    [1, 5],
+    [2, 4],
+    [4, 3],
+    [3, 5],
+    [5, 2],
+  ];
+  return { vertices, frontEdges, depthEdges };
+}
+
+function buildTetrahedronWireframe(): ShapeWireframe {
+  const s = 0.92;
+  const vertices: Vec3[] = [
+    { x: 0, y: s, z: 0 },
+    { x: -s * 0.88, y: -s * 0.55, z: s * 0.72 },
+    { x: s * 0.88, y: -s * 0.55, z: s * 0.72 },
+    { x: 0, y: -s * 0.55, z: -s * 0.88 },
+  ];
+  return {
+    vertices,
+    frontEdges: [
+      [0, 1],
+      [0, 2],
+      [1, 2],
+    ],
+    depthEdges: [
+      [0, 3],
+      [1, 3],
+      [2, 3],
+    ],
+  };
+}
+
+function buildHexPolygon(): [number, number][] {
+  const pts: [number, number][] = [];
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2;
+    pts.push([Math.cos(angle) * 0.9, Math.sin(angle) * 0.9]);
+  }
+  return pts;
+}
+
 const WIREFRAME_CACHE: Record<ParticleShape, ShapeWireframe> = {
   cross: buildCrossWireframe(0.24),
   circle: buildPrismWireframe(buildCirclePolygon(14), 0.22),
@@ -150,8 +238,46 @@ const WIREFRAME_CACHE: Record<ParticleShape, ShapeWireframe> = {
   square: buildPrismWireframe(buildSquarePolygon(), 0.28),
 };
 
+const EXTENDED_WIREFRAME_CACHE: Record<string, ShapeWireframe> = {
+  ...WIREFRAME_CACHE,
+  cube: buildPrismWireframe(buildSquarePolygon(), 0.84),
+  octahedron: buildOctahedronWireframe(),
+  tetrahedron: buildTetrahedronWireframe(),
+  hexprism: buildPrismWireframe(buildHexPolygon(), 0.42),
+};
+
 export function getShapeWireframe(shape: ParticleShape): ShapeWireframe {
   return WIREFRAME_CACHE[shape];
+}
+
+export function getExtendedWireframe(
+  shape: ExtendedParticleShape,
+): ShapeWireframe | null {
+  return EXTENDED_WIREFRAME_CACHE[shape] ?? null;
+}
+
+export function resolveShapesForPreset(
+  preset: ParticlePresetId,
+  customShapes?: readonly CustomMixShapeKey[],
+): ExtendedParticleShape[] {
+  switch (preset) {
+    case 'ps-wireframes':
+      return ['cross', 'circle', 'triangle', 'square'];
+    case 'polyhedra':
+      return ['cube', 'octahedron', 'tetrahedron', 'hexprism'];
+    case 'constellation':
+      return ['node'];
+    case 'code-glyphs':
+      return ['glyph'];
+    case 'orbital-bokeh':
+      return ['bokeh'];
+    case 'custom-mix': {
+      const cleaned = (customShapes ?? []).filter(Boolean);
+      return cleaned.length > 0
+        ? (cleaned as ExtendedParticleShape[])
+        : ['cross', 'circle', 'triangle', 'square'];
+    }
+  }
 }
 
 /**
@@ -185,9 +311,13 @@ export function createParticleField(
     const depth = 0.48 + rand() * 0.98;
     const size = 13 + rand() * 14;
 
+    const baseShape = SHAPE_ORDER[i % SHAPE_ORDER.length];
     particles.push({
       id: i,
-      shape: SHAPE_ORDER[i % SHAPE_ORDER.length],
+      shape: baseShape,
+      extendedShape: baseShape,
+      glyph: CODE_GLYPH_TOKENS[i % CODE_GLYPH_TOKENS.length],
+      colorSlot: (i % 3) as 0 | 1 | 2,
       baseX: cellX * 1.04,
       baseY: cellY * 1.04,
       depth,
@@ -208,6 +338,31 @@ export function createParticleField(
   }
 
   return particles;
+}
+
+/**
+ * Generates a deterministic field configured by any of the 6 owner-customizable presets.
+ */
+export function createPresetParticleField(
+  config: Pick<CmsParticleConfig, 'preset' | 'density' | 'customShapes'>,
+  isCompactViewport = false,
+  seed = 202604,
+): GeometricParticle[] {
+  const targetCount = Math.max(
+    8,
+    Math.min(
+      80,
+      Math.round(config.density * (isCompactViewport ? 0.62 : 1)),
+    ),
+  );
+  const shapes = resolveShapesForPreset(config.preset, config.customShapes);
+  const field = createParticleField(targetCount, seed);
+  for (let i = 0; i < field.length; i += 1) {
+    field[i].extendedShape = shapes[i % shapes.length];
+    field[i].glyph = CODE_GLYPH_TOKENS[i % CODE_GLYPH_TOKENS.length];
+    field[i].colorSlot = (i % 3) as 0 | 1 | 2;
+  }
+  return field;
 }
 
 /**

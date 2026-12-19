@@ -475,12 +475,12 @@ test('mobileBiosMenu derives live counts, Arcade-first default, 4-row pagination
   assert.equal(formatBiosTwoDigit(11), '11');
 
   const counts = getMobileBiosCounts(workDisks, arcadeDisks);
-  assert.equal(counts.work, 4);
+  assert.equal(counts.work, 6);
   assert.equal(counts.arcade, 7);
-  assert.equal(counts.workLabel, '[WORK 04]');
+  assert.equal(counts.workLabel, '[WORK 06]');
   assert.equal(counts.arcadeLabel, '[ARCADE 07]');
 
-  assert.equal(selectMobileBiosDisks('work', workDisks, arcadeDisks).length, 4);
+  assert.equal(selectMobileBiosDisks('work', workDisks, arcadeDisks).length, 6);
   assert.equal(selectMobileBiosDisks('arcade', workDisks, arcadeDisks).length, 7);
 
   assert.equal(getMobileBiosHeaderStatus('IDLE', null), 'READY');
@@ -530,13 +530,13 @@ test('mobileBiosMenu derives live counts, Arcade-first default, 4-row pagination
   assert.equal(arcadePage2.hasNext, false);
   assert.equal(arcadePage2.pageReadout, 'PAGE 2/2');
 
-  // Work (4 disks) stays on a single page with no prev/next active
+  // Work (6 disks) splits cleanly into PAGE 1/2 (4 rows) and PAGE 2/2 (2 rows)
   const workPage = getMobileBiosPageSlice('work', 0, workDisks, arcadeDisks);
-  assert.equal(workPage.totalPages, 1);
+  assert.equal(workPage.totalPages, 2);
   assert.equal(workPage.disks.length, 4);
   assert.equal(workPage.hasPrev, false);
-  assert.equal(workPage.hasNext, false);
-  assert.equal(workPage.pageReadout, 'PAGE 1/1');
+  assert.equal(workPage.hasNext, true);
+  assert.equal(workPage.pageReadout, 'PAGE 1/2');
 
   // Native CRT canvas hit-testing (640x480 logical space)
   const layoutP1 = getMobileBiosCanvasLayout('arcade', 0, workDisks, arcadeDisks);

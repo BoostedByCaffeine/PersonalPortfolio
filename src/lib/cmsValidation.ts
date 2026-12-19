@@ -37,12 +37,29 @@ import type {
   PortfolioCmsData,
 } from './cmsTypes';
 import {
+  DEFAULT_COMPANION_CONFIG,
+  mergeCompanionConfig,
+} from './companionConfig';
+import {
   DEFAULT_SHOWCASE_LAYOUT,
   mergeShowcaseLayoutConfig,
 } from './showcaseLayout';
+import {
+  DEFAULT_SITE_CONTROLS_CONFIG,
+  mergeSiteControlsConfig,
+} from './siteControls';
+import {
+  DEFAULT_THEME_AND_PARTICLES_CONFIG,
+  mergeThemeAndParticlesConfig,
+} from './themeAndParticles';
+import {
+  DEFAULT_WORKBENCH_CONFIG,
+  mergeWorkbenchConfig,
+} from './workbenchConfig';
 
 export const PORTFOLIO_MEDIA_BUCKET = 'portfolio-media';
 export const CMS_UPLOAD_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+export const CMS_GLB_UPLOAD_MAX_BYTES = 10 * 1024 * 1024; // 10 MB for custom 3D companion .glb
 
 export const VALID_SECTIONS: readonly CmsProjectSection[] = [
   'client',
@@ -189,9 +206,11 @@ export const VALID_PROJECT_CRT_DISKS: readonly {
   readonly label: string;
 }[] = [
   { id: 'bloomhub-pos', label: 'BLOOMHUB_POS.DSK' },
+  { id: 'kuryentipid', label: 'KURYENTIPID.DSK' },
   { id: 'klasik-3d', label: 'KLASIK_3D.DSK' },
   { id: 'lilo-garden', label: 'LILO_GARDEN.DSK' },
   { id: 'aseet-view', label: 'ASEET_VIEW.DSK' },
+  { id: 'brewing-bad', label: 'BREWING_BAD.DSK' },
 ] as const;
 
 const VALID_ASPECT_RATIOS: readonly ProjectAspectRatio[] = ['16:9', '4:3'];
@@ -214,6 +233,7 @@ const VALID_PROJECT_ICONS: readonly ProjectIconType[] = [
 
 const DEFAULT_CRT_DISK_BY_SLUG: Record<string, string> = {
   bloomhub: 'bloomhub-pos',
+  kuryentipid: 'kuryentipid',
   'klasik-3d': 'klasik-3d',
   'lilos-garden': 'lilo-garden',
   aseet: 'aseet-view',
@@ -336,6 +356,13 @@ export function getDefaultCmsProfile(): CmsProfileData {
       showSantaHatOnCustomPhoto: false,
     },
     showcaseLayout: { ...DEFAULT_SHOWCASE_LAYOUT },
+    workbench: mergeWorkbenchConfig(null, DEFAULT_WORKBENCH_CONFIG),
+    themeAndParticles: mergeThemeAndParticlesConfig(
+      null,
+      DEFAULT_THEME_AND_PARTICLES_CONFIG,
+    ),
+    companion: mergeCompanionConfig(null, DEFAULT_COMPANION_CONFIG),
+    siteControls: mergeSiteControlsConfig(null, DEFAULT_SITE_CONTROLS_CONFIG),
     skills: SKILL_ITEMS.map((item) => ({ ...item })),
     tools: TOOL_ITEMS.map((item) => ({ ...item })),
     contactLinks: CONTACT_LINKS.map((item) => ({ ...item })),
@@ -815,6 +842,16 @@ export function mergeCmsProfile(raw: unknown): CmsProfileData {
     showcaseLayout: mergeShowcaseLayoutConfig(
       rec.showcaseLayout,
       defaults.showcaseLayout,
+    ),
+    workbench: mergeWorkbenchConfig(rec.workbench, defaults.workbench),
+    themeAndParticles: mergeThemeAndParticlesConfig(
+      rec.themeAndParticles,
+      defaults.themeAndParticles,
+    ),
+    companion: mergeCompanionConfig(rec.companion, defaults.companion),
+    siteControls: mergeSiteControlsConfig(
+      rec.siteControls,
+      defaults.siteControls,
     ),
     skills: normalizeSkills(rec.skills, defaults.skills),
     tools: normalizeTools(rec.tools, defaults.tools),
@@ -1593,11 +1630,16 @@ export function computeMissingSeedCounts(input: {
   };
 }
 
-export type AllowedUploadExtension = 'webp' | 'png' | 'jpg' | 'pdf';
+export type AllowedUploadExtension = 'webp' | 'png' | 'jpg' | 'pdf' | 'glb';
 
 export interface ValidatedUploadFile {
   extension: AllowedUploadExtension;
-  contentType: 'image/webp' | 'image/png' | 'image/jpeg' | 'application/pdf';
+  contentType:
+    | 'image/webp'
+    | 'image/png'
+    | 'image/jpeg'
+    | 'application/pdf'
+    | 'model/gltf-binary';
   safeBaseName: string;
 }
 
@@ -1613,11 +1655,19 @@ function hasMagicBytes(
   return true;
 }
 
+function isValidGlbBinary(bytes: Uint8Array): boolean {
+  // Binary glTF 2.0 header: "glTF" magic (0x67 0x6C 0x54 0x46), version 2 (LE uint32), declared length
+  if (bytes.length < 12) return false;
+  if (!hasMagicBytes(bytes, [0x67, 0x6c, 0x54, 0x46], 0)) return false;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const version = view.getUint32(4, true);
+  return version === 2;
+}
+
 /**
  * Validates uploaded media files against strict allowlists:
- * - Size <= 5MB and non-empty
- * - Declared MIME type in { image/webp, image/png, image/jpeg, application/pdf }
- * - Binary magic-byte signature matches declared MIME type (blocks spoofed uploads)
+ * - Size <= 5MB for images/PDF, <= 10MB for custom companion .glb models
+ * - Declared MIME type (or .glb extension) verified against binary magic bytes
  * - Sanitizes filename base (prevents path traversal & special characters)
  */
 export function validateUploadFile(input: {
@@ -1625,16 +1675,32 @@ export function validateUploadFile(input: {
   mimeType: string;
   size: number;
   bytes: Uint8Array;
+  allowGlb?: boolean;
 }): { ok: true; file: ValidatedUploadFile } | { ok: false; error: string } {
   if (!Number.isFinite(input.size) || input.size <= 0 || input.bytes.length === 0) {
     return { ok: false, error: 'Uploaded file is empty.' };
   }
 
-  if (input.size > CMS_UPLOAD_MAX_BYTES || input.bytes.length > CMS_UPLOAD_MAX_BYTES) {
-    return { ok: false, error: 'File exceeds the 5 MB upload limit.' };
+  const normalizedMime = input.mimeType.trim().toLowerCase();
+  const isGlbCandidate =
+    Boolean(input.allowGlb) &&
+    (/\.glb$/i.test(input.name.trim()) ||
+      normalizedMime === 'model/gltf-binary' ||
+      normalizedMime === 'application/octet-stream');
+
+  const maxAllowedBytes = isGlbCandidate
+    ? CMS_GLB_UPLOAD_MAX_BYTES
+    : CMS_UPLOAD_MAX_BYTES;
+
+  if (input.size > maxAllowedBytes || input.bytes.length > maxAllowedBytes) {
+    return {
+      ok: false,
+      error: isGlbCandidate
+        ? 'GLB model exceeds the 10 MB upload limit.'
+        : 'File exceeds the 5 MB upload limit.',
+    };
   }
 
-  const normalizedMime = input.mimeType.trim().toLowerCase();
   let expectedExt: AllowedUploadExtension | null = null;
   let canonicalMime: ValidatedUploadFile['contentType'] | null = null;
 
@@ -1671,10 +1737,21 @@ export function validateUploadFile(input: {
     }
     expectedExt = 'pdf';
     canonicalMime = 'application/pdf';
+  } else if (isGlbCandidate) {
+    if (!isValidGlbBinary(input.bytes)) {
+      return {
+        ok: false,
+        error: 'File contents do not match a valid binary glTF 2.0 (.glb) model.',
+      };
+    }
+    expectedExt = 'glb';
+    canonicalMime = 'model/gltf-binary';
   } else {
     return {
       ok: false,
-      error: 'Unsupported file type. Allowed formats: WebP, PNG, JPG/JPEG, and PDF.',
+      error: input.allowGlb
+        ? 'Unsupported file type. Allowed formats: binary .glb (glTF 2.0), WebP, PNG, JPG/JPEG, and PDF.'
+        : 'Unsupported file type. Allowed formats: WebP, PNG, JPG/JPEG, and PDF.',
     };
   }
 
@@ -1694,7 +1771,13 @@ export function validateUploadFile(input: {
 }
 
 export function sanitizeUploadFolder(raw: unknown): string {
-  const allowed = new Set(['avatar', 'projects', 'certificates', 'media']);
+  const allowed = new Set([
+    'avatar',
+    'projects',
+    'certificates',
+    'media',
+    'companion-models',
+  ]);
   if (typeof raw !== 'string') return 'media';
   const normalized = raw.trim().toLowerCase();
   return allowed.has(normalized) ? normalized : 'media';

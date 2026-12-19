@@ -50,6 +50,24 @@ export default function HeroSection({
                   Age {profile.age} · {profile.degreeShort},{' '}
                   {profile.universityShort}
                 </span>
+                {profile.siteControls?.availability.visible ? (
+                  <span
+                    data-testid="availability-badge"
+                    className="ml-1 inline-flex items-center gap-1.5 rounded-full border border-[var(--av-border)] bg-[var(--av-surface)] px-2.5 py-0.5 font-mono text-[10.5px] font-medium text-[var(--av-ink)]"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`inline-block h-1.5 w-1.5 rounded-full ${
+                        profile.siteControls.availability.status === 'available'
+                          ? 'bg-emerald-500 animate-pulse motion-reduce:animate-none'
+                          : profile.siteControls.availability.status === 'selective'
+                            ? 'bg-amber-500'
+                            : 'bg-zinc-400'
+                      }`}
+                    />
+                    <span>{profile.siteControls.availability.label}</span>
+                  </span>
+                ) : null}
               </div>
 
               <h1 className="font-serif text-balance text-[1.75rem] leading-[1.14] font-medium tracking-[-0.025em] text-[#09090B] dark:text-[#FAFAFA] sm:text-4xl lg:text-[2.65rem] lg:leading-[1.08]">
@@ -120,7 +138,11 @@ export default function HeroSection({
       </div>
 
       {/* Full-width unobstructed interactive 3D studio workbench */}
-      <HeroCanvasSlot projects={projects} />
+      <HeroCanvasSlot
+        projects={projects}
+        workbenchConfig={profile.workbench}
+        companionConfig={profile.companion}
+      />
     </section>
   );
 }

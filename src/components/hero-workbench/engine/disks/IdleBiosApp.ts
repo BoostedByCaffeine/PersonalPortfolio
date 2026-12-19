@@ -14,6 +14,12 @@ import {
   hitTestMobileBiosCanvas,
   type CanvasHitRect,
 } from '../../../../lib/mobileBiosMenu';
+import {
+  DEFAULT_WORKBENCH_CONFIG,
+  getVisibleDisksForGroup,
+  resolveEffectiveDiskStatus,
+  type CmsWorkbenchConfig,
+} from '../../../../lib/workbenchConfig';
 import { formatBiosSessionReadout } from '../../../../lib/telemetry';
 import type { AudioSynth } from '../AudioSynth';
 import type { DiskApp } from '../ScreenBridge';
@@ -39,6 +45,7 @@ const BIOS_WINTER_FLAKES: readonly {
 export interface IdleBiosOptions {
   mobileMode?: boolean;
   mobileMenuActive?: boolean;
+  workbenchConfig?: CmsWorkbenchConfig;
   onMobileDiskBoot?: (diskId: DiskId) => void;
 }
 
@@ -57,10 +64,9 @@ export class IdleBiosApp implements DiskApp {
   public readonly phosphorTint = IDLE_PHOSPHOR_TINT;
   public readonly targetFps = 2;
 
-  private readonly workDisks: readonly DiskManifestItem[] =
-    getDisksByGroup('work');
-  private readonly arcadeDisks: readonly DiskManifestItem[] =
-    getDisksByGroup('arcade');
+  private workbenchConfig: CmsWorkbenchConfig;
+  private workDisks: readonly DiskManifestItem[];
+  private arcadeDisks: readonly DiskManifestItem[];
   private readonly onMobileDiskBoot?: (diskId: DiskId) => void;
 
   private audio: AudioSynth | null = null;
@@ -84,7 +90,44 @@ export class IdleBiosApp implements DiskApp {
   constructor(options?: IdleBiosOptions) {
     this.mobileMode = Boolean(options?.mobileMode);
     this.mobileMenuActive = Boolean(options?.mobileMenuActive);
+    this.workbenchConfig = options?.workbenchConfig ?? DEFAULT_WORKBENCH_CONFIG;
+    this.workDisks = getVisibleDisksForGroup(
+      getDisksByGroup('work'),
+      'work',
+      this.workbenchConfig,
+    );
+    this.arcadeDisks = getVisibleDisksForGroup(
+      getDisksByGroup('arcade'),
+      'arcade',
+      this.workbenchConfig,
+    );
+    if (this.workDisks.length === 0 && this.arcadeDisks.length > 0) {
+      this.mobileTab = 'arcade';
+    } else if (this.arcadeDisks.length === 0 && this.workDisks.length > 0) {
+      this.mobileTab = 'work';
+    }
     this.onMobileDiskBoot = options?.onMobileDiskBoot;
+  }
+
+  public setWorkbenchConfig(config: CmsWorkbenchConfig): void {
+    this.workbenchConfig = config;
+    this.workDisks = getVisibleDisksForGroup(
+      getDisksByGroup('work'),
+      'work',
+      config,
+    );
+    this.arcadeDisks = getVisibleDisksForGroup(
+      getDisksByGroup('arcade'),
+      'arcade',
+      config,
+    );
+    if (this.mobileTab === 'work' && this.workDisks.length === 0 && this.arcadeDisks.length > 0) {
+      this.mobileTab = 'arcade';
+      this.mobilePageIndex = 0;
+    } else if (this.mobileTab === 'arcade' && this.arcadeDisks.length === 0 && this.workDisks.length > 0) {
+      this.mobileTab = 'work';
+      this.mobilePageIndex = 0;
+    }
   }
 
   public init(_ctx: CanvasRenderingContext2D, audio: AudioSynth): void {
@@ -184,6 +227,11 @@ export class IdleBiosApp implements DiskApp {
       this.mobilePageIndex,
       this.workDisks,
       this.arcadeDisks,
+      {
+        showWorkTab: this.workbenchConfig.workDisksEnabled && this.workDisks.length > 0,
+        showArcadeTab:
+          this.workbenchConfig.arcadeDisksEnabled && this.arcadeDisks.length > 0,
+      },
     );
     const hit = hitTestMobileBiosCanvas(x, y, layout);
     if (!hit) return;
@@ -219,6 +267,24 @@ export class IdleBiosApp implements DiskApp {
     }
 
     if (hit.kind === 'disk') {
+      const diskMeta =
+        this.workDisks.find((d) => d.id === hit.diskId) ??
+        this.arcadeDisks.find((d) => d.id === hit.diskId);
+      if (diskMeta) {
+        const eff = resolveEffectiveDiskStatus(
+          diskMeta.id,
+          diskMeta.group,
+          this.workbenchConfig,
+        );
+        if (eff.status !== 'active') {
+          this.audio?.playAlertBuzz();
+          this.pushStatusLine(
+            `[LOCKED] ${diskMeta.fileName} · ${eff.statusLabel || 'MAINTENANCE'}`,
+          );
+          return;
+        }
+      }
+
       this.pendingBootDiskId = hit.diskId;
       this.flashKey = `disk:${hit.diskId}`;
       this.flashTimer = 0.35;
@@ -325,6 +391,11 @@ export class IdleBiosApp implements DiskApp {
       this.mobilePageIndex,
       this.workDisks,
       this.arcadeDisks,
+      {
+        showWorkTab: this.workbenchConfig.workDisksEnabled && this.workDisks.length > 0,
+        showArcadeTab:
+          this.workbenchConfig.arcadeDisksEnabled && this.arcadeDisks.length > 0,
+      },
     );
 
     ctx.save();
@@ -349,28 +420,32 @@ export class IdleBiosApp implements DiskApp {
       ctx.fillText('* WINTER', 228, 48);
     }
 
-    this.drawButtonBox(
-      ctx,
-      layout.workTabRect,
-      counts.workLabel,
-      this.flashKey === 'tab:work'
-        ? 'flash'
-        : this.mobileTab === 'work'
-          ? 'active'
-          : 'idle',
-      15,
-    );
-    this.drawButtonBox(
-      ctx,
-      layout.arcadeTabRect,
-      counts.arcadeLabel,
-      this.flashKey === 'tab:arcade'
-        ? 'flash'
-        : this.mobileTab === 'arcade'
-          ? 'active'
-          : 'idle',
-      15,
-    );
+    if (layout.showWorkTab) {
+      this.drawButtonBox(
+        ctx,
+        layout.workTabRect,
+        counts.workLabel,
+        this.flashKey === 'tab:work'
+          ? 'flash'
+          : this.mobileTab === 'work'
+            ? 'active'
+            : 'idle',
+        15,
+      );
+    }
+    if (layout.showArcadeTab) {
+      this.drawButtonBox(
+        ctx,
+        layout.arcadeTabRect,
+        counts.arcadeLabel,
+        this.flashKey === 'tab:arcade'
+          ? 'flash'
+          : this.mobileTab === 'arcade'
+            ? 'active'
+            : 'idle',
+        15,
+      );
+    }
 
     // Top divider
     ctx.fillStyle = 'rgba(228, 228, 231, 0.28)';
@@ -447,19 +522,33 @@ export class IdleBiosApp implements DiskApp {
       const subtitleText = `${disk.shortLabel} · ${disk.description}`;
       ctx.fillText(subtitleText, rect.x + 62, rect.y + 36, 386);
 
-      // Right-aligned [BOOT] / BOOTING... phosphor tag
-      const actionText = isBooting ? 'BOOTING..' : '[BOOT]';
+      // Right-aligned [BOOT] / [LOCK] / BOOTING... phosphor tag
+      const eff = resolveEffectiveDiskStatus(
+        disk.id,
+        disk.group,
+        this.workbenchConfig,
+      );
+      const isLocked = eff.status === 'locked';
+      const actionText = isBooting
+        ? 'BOOTING..'
+        : isLocked
+          ? '[LOCK]'
+          : '[BOOT]';
       const tagW = 104;
       const tagH = 34;
       const tagX = rect.x + rect.w - tagW - 12;
       const tagY = rect.y + (rect.h - tagH) / 2;
 
       ctx.strokeStyle =
-        isFlashing || isBooting ? '#09090B' : 'rgba(244, 244, 245, 0.65)';
+        isFlashing || isBooting
+          ? '#09090B'
+          : isLocked
+            ? 'rgba(251, 191, 36, 0.55)'
+            : 'rgba(244, 244, 245, 0.65)';
       ctx.lineWidth = 1.5;
       ctx.strokeRect(tagX, tagY, tagW, tagH);
 
-      ctx.fillStyle = primaryInk;
+      ctx.fillStyle = isLocked && !isFlashing && !isBooting ? '#FBBF24' : primaryInk;
       ctx.font = 'bold 15px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -658,12 +747,24 @@ export class IdleBiosApp implements DiskApp {
     ctx.fillRect(32, 366, CRT_CANVAS_WIDTH - 64, 1.5);
 
     ctx.font = 'bold 15px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#D4D4D8';
-    ctx.fillText('LEFT: 07 ARCADE', 32, 392);
+    const arcadeCountStr = String(this.arcadeDisks.length).padStart(2, '0');
+    const workCountStr = String(this.workDisks.length).padStart(2, '0');
+    if (this.workbenchConfig.workDisksEnabled && this.workDisks.length > 0) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#D4D4D8';
+      ctx.fillText(`LEFT: ${arcadeCountStr} ARCADE`, 32, 392);
 
-    ctx.textAlign = 'right';
-    ctx.fillText('RIGHT: 04 WORK', CRT_CANVAS_WIDTH - 32, 392);
+      ctx.textAlign = 'right';
+      ctx.fillText(`RIGHT: ${workCountStr} WORK`, CRT_CANVAS_WIDTH - 32, 392);
+    } else {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#D4D4D8';
+      ctx.fillText(
+        `ARCADE-ONLY MODE · ${arcadeCountStr} DISKS READY`,
+        CRT_CANVAS_WIDTH / 2,
+        392,
+      );
+    }
 
     // Bottom status / latest dispatch line (clipped neatly inside perimeter frame)
     ctx.textAlign = 'left';

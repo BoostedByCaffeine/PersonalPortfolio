@@ -14,6 +14,7 @@ export type HoverTargetKind =
   | 'lamp'
   | 'figurine'
   | 'usagi'
+  | 'companion'
   | 'keyboard'
   | 'joystick'
   | 'aquaflask'
@@ -43,6 +44,7 @@ export interface RaycastControllerOptions {
   onLampClick: () => void;
   onFigurineClick: () => void;
   onUsagiClick?: () => void;
+  onCompanionClick?: () => void;
   onHardwareClick: () => void;
   onAquaFlaskClick: () => void;
   onCollectibleClick: (collectibleId: CollectibleId) => void;
@@ -419,6 +421,10 @@ export class RaycastController {
           this.opts.onUsagiClick?.();
           return;
         }
+        if (data.interactType === 'companion') {
+          this.opts.onCompanionClick?.();
+          return;
+        }
         if (data.interactType === 'figurine') {
           this.opts.onFigurineClick();
           return;
@@ -470,6 +476,8 @@ export class RaycastController {
       this.opts.onFigurineClick();
     } else if (data.interactType === 'usagi') {
       this.opts.onUsagiClick?.();
+    } else if (data.interactType === 'companion') {
+      this.opts.onCompanionClick?.();
     } else if (
       data.interactType === 'keyboard' ||
       data.interactType === 'joystick'

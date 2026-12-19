@@ -10,6 +10,7 @@ import {
 import type { ProjectItem } from '../data/projects';
 import type { CmsShowcaseLayoutConfig } from '../lib/showcaseLayout';
 import { DEFAULT_SHOWCASE_LAYOUT } from '../lib/showcaseLayout';
+import type { CmsWorkbenchConfig } from '../lib/workbenchConfig';
 import {
   buildStudioMonitorChannels,
   dispatchStudioMonitorActiveChannel,
@@ -32,6 +33,7 @@ interface StudioMonitorSectionProps {
   projects: readonly ProjectItem[];
   onSelect: (project: ProjectItem) => void;
   layoutConfig?: CmsShowcaseLayoutConfig;
+  workbenchConfig?: CmsWorkbenchConfig;
   /** When true (used inside /admin Showcase Studio sandbox), disables hash/scroll-spy side effects. */
   previewMode?: boolean;
 }
@@ -40,13 +42,14 @@ export default function StudioMonitorSection({
   projects,
   onSelect,
   layoutConfig = DEFAULT_SHOWCASE_LAYOUT,
+  workbenchConfig,
   previewMode = false,
 }: StudioMonitorSectionProps) {
   const prefersReducedMotion = useSafeReducedMotion();
 
   const channels = useMemo(
-    () => buildStudioMonitorChannels(projects),
-    [projects],
+    () => buildStudioMonitorChannels(projects, workbenchConfig),
+    [projects, workbenchConfig],
   );
 
   const [activeSlug, setActiveSlug] = useState<string>(

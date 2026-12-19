@@ -15,6 +15,7 @@ import {
   type StudioChannelSlug,
   type StudioMonitorActiveChannelDetail,
 } from '../lib/studioMonitor';
+import type { CmsSiteControlsConfig } from '../lib/siteControls';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import BrandMark from './BrandMark';
 import { EDITORIAL_EASE } from './EditorialReveal';
@@ -101,8 +102,22 @@ function getServerCompressedSnapshot() {
   return false;
 }
 
-export default function SiteHeader() {
+export default function SiteHeader({
+  siteControls,
+}: {
+  siteControls?: CmsSiteControlsConfig;
+}) {
   const prefersReducedMotion = useSafeReducedMotion();
+  const visibleNavLinks = NAV_LINKS.filter((link) => {
+    if (!siteControls) return true;
+    const s = siteControls.sections;
+    if (link.id === 'work' || link.id === 'projects') return s.showSelectedWork;
+    if (link.id === 'design') return s.showDesignEditorial;
+    if (link.id === 'bio') return s.showWorkflow;
+    if (link.id === 'certificates') return s.showCertificates;
+    if (link.id === 'notes') return s.showWorkbenchNotes;
+    return true;
+  });
   const headerRef = useRef<HTMLElement | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [brandHovered, setBrandHovered] = useState(false);
@@ -343,7 +358,7 @@ export default function SiteHeader() {
           aria-label="Primary navigation"
           className="hidden items-center gap-7 md:flex lg:gap-8"
         >
-          {NAV_LINKS.map((link, idx) => {
+          {visibleNavLinks.map((link, idx) => {
             const isActive = activeNavId === link.id;
             return (
               <motion.a
@@ -461,7 +476,7 @@ export default function SiteHeader() {
           >
             <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6">
               <ul className="divide-y divide-[#E4E4E7]/75 dark:divide-[#27272A]/75">
-                {NAV_LINKS.map((link) => {
+                {visibleNavLinks.map((link) => {
                   const isActive = activeNavId === link.id;
                   return (
                     <li key={link.href}>

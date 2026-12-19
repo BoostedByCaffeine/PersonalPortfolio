@@ -6,7 +6,11 @@ import {
   mergeCmsProfile,
   sanitizeProfilePayload,
 } from '@/src/lib/cmsValidation';
+import { mergeCompanionConfig } from '@/src/lib/companionConfig';
 import { mergeShowcaseLayoutConfig } from '@/src/lib/showcaseLayout';
+import { mergeSiteControlsConfig } from '@/src/lib/siteControls';
+import { mergeThemeAndParticlesConfig } from '@/src/lib/themeAndParticles';
+import { mergeWorkbenchConfig } from '@/src/lib/workbenchConfig';
 import {
   getSupabaseDiagnosticHint,
   getSupabaseServerClient,
@@ -120,13 +124,50 @@ export async function PUT(req: NextRequest) {
   }
 
   try {
+    const bodyRec = body as Record<string, unknown>;
+    const existingRes = await supabase
+      .from('portfolio_profile')
+      .select('id, data')
+      .eq('id', 'main')
+      .maybeSingle();
+
+    const existingMerged = existingRes.data?.data
+      ? mergeCmsProfile(existingRes.data.data)
+      : null;
+
+    // Preserve sibling studio config blocks when a legacy Bio/Avatar PUT omits them
+    const nextData = {
+      ...sanitized.data,
+      showcaseLayout:
+        bodyRec.showcaseLayout !== undefined
+          ? sanitized.data.showcaseLayout
+          : (existingMerged?.showcaseLayout ?? sanitized.data.showcaseLayout),
+      workbench:
+        bodyRec.workbench !== undefined
+          ? sanitized.data.workbench
+          : (existingMerged?.workbench ?? sanitized.data.workbench),
+      themeAndParticles:
+        bodyRec.themeAndParticles !== undefined
+          ? sanitized.data.themeAndParticles
+          : (existingMerged?.themeAndParticles ??
+            sanitized.data.themeAndParticles),
+      companion:
+        bodyRec.companion !== undefined
+          ? sanitized.data.companion
+          : (existingMerged?.companion ?? sanitized.data.companion),
+      siteControls:
+        bodyRec.siteControls !== undefined
+          ? sanitized.data.siteControls
+          : (existingMerged?.siteControls ?? sanitized.data.siteControls),
+    };
+
     const now = new Date().toISOString();
     const { data, error } = await supabase
       .from('portfolio_profile')
       .upsert(
         {
           id: 'main',
-          data: sanitized.data,
+          data: nextData,
           updated_at: now,
         },
         { onConflict: 'id' },
@@ -200,15 +241,33 @@ export async function PATCH(req: NextRequest) {
   }
 
   const patch = body as Record<string, unknown>;
-  if (
-    !patch.showcaseLayout ||
-    typeof patch.showcaseLayout !== 'object' ||
-    Array.isArray(patch.showcaseLayout)
-  ) {
+  const patchableKeys = [
+    'showcaseLayout',
+    'workbench',
+    'themeAndParticles',
+    'companion',
+    'siteControls',
+  ] as const;
+
+  const presentKeys = patchableKeys.filter((key) => patch[key] !== undefined);
+  if (presentKeys.length === 0) {
     return NextResponse.json(
-      { error: 'Provide a valid showcaseLayout object to update.' },
+      {
+        error:
+          'Provide at least one studio config block (showcaseLayout, workbench, themeAndParticles, companion, or siteControls).',
+      },
       { status: 400, headers: NO_STORE_HEADERS },
     );
+  }
+
+  for (const key of presentKeys) {
+    const value = patch[key];
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return NextResponse.json(
+        { error: `Invalid "${key}" configuration object.` },
+        { status: 400, headers: NO_STORE_HEADERS },
+      );
+    }
   }
 
   const supabase = getSupabaseServerClient();
@@ -248,10 +307,32 @@ export async function PATCH(req: NextRequest) {
 
     const nextProfile = {
       ...baseProfile,
-      showcaseLayout: mergeShowcaseLayoutConfig(
-        patch.showcaseLayout,
-        baseProfile.showcaseLayout,
-      ),
+      showcaseLayout:
+        patch.showcaseLayout !== undefined
+          ? mergeShowcaseLayoutConfig(
+              patch.showcaseLayout,
+              baseProfile.showcaseLayout,
+            )
+          : baseProfile.showcaseLayout,
+      workbench:
+        patch.workbench !== undefined
+          ? mergeWorkbenchConfig(patch.workbench, baseProfile.workbench)
+          : baseProfile.workbench,
+      themeAndParticles:
+        patch.themeAndParticles !== undefined
+          ? mergeThemeAndParticlesConfig(
+              patch.themeAndParticles,
+              baseProfile.themeAndParticles,
+            )
+          : baseProfile.themeAndParticles,
+      companion:
+        patch.companion !== undefined
+          ? mergeCompanionConfig(patch.companion, baseProfile.companion)
+          : baseProfile.companion,
+      siteControls:
+        patch.siteControls !== undefined
+          ? mergeSiteControlsConfig(patch.siteControls, baseProfile.siteControls)
+          : baseProfile.siteControls,
     };
 
     const now = new Date().toISOString();

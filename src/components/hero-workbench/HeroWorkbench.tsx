@@ -25,6 +25,13 @@ import {
 } from '../../lib/drawerNavigation';
 import { PROJECTS, type ProjectItem } from '../../data/projects';
 import { useSafeReducedMotion } from '../../lib/useSafeReducedMotion';
+import type { CmsCompanionConfig } from '../../lib/companionConfig';
+import {
+  DEFAULT_WORKBENCH_CONFIG,
+  getVisibleDisksForGroup,
+  isDiskBootable,
+  type CmsWorkbenchConfig,
+} from '../../lib/workbenchConfig';
 import {
   CRT_CANVAS_HEIGHT,
   CRT_CANVAS_WIDTH,
@@ -65,10 +72,14 @@ function readDocumentDarkTheme(): boolean {
 
 export interface HeroWorkbenchProps {
   projects?: readonly ProjectItem[];
+  workbenchConfig?: CmsWorkbenchConfig;
+  companionConfig?: CmsCompanionConfig;
 }
 
 export default function HeroWorkbench({
   projects = PROJECTS,
+  workbenchConfig = DEFAULT_WORKBENCH_CONFIG,
+  companionConfig,
 }: HeroWorkbenchProps) {
   const prefersReducedMotion = useSafeReducedMotion();
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -103,7 +114,23 @@ export default function HeroWorkbench({
   const [hasTriggeredAdmin, setHasTriggeredAdmin] = useState(false);
   const adminModalOpenRef = useRef(false);
 
-  const workDisks = useMemo(() => getDisksByGroup('work'), []);
+  const workDisks = useMemo(
+    () =>
+      getVisibleDisksForGroup(
+        getDisksByGroup('work'),
+        'work',
+        workbenchConfig,
+      ).filter((d) => isDiskBootable(d.id, 'work', workbenchConfig)),
+    [workbenchConfig],
+  );
+  const workbenchConfigRef = useRef(workbenchConfig);
+  const companionConfigRef = useRef(companionConfig);
+  useEffect(() => {
+    workbenchConfigRef.current = workbenchConfig;
+  }, [workbenchConfig]);
+  useEffect(() => {
+    companionConfigRef.current = companionConfig;
+  }, [companionConfig]);
   const activeDisk = useMemo(() => getDiskById(activeDiskId), [activeDiskId]);
   const liveProjectBySlug = useMemo(
     () => new Map(projects.map((project) => [project.slug, project])),
@@ -158,6 +185,8 @@ export default function HeroWorkbench({
         initialMood,
         prefersReducedMotion: reducedMotionRef.current,
         mobileMode: initialMobile,
+        workbenchConfig: workbenchConfigRef.current,
+        companionConfig: companionConfigRef.current,
         callbacks: {
           onModeChange: (nextMode, nextDiskId) => {
             setMode(nextMode);

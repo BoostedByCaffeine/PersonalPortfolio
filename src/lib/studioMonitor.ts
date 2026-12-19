@@ -1,5 +1,9 @@
 import type { DiskId } from '../components/hero-workbench/data/diskManifest';
 import type { ProjectItem } from '../data/projects';
+import {
+  isDiskBootable,
+  type CmsWorkbenchConfig,
+} from './workbenchConfig';
 
 export type StudioChannelGroup = 'client-flagship' | 'hobbyist-lab';
 export type StudioMonitorViewMode = 'overview' | 'specs';
@@ -249,16 +253,20 @@ export interface DynamicStudioMonitorChannel {
 
 const DISK_FILE_BY_ID: Partial<Record<DiskId, string>> = {
   'bloomhub-pos': 'BLOOMHUB_POS.DSK',
+  kuryentipid: 'KURYENTIPID.DSK',
   'klasik-3d': 'KLASIK_3D.DSK',
   'lilo-garden': 'LILO_GARDEN.DSK',
   'aseet-view': 'ASEET_VIEW.DSK',
+  'brewing-bad': 'BREWING_BAD.DSK',
 };
 
 const VALID_WORK_DISK_IDS: ReadonlySet<string> = new Set([
   'bloomhub-pos',
+  'kuryentipid',
   'klasik-3d',
   'lilo-garden',
   'aseet-view',
+  'brewing-bad',
 ]);
 
 const DYNAMIC_SCREEN_TAB_LABELS_BY_SLUG: Record<string, readonly string[]> = {
@@ -284,6 +292,7 @@ const DYNAMIC_SCREEN_TAB_LABELS_BY_SLUG: Record<string, readonly string[]> = {
  */
 export function buildStudioMonitorChannels(
   projects: readonly ProjectItem[],
+  workbenchConfig?: CmsWorkbenchConfig,
 ): DynamicStudioMonitorChannel[] {
   const monitorProjects = projects.filter(
     (p) => p.tier === 'major' || p.tier === 'hobbyist',
@@ -305,6 +314,15 @@ export function buildStudioMonitorChannels(
         project.crtDiskId && VALID_WORK_DISK_IDS.has(project.crtDiskId)
           ? (project.crtDiskId as DiskId)
           : null;
+    }
+
+    // Automatically hide CRT cross-link button when Work Disks are disabled or disk is locked/hidden
+    if (
+      heroDiskId &&
+      workbenchConfig &&
+      !isDiskBootable(heroDiskId, 'work', workbenchConfig)
+    ) {
+      heroDiskId = null;
     }
 
     const diskFileName = heroDiskId

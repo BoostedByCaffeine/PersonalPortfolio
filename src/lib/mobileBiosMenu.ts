@@ -50,6 +50,8 @@ export interface MobileBiosCanvasRowBox {
 }
 
 export interface MobileBiosCanvasLayout {
+  showWorkTab: boolean;
+  showArcadeTab: boolean;
   workTabRect: CanvasHitRect;
   arcadeTabRect: CanvasHitRect;
   rows: readonly MobileBiosCanvasRowBox[];
@@ -167,8 +169,22 @@ export function getMobileBiosCanvasLayout(
   pageIndex: number,
   workDisks: readonly DiskManifestItem[],
   arcadeDisks: readonly DiskManifestItem[],
+  options?: { showWorkTab?: boolean; showArcadeTab?: boolean },
 ): MobileBiosCanvasLayout {
-  const slice = getMobileBiosPageSlice(tab, pageIndex, workDisks, arcadeDisks);
+  const showWorkTab = options?.showWorkTab ?? workDisks.length > 0;
+  const showArcadeTab = options?.showArcadeTab ?? arcadeDisks.length > 0;
+  const effectiveTab: DiskGroup =
+    tab === 'work' && !showWorkTab && showArcadeTab
+      ? 'arcade'
+      : tab === 'arcade' && !showArcadeTab && showWorkTab
+        ? 'work'
+        : tab;
+  const slice = getMobileBiosPageSlice(
+    effectiveTab,
+    pageIndex,
+    workDisks,
+    arcadeDisks,
+  );
   const rowStartY = 122;
   const rowHeight = 61;
   const rowStep = 67;
@@ -186,6 +202,8 @@ export function getMobileBiosCanvasLayout(
   }));
 
   return {
+    showWorkTab,
+    showArcadeTab,
     workTabRect: MOBILE_BIOS_WORK_TAB_RECT,
     arcadeTabRect: MOBILE_BIOS_ARCADE_TAB_RECT,
     rows,
@@ -215,10 +233,10 @@ export function hitTestMobileBiosCanvas(
 ): MobileBiosHitTarget | null {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
 
-  if (pointInRect(x, y, layout.workTabRect)) {
+  if (layout.showWorkTab && pointInRect(x, y, layout.workTabRect)) {
     return { kind: 'tab', tab: 'work' };
   }
-  if (pointInRect(x, y, layout.arcadeTabRect)) {
+  if (layout.showArcadeTab && pointInRect(x, y, layout.arcadeTabRect)) {
     return { kind: 'tab', tab: 'arcade' };
   }
 

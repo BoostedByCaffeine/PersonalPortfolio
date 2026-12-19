@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminSession } from '@/src/lib/adminSessionServer';
 import {
+  CMS_GLB_UPLOAD_MAX_BYTES,
   CMS_UPLOAD_MAX_BYTES,
   PORTFOLIO_MEDIA_BUCKET,
   sanitizeUploadFolder,
@@ -61,9 +62,17 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (rawFile.size > CMS_UPLOAD_MAX_BYTES) {
+  const folder = sanitizeUploadFolder(formData.get('folder'));
+  const allowGlb = folder === 'companion-models';
+  const maxBytes = allowGlb ? CMS_GLB_UPLOAD_MAX_BYTES : CMS_UPLOAD_MAX_BYTES;
+
+  if (rawFile.size > maxBytes) {
     return NextResponse.json(
-      { error: 'File exceeds the 5 MB upload limit.' },
+      {
+        error: allowGlb
+          ? 'GLB model exceeds the 10 MB upload limit.'
+          : 'File exceeds the 5 MB upload limit.',
+      },
       { status: 413, headers: NO_STORE_HEADERS },
     );
   }
@@ -74,6 +83,7 @@ export async function POST(req: NextRequest) {
     mimeType: rawFile.type || '',
     size: rawFile.size,
     bytes,
+    allowGlb,
   });
 
   if (!validation.ok) {
@@ -83,7 +93,6 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const folder = sanitizeUploadFolder(formData.get('folder'));
   const objectPath = `${folder}/${Date.now()}-${randomUUID().slice(0, 8)}-${validation.file.safeBaseName}.${validation.file.extension}`;
 
   try {

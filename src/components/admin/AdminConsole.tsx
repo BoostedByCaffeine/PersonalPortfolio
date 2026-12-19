@@ -4,8 +4,11 @@ import {
   ArrowRight,
   ArrowUpRight,
   Award,
+  Bot,
   Check,
+  Clock,
   Database,
+  Disc3,
   Eye,
   EyeOff,
   FolderKanban,
@@ -14,9 +17,11 @@ import {
   Loader2,
   LogOut,
   MessageSquareText,
+  Palette,
   RefreshCw,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   UserRound,
@@ -53,11 +58,16 @@ import {
   AdminSyncProgressBar,
   AdminTabStage,
 } from './AdminMotionPrimitives';
+import AiAutomationEditor from './AiAutomationEditor';
 import BioAvatarEditor from './BioAvatarEditor';
 import CertificatesEditor from './CertificatesEditor';
+import CompanionStudioEditor from './CompanionStudioEditor';
 import CurrentWorkEditor from './CurrentWorkEditor';
 import ProjectsEditorialEditor from './ProjectsEditorialEditor';
 import ShowcaseStudioEditor from './ShowcaseStudioEditor';
+import SiteControlsEditor from './SiteControlsEditor';
+import ThemeParticlesEditor from './ThemeParticlesEditor';
+import WorkbenchGamesEditor from './WorkbenchGamesEditor';
 
 export interface AdminConfigDiagnostics {
   readonly adminAuthConfigured: boolean;
@@ -79,6 +89,11 @@ export interface AdminConsoleProps {
 type AdminTabId =
   | 'overview'
   | 'showcase'
+  | 'workbench'
+  | 'theme'
+  | 'companion'
+  | 'ai-jobs'
+  | 'site-controls'
   | 'notes'
   | 'bio'
   | 'projects'
@@ -94,12 +109,17 @@ const NAV_ITEMS: readonly {
   readonly badge?: string;
 }[] = [
   { id: 'overview', index: '00', label: 'Overview' },
-  { id: 'showcase', index: '01', label: 'Showcase Studio', badge: 'NEW' },
-  { id: 'notes', index: '02', label: 'Notes Moderation', badge: 'LIVE' },
-  { id: 'bio', index: '03', label: 'Bio & Avatar', badge: 'LIVE' },
-  { id: 'projects', index: '04', label: 'Projects & Editorial', badge: 'LIVE' },
-  { id: 'current-work', index: '05', label: 'Current Work', badge: 'WIP' },
-  { id: 'certificates', index: '06', label: 'Certificates', badge: 'LIVE' },
+  { id: 'showcase', index: '01', label: 'Showcase Studio' },
+  { id: 'workbench', index: '02', label: 'CRT & Games', badge: '13' },
+  { id: 'theme', index: '03', label: 'Theme & Particles', badge: 'NEW' },
+  { id: 'companion', index: '04', label: '3D AI Companion', badge: 'AI' },
+  { id: 'ai-jobs', index: '05', label: 'AI Jobs & Cron', badge: 'CRON' },
+  { id: 'site-controls', index: '06', label: 'Site Controls' },
+  { id: 'notes', index: '07', label: 'Notes Moderation', badge: 'LIVE' },
+  { id: 'bio', index: '08', label: 'Bio & Avatar', badge: 'LIVE' },
+  { id: 'projects', index: '09', label: 'Projects & Editorial', badge: 'LIVE' },
+  { id: 'current-work', index: '10', label: 'Current Work', badge: 'WIP' },
+  { id: 'certificates', index: '11', label: 'Certificates', badge: 'LIVE' },
 ];
 
 function renderNavIcon(id: AdminTabId) {
@@ -108,6 +128,16 @@ function renderNavIcon(id: AdminTabId) {
       return <LayoutDashboard className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
     case 'showcase':
       return <LayoutPanelTop className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
+    case 'workbench':
+      return <Disc3 className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
+    case 'theme':
+      return <Palette className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
+    case 'companion':
+      return <Bot className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
+    case 'ai-jobs':
+      return <Clock className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
+    case 'site-controls':
+      return <SlidersHorizontal className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
     case 'bio':
       return <UserRound className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
     case 'projects':
@@ -1092,6 +1122,36 @@ export default function AdminConsole({
                 </div>
               )}
             </div>
+          ) : activeTab === 'workbench' ? (
+            <WorkbenchGamesEditor
+              profile={cms.profile}
+              supabaseConfigured={diagnostics.supabaseConfigured}
+              onProfileSaved={handleProfileSaved}
+              onAuthExpired={handleAuthExpired}
+            />
+          ) : activeTab === 'theme' ? (
+            <ThemeParticlesEditor
+              profile={cms.profile}
+              supabaseConfigured={diagnostics.supabaseConfigured}
+              onProfileSaved={handleProfileSaved}
+              onAuthExpired={handleAuthExpired}
+            />
+          ) : activeTab === 'companion' ? (
+            <CompanionStudioEditor
+              profile={cms.profile}
+              supabaseConfigured={diagnostics.supabaseConfigured}
+              onProfileSaved={handleProfileSaved}
+              onAuthExpired={handleAuthExpired}
+            />
+          ) : activeTab === 'ai-jobs' ? (
+            <AiAutomationEditor onAuthExpired={handleAuthExpired} />
+          ) : activeTab === 'site-controls' ? (
+            <SiteControlsEditor
+              profile={cms.profile}
+              supabaseConfigured={diagnostics.supabaseConfigured}
+              onProfileSaved={handleProfileSaved}
+              onAuthExpired={handleAuthExpired}
+            />
           ) : activeTab === 'bio' ? (
             <BioAvatarEditor
               key={cms.profileExistsInDb ? 'profile-live' : 'profile-fallback'}

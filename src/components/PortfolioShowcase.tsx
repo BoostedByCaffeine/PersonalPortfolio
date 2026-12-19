@@ -11,6 +11,8 @@ import {
 import { getAdjacentProjects, getProjectBySlug } from '../lib/portfolio';
 import type {
   CmsShowcaseLayoutConfig,
+  CmsSiteControlsConfig,
+  CmsWorkbenchConfig,
   CurrentWorkItem,
 } from '../lib/cmsTypes';
 import { DEFAULT_SHOWCASE_LAYOUT } from '../lib/showcaseLayout';
@@ -43,12 +45,16 @@ interface PortfolioShowcaseProps {
   projects?: readonly ProjectItem[];
   currentWork?: readonly CurrentWorkItem[];
   showcaseLayout?: CmsShowcaseLayoutConfig;
+  workbenchConfig?: CmsWorkbenchConfig;
+  siteControls?: CmsSiteControlsConfig;
 }
 
 export default function PortfolioShowcase({
   projects = PROJECTS,
   currentWork = [],
   showcaseLayout = DEFAULT_SHOWCASE_LAYOUT,
+  workbenchConfig,
+  siteControls,
 }: PortfolioShowcaseProps) {
   const [hasOpenedDrawer, setHasOpenedDrawer] = useState(false);
   const rawSearch = useSyncExternalStore(
@@ -92,24 +98,35 @@ export default function PortfolioShowcase({
     syncProjectDrawerUrl(null, 'replace');
   }, []);
 
+  const showSelectedWork = siteControls?.sections.showSelectedWork ?? true;
+  const showCurrentlyBuilding =
+    siteControls?.sections.showCurrentlyBuilding ?? true;
+  const showDesignEditorial =
+    siteControls?.sections.showDesignEditorial ?? true;
+
   return (
     <>
       {/* 02. Selected Work — Owner-Configurable Showcase Engine */}
-      <StudioMonitorSection
-        projects={projects}
-        layoutConfig={showcaseLayout}
-        onSelect={handleSelectProject}
-      />
+      {showSelectedWork && (
+        <StudioMonitorSection
+          projects={projects}
+          layoutConfig={showcaseLayout}
+          workbenchConfig={workbenchConfig}
+          onSelect={handleSelectProject}
+        />
+      )}
 
-      {/* In the Workshop — Auto-hides completely when no visible builds exist */}
-      <CurrentlyBuildingSection items={currentWork} />
+      {/* In the Workshop — Auto-hides completely when no visible builds exist or disabled */}
+      {showCurrentlyBuilding && <CurrentlyBuildingSection items={currentWork} />}
 
       {/* 03. Design & Editorial — Owner-Configurable Showcase Engine */}
-      <DesignEditorialSection
-        projects={projects}
-        layoutConfig={showcaseLayout}
-        onSelect={handleSelectProject}
-      />
+      {showDesignEditorial && (
+        <DesignEditorialSection
+          projects={projects}
+          layoutConfig={showcaseLayout}
+          onSelect={handleSelectProject}
+        />
+      )}
 
       {/* Unified Client-Side Slide-Over Case Study, Spread Viewer & Prototype Drawer (Lazy-Loaded on Demand) */}
       {(hasOpenedDrawer || activeProject !== null) && (

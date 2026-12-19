@@ -191,7 +191,7 @@ test('KuryenTipid leads Hobbyist Lab with theme-aware banners, 10 curated clean 
   assert.equal(kuryen.tier, 'hobbyist');
   assert.equal(kuryen.index, '01');
   assert.equal(kuryen.iconType, 'zap');
-  assert.equal(kuryen.crtDiskId, null);
+  assert.equal(kuryen.crtDiskId, 'kuryentipid');
   assert.equal(
     kuryen.repoUrl,
     'https://github.com/BoostedByCaffeine/KuryenTipid-.git',

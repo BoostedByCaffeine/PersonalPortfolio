@@ -73,8 +73,9 @@ test('STUDIO_MONITOR_CHANNELS unifies 1 client flagship and 3 hobbyist lab chann
   assert.equal(getStudioChannelBySlug('unknown').slug, 'bloomhub');
   assert.equal(
     DISK_MANIFEST.filter((d) => d.group === 'work').length,
-    STUDIO_MONITOR_CHANNELS.length,
+    6,
   );
+  assert.ok(STUDIO_MONITOR_CHANNELS.every((c) => DISK_MANIFEST.some((d) => d.id === c.heroDiskId)));
 });
 
 test('cycleStudioChannel, toggleStudioViewMode, and resolveChannelFromHash handle wrap-around and #work / #projects anchors', () => {
@@ -101,7 +102,7 @@ test('cycleStudioChannel, toggleStudioViewMode, and resolveChannelFromHash handl
   const kuryenChannel = dynamicChannels[1];
   assert.equal(kuryenChannel.channelNumber, '02');
   assert.equal(kuryenChannel.group, 'hobbyist-lab');
-  assert.equal(kuryenChannel.heroDiskId, null);
+  assert.equal(kuryenChannel.heroDiskId, 'kuryentipid');
   assert.equal(kuryenChannel.screenTabLabels.length, 11);
   assert.equal(kuryenChannel.screenTabLabels[0], 'Showcase');
 });

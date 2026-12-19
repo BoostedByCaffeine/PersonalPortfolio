@@ -1,10 +1,21 @@
 import type { CertificateItem } from '../data/certificates';
 import type { ContactLinkItem, SkillItem, ToolItem } from '../data/profile';
 import type { ProjectItem } from '../data/projects';
+import type { CmsCompanionConfig } from './companionConfig';
 import type { CmsShowcaseLayoutConfig } from './showcaseLayout';
+import type { CmsSiteControlsConfig } from './siteControls';
+import type { CmsThemeAndParticlesConfig } from './themeAndParticles';
+import type { CmsWorkbenchConfig } from './workbenchConfig';
 
 export type {
+  CmsCompanionConfig,
   CmsShowcaseLayoutConfig,
+  CmsSiteControlsConfig,
+  CmsThemeAndParticlesConfig,
+  CmsWorkbenchConfig,
+};
+
+export type {
   DesignEditorialLayoutId,
   SelectedWorkLayoutId,
   ShowcaseFrameStyle,
@@ -47,6 +58,10 @@ export interface CmsProfileData {
   portraitAlt: string;
   avatar: CmsAvatarConfig;
   showcaseLayout: CmsShowcaseLayoutConfig;
+  workbench: CmsWorkbenchConfig;
+  themeAndParticles: CmsThemeAndParticlesConfig;
+  companion: CmsCompanionConfig;
+  siteControls: CmsSiteControlsConfig;
   skills: SkillItem[];
   tools: ToolItem[];
   contactLinks: ContactLinkItem[];

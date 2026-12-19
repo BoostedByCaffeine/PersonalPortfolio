@@ -38,6 +38,19 @@ import {
   type MechanicalKeyboardRig,
   type MiniJoystickRig,
 } from './DeskProps';
+import {
+  DEFAULT_COMPANION_CONFIG,
+  type CmsCompanionConfig,
+} from '../../../lib/companionConfig';
+import {
+  buildCompanionRobot,
+  type CompanionRigHandle,
+} from '../../companion/RobotModelFactory';
+import {
+  DEFAULT_WORKBENCH_CONFIG,
+  resolveEffectiveDiskStatus,
+  type CmsWorkbenchConfig,
+} from '../../../lib/workbenchConfig';
 import { buildStudioRoomArchitecture } from './DeskRoom';
 import { buildMcDonaldsUsagiReplica } from './McDonaldsUsagiReplica';
 
@@ -59,6 +72,7 @@ export interface WallFrameRigEntry {
 
 export interface DeskRig {
   root: THREE.Group;
+  trayGroup: THREE.Group;
   crtScreenMesh: THREE.Mesh;
   crtMonitorCollider: THREE.Mesh;
   crtFocusTarget: THREE.Vector3;
@@ -72,6 +86,7 @@ export interface DeskRig {
   figurineRestY: number;
   usagiGroup: THREE.Group;
   usagiRestY: number;
+  companionRig: CompanionRigHandle | null;
   keyboard: MechanicalKeyboardRig;
   joystick: MiniJoystickRig;
   aquaFlask: AquaFlaskRig;
@@ -126,6 +141,7 @@ function createContactShadowTexture(): THREE.CanvasTexture {
 function createFloppyLabelTexture(
   disk: DiskManifestItem,
   maxAnisotropy: number,
+  lockedLabel?: string,
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 768;
@@ -176,11 +192,15 @@ function createFloppyLabelTexture(
     ctx.fillRect(14, 196, 228, 1.5);
 
     // Bottom technical footer
-    ctx.fillStyle = '#3F3F46';
+    ctx.fillStyle = lockedLabel ? '#B45309' : '#3F3F46';
     ctx.font = 'bold 13px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillText('HD 1.44MB · 3.5" STUDIO', 14, 212);
-    ctx.fillStyle = '#09090B';
-    ctx.fillText('CLICK TO INSERT', 14, 232);
+    ctx.fillText(
+      lockedLabel ? `LOCKED · ${lockedLabel.slice(0, 14)}` : 'HD 1.44MB · 3.5" STUDIO',
+      14,
+      212,
+    );
+    ctx.fillStyle = lockedLabel ? '#92400E' : '#09090B';
+    ctx.fillText(lockedLabel ? 'TEASER / WIP ONLY' : 'CLICK TO INSERT', 14, 232);
   }
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -291,6 +311,8 @@ export function buildDeskRig(
   crtMaterial: THREE.ShaderMaterial,
   enableShadows: boolean,
   maxAnisotropy = 2,
+  workbenchConfig: CmsWorkbenchConfig = DEFAULT_WORKBENCH_CONFIG,
+  companionConfig: CmsCompanionConfig = DEFAULT_COMPANION_CONFIG,
 ): DeskRig {
   const root = new THREE.Group();
   const geometries: THREE.BufferGeometry[] = [];
@@ -655,14 +677,14 @@ export function buildDeskRig(
   );
 
   // =========================================================================
-  // 4. RIGHT-HAND DISK TRAY & ALL 8 PHYSICAL 3.5" FLOPPY DISKS
+  // 4. RIGHT-HAND DISK TRAY (6 WORK DISKS) & ALL 13 PHYSICAL 3.5" FLOPPY DISKS
   // =========================================================================
   const trayGroup = new THREE.Group();
-  trayGroup.position.set(1.65, 0, 0.35);
+  trayGroup.position.set(1.65, 0, 0.34);
   trayGroup.rotation.y = -0.22;
 
   const trayFloor = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.46, 0.025, 0.68)),
+    trackGeo(new THREE.BoxGeometry(0.46, 0.025, 0.78)),
     darkMetalMat,
   );
   trayFloor.position.set(0, 0.0125, 0);
@@ -671,14 +693,14 @@ export function buildDeskRig(
   trayGroup.add(trayFloor);
 
   const trayLeftWall = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.025, 0.13, 0.68)),
+    trackGeo(new THREE.BoxGeometry(0.025, 0.13, 0.78)),
     darkMetalMat,
   );
   trayLeftWall.position.set(-0.22, 0.07, 0);
   trayGroup.add(trayLeftWall);
 
   const trayRightWall = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.025, 0.13, 0.68)),
+    trackGeo(new THREE.BoxGeometry(0.025, 0.13, 0.78)),
     darkMetalMat,
   );
   trayRightWall.position.set(0.22, 0.07, 0);
@@ -688,11 +710,20 @@ export function buildDeskRig(
     trackGeo(new THREE.BoxGeometry(0.46, 0.16, 0.025)),
     darkMetalMat,
   );
-  trayBackWall.position.set(0, 0.085, -0.33);
+  trayBackWall.position.set(0, 0.085, -0.38);
   trayGroup.add(trayBackWall);
 
+  // Parent tray contact shadow inside trayGroup so Arcade-Only Mode hides both cleanly
+  const trayShadowDecal = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(0.66, 0.94)),
+    shadowDecalMat,
+  );
+  trayShadowDecal.rotation.x = -Math.PI / 2;
+  trayShadowDecal.position.set(0, 0.002, 0);
+  trayGroup.add(trayShadowDecal);
+
+  trayGroup.visible = workbenchConfig.workDisksEnabled;
   root.add(trayGroup);
-  addContactShadow(1.65, 0.35, 0.64, 0.84);
 
   // Shared chamfered floppy disk sub-geometries (low draw-call footprint)
   const diskShellGeo = trackGeo(new RoundedBoxGeometry(0.36, 0.38, 0.024, 2, 0.004));
@@ -703,6 +734,10 @@ export function buildDeskRig(
   const diskEntries = new Map<DiskId, DiskRigEntry>();
 
   for (const disk of DISK_MANIFEST) {
+    const eff = resolveEffectiveDiskStatus(disk.id, disk.group, workbenchConfig);
+    const isHidden = eff.status === 'hidden';
+    const isLocked = eff.status === 'locked';
+
     const group = new THREE.Group();
     group.position.set(
       disk.restPosition.x,
@@ -714,12 +749,17 @@ export function buildDeskRig(
       disk.restRotation.y,
       disk.restRotation.z,
     );
+    group.visible = !isHidden;
 
     const shellMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: disk.group === 'work' ? '#1A1A1E' : '#16161A',
-        roughness: 0.44,
-        metalness: 0.14,
+        color: isLocked
+          ? '#322E2A'
+          : disk.group === 'work'
+            ? '#1A1A1E'
+            : '#16161A',
+        roughness: isLocked ? 0.68 : 0.44,
+        metalness: isLocked ? 0.06 : 0.14,
       }),
     );
 
@@ -734,7 +774,13 @@ export function buildDeskRig(
     group.add(shutterMesh);
 
     // Crisp procedural typographic label on front face (+Z)
-    const labelTex = trackTex(createFloppyLabelTexture(disk, maxAnisotropy));
+    const labelTex = trackTex(
+      createFloppyLabelTexture(
+        disk,
+        maxAnisotropy,
+        isLocked ? eff.statusLabel : undefined,
+      ),
+    );
     const labelMat = trackMat(
       new THREE.MeshStandardMaterial({
         map: labelTex,
@@ -749,7 +795,7 @@ export function buildDeskRig(
     // Thin top edge color/monochrome identifier strip so upright tray disks read cleanly
     const stripMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: disk.accentColor,
+        color: isLocked ? '#F59E0B' : disk.accentColor,
         roughness: 0.5,
         metalness: 0.1,
       }),
@@ -758,18 +804,22 @@ export function buildDeskRig(
     stripMesh.position.set(0, 0.184, 0);
     group.add(stripMesh);
 
-    tagInteractiveTree(
-      group,
-      {
-        interactType: 'disk',
-        diskId: disk.id,
-        title: disk.title,
-        description: disk.description,
-      },
-      interactiveMeshes,
-      invisibleColliderMat,
-      trackGeo,
-    );
+    if (!isHidden) {
+      tagInteractiveTree(
+        group,
+        {
+          interactType: 'disk',
+          diskId: disk.id,
+          title: isLocked ? `${disk.title} [LOCKED]` : disk.title,
+          description: isLocked
+            ? `${eff.statusLabel || 'Maintenance / WIP teaser'}`
+            : disk.description,
+        },
+        interactiveMeshes,
+        invisibleColliderMat,
+        trackGeo,
+      );
+    }
 
     root.add(group);
 
@@ -1117,6 +1167,48 @@ export function buildDeskRig(
   );
   root.add(usagiCollectible.group);
 
+  // Synced 3D AI Companion (WALL-E Scout / EVE Pod / CRT Buddy / Servo Drone / Custom .GLB)
+  let companionRig: CompanionRigHandle | null = null;
+  if (companionConfig.enabled && companionConfig.showOnWorkbench) {
+    companionRig = buildCompanionRobot(
+      companionConfig.modelId,
+      companionConfig.colors,
+      {
+        enableShadows,
+        customGlbUrl: companionConfig.customGlbUrl,
+      },
+    );
+    const companionMount = new THREE.Group();
+    companionMount.position.set(-1.04, 0, 0.28);
+    companionMount.rotation.y = 0.28;
+
+    const pad = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.20, 0.215, 0.018, 26)),
+      darkMetalMat,
+    );
+    pad.position.y = 0.009;
+    pad.receiveShadow = enableShadows;
+    companionMount.add(pad);
+
+    companionRig.group.position.set(0, 0.018, 0);
+    companionRig.group.scale.setScalar(0.92);
+    companionMount.add(companionRig.group);
+
+    tagInteractiveTree(
+      companionMount,
+      {
+        interactType: 'companion',
+        title: `${companionConfig.botName} · AI Guide`,
+        description: 'Click to chat · Smart FAQ & live portfolio Q&A',
+      },
+      interactiveMeshes,
+      invisibleColliderMat,
+      trackGeo,
+    );
+    root.add(companionMount);
+    addContactShadow(-1.04, 0.28, 0.46, 0.46);
+  }
+
   // Prop groups eligible for exact mobile camera-frustum culling (never hides CRT or visible props)
   const mobileCullableObjects: THREE.Object3D[] = [
     driveGroup,
@@ -1146,6 +1238,7 @@ export function buildDeskRig(
 
   return {
     root,
+    trayGroup,
     crtScreenMesh,
     crtMonitorCollider,
     crtFocusTarget,
@@ -1159,6 +1252,7 @@ export function buildDeskRig(
     figurineRestY,
     usagiGroup: usagiCollectible.group,
     usagiRestY,
+    companionRig,
     keyboard,
     joystick,
     aquaFlask,
@@ -1170,6 +1264,7 @@ export function buildDeskRig(
     interactiveMeshes,
     mobileCullableObjects,
     dispose() {
+      companionRig?.dispose();
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
       for (const t of textures) t.dispose();

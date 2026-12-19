@@ -543,7 +543,7 @@ export const PROJECTS: ProjectItem[] = [
     ],
     liveStatusLabel: 'Active Dev · v2.0',
     repoUrl: 'https://github.com/BoostedByCaffeine/KuryenTipid-.git',
-    crtDiskId: null,
+    crtDiskId: 'kuryentipid',
   },
   {
     id: 'project-klasik-3d',

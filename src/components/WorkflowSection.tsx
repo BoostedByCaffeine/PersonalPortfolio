@@ -522,31 +522,33 @@ export default function WorkflowSection({
         </div>
 
         {/* Lower Full-Width Embedded Band: Live GitHub Profile & Dynamic Contribution Matrix */}
-        <div
-          id="bio-step-05"
-          data-workflow-step="05"
-          className="mt-16 scroll-mt-28 pt-12 sm:mt-20"
-        >
-          <EditorialReveal variant="hairline" className="mb-10" />
-          <div className="mb-6 flex flex-col gap-1.5 sm:flex-row sm:items-baseline sm:justify-between">
-            <div className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-              05 · GitHub Profile &amp; Contributions
+        {(profile.siteControls?.sections.showGitHubActivity ?? true) ? (
+          <div
+            id="bio-step-05"
+            data-workflow-step="05"
+            className="mt-16 scroll-mt-28 pt-12 sm:mt-20"
+          >
+            <EditorialReveal variant="hairline" className="mb-10" />
+            <div className="mb-6 flex flex-col gap-1.5 sm:flex-row sm:items-baseline sm:justify-between">
+              <div className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
+                05 · GitHub Profile &amp; Contributions
+              </div>
+              <p
+                data-testid="github-timeframe-subtitle"
+                className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]"
+              >
+                @{profile.githubUsername} · Live profile &amp; {githubWeeksLabel}{' '}
+                monochrome matrix
+              </p>
             </div>
-            <p
-              data-testid="github-timeframe-subtitle"
-              className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]"
-            >
-              @{profile.githubUsername} · Live profile &amp; {githubWeeksLabel}{' '}
-              monochrome matrix
-            </p>
-          </div>
 
-          <GitHubActivitySection
-            embedded
-            range={githubRange}
-            onRangeChange={setGithubRange}
-          />
-        </div>
+            <GitHubActivitySection
+              embedded
+              range={githubRange}
+              onRangeChange={setGithubRange}
+            />
+          </div>
+        ) : null}
       </div>
     </section>
   );

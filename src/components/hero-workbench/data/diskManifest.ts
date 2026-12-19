@@ -9,9 +9,11 @@ export type LightingMood = 'bright' | 'warm' | 'off';
 
 export type DiskId =
   | 'bloomhub-pos'
+  | 'kuryentipid'
   | 'lilo-garden'
   | 'klasik-3d'
   | 'aseet-view'
+  | 'brewing-bad'
   | 'super-tonio'
   | 'faith-87'
   | 't-rex'
@@ -69,7 +71,7 @@ export const CRT_CANVAS_HEIGHT = 480;
 export const IDLE_PHOSPHOR_TINT = '#E8ECEF';
 
 export const DISK_MANIFEST: readonly DiskManifestItem[] = [
-  // Right-Hand Disk Tray — 4 Portfolio Builds (standing upright)
+  // Right-Hand Disk Tray — 6 Portfolio & WIP Builds (standing upright)
   {
     id: 'bloomhub-pos',
     fileName: 'BLOOMHUB_POS.DSK',
@@ -79,10 +81,25 @@ export const DISK_MANIFEST: readonly DiskManifestItem[] = [
     group: 'work',
     phosphorTint: '#F5D8A8',
     accentColor: '#E4E4E7',
-    restPosition: { x: 1.56, y: 0.25, z: 0.56 },
+    restPosition: { x: 1.54, y: 0.25, z: 0.60 },
     restRotation: { x: 0, y: -0.22, z: 0 },
     orientation: 'upright',
     drawerSlug: 'bloomhub',
+    deepLinkLabel: 'Open Case Study',
+  },
+  {
+    id: 'kuryentipid',
+    fileName: 'KURYENTIPID.DSK',
+    shortLabel: 'KuryenTipid',
+    title: 'KuryenTipid Load Sim',
+    description: 'Philippine electric meter, utility rates & ±12% bill budget sim',
+    group: 'work',
+    phosphorTint: '#D9F99D',
+    accentColor: '#A3E635',
+    restPosition: { x: 1.585, y: 0.25, z: 0.495 },
+    restRotation: { x: 0, y: -0.22, z: 0 },
+    orientation: 'upright',
+    drawerSlug: 'kuryentipid',
     deepLinkLabel: 'Open Case Study',
   },
   {
@@ -94,7 +111,7 @@ export const DISK_MANIFEST: readonly DiskManifestItem[] = [
     group: 'work',
     phosphorTint: '#EEF8F0',
     accentColor: '#D4D4D8',
-    restPosition: { x: 1.62, y: 0.25, z: 0.42 },
+    restPosition: { x: 1.63, y: 0.25, z: 0.39 },
     restRotation: { x: 0, y: -0.22, z: 0 },
     orientation: 'upright',
     drawerSlug: 'lilos-garden',
@@ -110,7 +127,7 @@ export const DISK_MANIFEST: readonly DiskManifestItem[] = [
     group: 'work',
     phosphorTint: '#F3C78E',
     accentColor: '#A1A1AA',
-    restPosition: { x: 1.68, y: 0.25, z: 0.28 },
+    restPosition: { x: 1.675, y: 0.25, z: 0.285 },
     restRotation: { x: 0, y: -0.22, z: 0 },
     orientation: 'upright',
     drawerSlug: 'klasik-3d',
@@ -126,12 +143,27 @@ export const DISK_MANIFEST: readonly DiskManifestItem[] = [
     group: 'work',
     phosphorTint: '#CBEAF4',
     accentColor: '#F4F4F5',
-    restPosition: { x: 1.74, y: 0.25, z: 0.14 },
+    restPosition: { x: 1.72, y: 0.25, z: 0.18 },
     restRotation: { x: 0, y: -0.22, z: 0 },
     orientation: 'upright',
     drawerSlug: 'aseet',
     externalUrl: 'https://boostedbycaffeine.github.io/aSEEt-/',
     deepLinkLabel: 'Launch aSEEt Studio',
+  },
+  {
+    id: 'brewing-bad',
+    fileName: 'BREWING_BAD.DSK',
+    shortLabel: 'Brewing Bad',
+    title: 'Brewing Bad (WIP)',
+    description: 'Neon lab batch-brewing game · Balance heat, pressure & 99.1% purity',
+    group: 'work',
+    phosphorTint: '#4ADE80',
+    accentColor: '#22C55E',
+    restPosition: { x: 1.765, y: 0.25, z: 0.075 },
+    restRotation: { x: 0, y: -0.22, z: 0 },
+    orientation: 'upright',
+    drawerSlug: 'aseet',
+    deepLinkLabel: 'Inspect Lab Tooling',
   },
 
   // Left-Hand Flip-Top Floppy Case — 7 Playable Arcade Disks (standing upright in tiered slots)

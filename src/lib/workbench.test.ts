@@ -104,14 +104,14 @@ import {
   getCopyEmailQuip,
 } from './witty';
 
-test('DISK_MANIFEST exposes 11 unique upright disks split into 4 work and 7 arcade builds with Super Tonio default', () => {
-  assert.equal(DISK_MANIFEST.length, 11);
-  assert.equal(getDisksByGroup('work').length, 4);
+test('DISK_MANIFEST exposes 13 unique upright disks split into 6 work/WIP and 7 arcade builds with Super Tonio default', () => {
+  assert.equal(DISK_MANIFEST.length, 13);
+  assert.equal(getDisksByGroup('work').length, 6);
   assert.equal(getDisksByGroup('arcade').length, 7);
   assert.equal(DEFAULT_AUTO_BOOT_DISK_ID, 'super-tonio');
 
   const ids = new Set(DISK_MANIFEST.map((d) => d.id));
-  assert.equal(ids.size, 11);
+  assert.equal(ids.size, 13);
 
   for (const disk of DISK_MANIFEST) {
     assert.equal(
@@ -1052,18 +1052,18 @@ test('rocketScroll 5-state lifecycle prevents post-launch falling silhouette and
   );
 });
 
-test('HeroWorkbench work disks stay 1-to-1 aligned with Studio Monitor cross-link channels', () => {
+test('HeroWorkbench core work disks map cleanly to Studio Monitor cross-link channels (plus kuryentipid & brewing-bad)', () => {
   const workDisks = getDisksByGroup('work');
-  assert.equal(workDisks.length, STUDIO_MONITOR_CHANNELS.length);
+  assert.equal(workDisks.length, 6);
 
-  for (const disk of workDisks) {
-    const channel = STUDIO_MONITOR_CHANNELS.find(
-      (c) => c.heroDiskId === disk.id,
-    );
-    assert.ok(channel, `Work disk "${disk.id}" must map to a Studio Monitor channel`);
+  for (const channel of STUDIO_MONITOR_CHANNELS) {
+    const disk = workDisks.find((d) => d.id === channel.heroDiskId);
+    assert.ok(disk, `Studio Monitor channel "${channel.slug}" must map to a work disk`);
     assert.equal(channel.slug, disk.drawerSlug);
     assert.ok(resolveChannelProject(PROJECTS, channel.slug));
   }
+  assert.ok(workDisks.some((d) => d.id === 'kuryentipid'));
+  assert.ok(workDisks.some((d) => d.id === 'brewing-bad'));
 });
 
 

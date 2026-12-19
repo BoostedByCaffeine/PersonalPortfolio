@@ -17,8 +17,21 @@ import { ScreenBridge, type DiskApp } from '../engine/ScreenBridge';
 import { IdleBiosApp } from '../engine/disks/IdleBiosApp';
 import { AseetInspectorMini } from '../engine/disks/portfolio/AseetInspectorMini';
 import { BloomHubPosMini } from '../engine/disks/portfolio/BloomHubPosMini';
+import { BrewingBadMini } from '../engine/disks/portfolio/BrewingBadMini';
 import { KlasikMini } from '../engine/disks/portfolio/KlasikMini';
+import { KuryenTipidMini } from '../engine/disks/portfolio/KuryenTipidMini';
 import { LiloGardenMini } from '../engine/disks/portfolio/LiloGardenMini';
+import {
+  DEFAULT_COMPANION_CONFIG,
+  dispatchOpenCompanionChat,
+  type CmsCompanionConfig,
+} from '../../../lib/companionConfig';
+import {
+  DEFAULT_WORKBENCH_CONFIG,
+  resolveDefaultBootDisk,
+  resolveEffectiveDiskStatus,
+  type CmsWorkbenchConfig,
+} from '../../../lib/workbenchConfig';
 import { createCrtMaterial, type CrtMaterialHandle } from './CrtMaterial';
 import type { CollectibleId } from './DeskCollectibles';
 import { buildDeskRig, type DeskRig, type DiskRigEntry } from './DeskGeometry';
@@ -86,6 +99,8 @@ export interface DeskSceneOptions {
   initialMood: LightingMood;
   prefersReducedMotion: boolean;
   mobileMode: boolean;
+  workbenchConfig?: CmsWorkbenchConfig;
+  companionConfig?: CmsCompanionConfig;
   callbacks: DeskSceneCallbacks;
 }
 
@@ -128,12 +143,16 @@ async function loadDiskAppInstance(diskId: DiskId): Promise<DiskApp> {
   switch (diskId) {
     case 'bloomhub-pos':
       return new BloomHubPosMini();
+    case 'kuryentipid':
+      return new KuryenTipidMini();
     case 'lilo-garden':
       return new LiloGardenMini();
     case 'klasik-3d':
       return new KlasikMini();
     case 'aseet-view':
       return new AseetInspectorMini();
+    case 'brewing-bad':
+      return new BrewingBadMini();
     case 'super-tonio': {
       const { SuperTonioGame } = await import(
         '../engine/disks/arcade/SuperTonioGame'
@@ -200,6 +219,9 @@ export class DeskScene {
   // Runtime state
   private readonly isSoftwareGl: boolean;
   private readonly qualityProfile: WorkbenchQualityProfile;
+  private readonly workbenchConfig: CmsWorkbenchConfig;
+  private readonly companionConfig: CmsCompanionConfig;
+  private companionExcitedTimer = 0;
   private mode: WorkbenchMode = 'IDLE';
   private activeDiskId: DiskId | null = null;
   private activeCollectibleId: CollectibleId | null = null;
@@ -274,6 +296,8 @@ export class DeskScene {
     this.prefersReducedMotion = options.prefersReducedMotion;
     this.lightingMood = options.initialMood;
     this.mobileMode = options.mobileMode;
+    this.workbenchConfig = options.workbenchConfig ?? DEFAULT_WORKBENCH_CONFIG;
+    this.companionConfig = options.companionConfig ?? DEFAULT_COMPANION_CONFIG;
 
     // Read non-sticky safe-tier status (only activates after 2+ context losses in one session)
     const storage =
@@ -364,6 +388,7 @@ export class DeskScene {
     this.idleBios = new IdleBiosApp({
       mobileMode: this.mobileMode,
       mobileMenuActive: false,
+      workbenchConfig: this.workbenchConfig,
       onMobileDiskBoot: (diskId) => {
         this.insertDisk(diskId);
       },
@@ -374,6 +399,8 @@ export class DeskScene {
       this.crtHandle.material,
       this.qualityProfile.enableShadows,
       effectiveMaxAnisotropy,
+      this.workbenchConfig,
+      this.companionConfig,
     );
     this.scene.add(this.rig.root);
 
@@ -495,6 +522,12 @@ export class DeskScene {
       onUsagiClick: () => {
         this.triggerUsagiEasterEgg();
       },
+      onCompanionClick: () => {
+        this.companionExcitedTimer = 0.85;
+        this.audio.playCompanionChirp();
+        dispatchOpenCompanionChat();
+        this.wakeInteraction(850);
+      },
       onHardwareClick: () => {
         this.audio.playTick();
         if (this.mode === 'IDLE' && this.screenBridge.getActiveApp() === this.idleBios) {
@@ -510,9 +543,14 @@ export class DeskScene {
         this.inspectCollectible(collectibleId);
       },
       onCrtClickInIdle: () => {
+        const defaultDisk = resolveDefaultBootDisk(this.workbenchConfig);
+        if (defaultDisk) {
+          this.insertDisk(defaultDisk);
+          return;
+        }
         this.audio.playTick();
         if (this.mode === 'IDLE' && this.screenBridge.getActiveApp() === this.idleBios) {
-          this.idleBios.pushStatusLine('CRT // STANDBY · PICK ANY FLOPPY DISK ON THE DESK');
+          this.idleBios.pushStatusLine('CRT // STANDBY · NO ACTIVE DISKS AVAILABLE');
           this.screenBridge.forceRender();
         }
         this.wakeInteraction(350);
@@ -1165,6 +1203,25 @@ export class DeskScene {
     const entry = this.rig.diskEntries.get(diskId);
     if (!meta || !entry) return;
 
+    const eff = resolveEffectiveDiskStatus(
+      meta.id,
+      meta.group,
+      this.workbenchConfig,
+    );
+    if (eff.status !== 'active') {
+      this.audio.playAlertBuzz();
+      if (this.screenBridge.getActiveApp() === this.idleBios) {
+        this.idleBios.pushStatusLine(
+          eff.status === 'locked'
+            ? `[LOCKED] ${meta.fileName} · ${eff.statusLabel || 'MAINTENANCE'}`
+            : `[UNAVAILABLE] ${meta.fileName}`,
+        );
+        this.screenBridge.forceRender();
+      }
+      this.wakeInteraction(300);
+      return;
+    }
+
     // On mobile quick-swap, allow switching directly between disks cleanly
     if (this.mobileMode) {
       if (this.activeDiskId && this.activeDiskId !== diskId) {
@@ -1259,6 +1316,12 @@ export class DeskScene {
     const meta = getDiskById(diskId);
     const entry = this.rig.diskEntries.get(diskId);
     if (!meta || !entry) return;
+    if (
+      resolveEffectiveDiskStatus(meta.id, meta.group, this.workbenchConfig)
+        .status !== 'active'
+    ) {
+      return;
+    }
 
     if (this.mobileMode) {
       this.screenBridge.setPaused(false);
@@ -1954,7 +2017,21 @@ export class DeskScene {
       }
     }
 
-    // 4. Figurine hop, Usagi hop & AquaFlask 180° sticker inspection spin
+    // 4. Figurine hop, Usagi hop, AI Companion idle/wave & AquaFlask 180° spin
+    if (this.rig.companionRig && !this.prefersReducedMotion && !this.mobileMode) {
+      if (this.companionExcitedTimer > 0) {
+        this.companionExcitedTimer = Math.max(0, this.companionExcitedTimer - dt);
+        hasActiveTransition = true;
+      }
+      this.rig.companionRig.update(dt, {
+        pointerX: 0,
+        pointerY: 0,
+        hovered: this.hoveredKind === 'companion',
+        mood: 'idle',
+        excitedTimer: this.companionExcitedTimer,
+      });
+    }
+
     if (this.figurineHopTimer > 0) {
       hasActiveTransition = true;
       this.figurineHopTimer = Math.max(0, this.figurineHopTimer - dt);

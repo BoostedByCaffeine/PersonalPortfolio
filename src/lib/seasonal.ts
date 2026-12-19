@@ -103,6 +103,17 @@ function readClientChristmasSnapshot(): ChristmasThemeState {
     stored = null;
   }
 
+  const ownerOverride =
+    typeof document !== 'undefined'
+      ? document.documentElement.dataset.winterOverride
+      : undefined;
+  if (ownerOverride === 'force-off') {
+    return STATE_OUT_OF_SEASON;
+  }
+  if (ownerOverride === 'force-on') {
+    return stored === 'off' ? STATE_SEASON_OFF : STATE_SEASON_ON;
+  }
+
   return resolveChristmasState(stored, new Date(), window.location.search);
 }
 

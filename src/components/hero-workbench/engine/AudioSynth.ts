@@ -160,6 +160,17 @@ export class AudioSynth {
     this.playTone(960, 1140, 0.065, 'triangle', 0.05, 0.065);
   }
 
+  public playCompanionChirp(): void {
+    // Friendly WALL-E inspired servo chirp triad
+    this.playTone(520, 680, 0.06, 'sine', 0.05, 0);
+    this.playTone(840, 1020, 0.05, 'triangle', 0.04, 0.065);
+    this.playTone(760, 920, 0.07, 'sine', 0.045, 0.12);
+  }
+
+  public playAlertBuzz(): void {
+    this.playTone(190, 145, 0.12, 'sawtooth', 0.05, 0);
+  }
+
   public playPrinterFeed(): void {
     // Subtle rhythmic thermal stepper-motor ticks across the 750ms paper feed stage
     const steps = [0, 0.11, 0.22, 0.34, 0.46, 0.58];

@@ -249,20 +249,34 @@ create policy "Public can read visible portfolio certificates"
   using (is_visible = true);
 
 -- 12. Supabase Storage Bucket: portfolio-media (Public Read, Server-Only Service-Role Writes)
--- Uploads are validated (webp, png, jpg/jpeg, pdf; <= 5MB + magic-byte checks) and performed
--- exclusively inside POST /api/admin/upload using SUPABASE_SERVICE_ROLE_KEY.
+-- Uploads are validated (webp, png, jpg/jpeg, pdf <= 5MB; glb <= 10MB + magic-byte checks)
+-- and performed exclusively inside POST /api/admin/upload using SUPABASE_SERVICE_ROLE_KEY.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'portfolio-media',
   'portfolio-media',
   true,
-  5242880,
-  array['image/webp', 'image/png', 'image/jpeg', 'application/pdf']
+  10485760,
+  array[
+    'image/webp',
+    'image/png',
+    'image/jpeg',
+    'application/pdf',
+    'model/gltf-binary',
+    'application/octet-stream'
+  ]
 )
 on conflict (id) do update set
   public = true,
-  file_size_limit = 5242880,
-  allowed_mime_types = array['image/webp', 'image/png', 'image/jpeg', 'application/pdf'];
+  file_size_limit = 10485760,
+  allowed_mime_types = array[
+    'image/webp',
+    'image/png',
+    'image/jpeg',
+    'application/pdf',
+    'model/gltf-binary',
+    'application/octet-stream'
+  ];
 
 drop policy if exists "Public can view portfolio media" on storage.objects;
 create policy "Public can view portfolio media"
@@ -302,5 +316,141 @@ create policy "Public can read visible current work"
   for select
   to anon, authenticated
   using (is_visible = true);
+
+-- ============================================================================
+-- PASS 3: ENCRYPTED ADMIN SECRETS, 3D AI COMPANION LOGS & AI CRON AUTOMATION
+-- Strictly service_role only (RLS enabled with ZERO public/anon policies).
+-- Idempotent migration: safe to re-run in Supabase SQL Editor without data loss.
+-- ============================================================================
+
+-- 14. Encrypted Admin Secrets (e.g., Gemini API Key encrypted via AES-256-GCM)
+create table if not exists public.admin_secrets (
+  key text primary key,
+  ciphertext text not null,
+  iv text not null,
+  auth_tag text not null,
+  key_hint text not null default '',
+  verified_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+-- 15. Anonymized 3D Companion Visitor Q&A Logs (rate limiting + FAQ mining)
+create table if not exists public.companion_chat_logs (
+  id uuid primary key default gen_random_uuid(),
+  session_hash text not null,
+  ip_hash text,
+  user_message text not null check (char_length(user_message) <= 600),
+  assistant_reply text not null check (char_length(assistant_reply) <= 2400),
+  mode text not null default 'faq_fallback' check (mode in ('gemini', 'faq_fallback')),
+  model text,
+  actions_json jsonb not null default '[]'::jsonb,
+  promoted_to_faq boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_companion_chat_logs_ip_created_at
+  on public.companion_chat_logs (ip_hash, created_at desc)
+  where ip_hash is not null;
+
+create index if not exists idx_companion_chat_logs_created_at
+  on public.companion_chat_logs (created_at desc);
+
+-- 16. Database-Driven AI Cron Jobs (triggered via /api/cron/ai-dispatch or manual Run Now)
+create table if not exists public.ai_cron_jobs (
+  id text primary key,
+  name text not null check (char_length(trim(name)) between 2 and 100),
+  job_type text not null check (
+    job_type in (
+      'notes_moderation',
+      'chat_faq_drafter',
+      'github_wip_drafter',
+      'portfolio_seo_audit',
+      'custom_prompt'
+    )
+  ),
+  cron_expr text not null check (char_length(trim(cron_expr)) between 9 and 64),
+  timezone text not null default 'Asia/Manila',
+  enabled boolean not null default true,
+  execution_mode text not null default 'approval_queue' check (
+    execution_mode in ('approval_queue', 'auto_apply_safe')
+  ),
+  prompt_override text,
+  config_json jsonb not null default '{}'::jsonb,
+  last_run_at timestamptz,
+  next_run_at timestamptz,
+  last_status text,
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_ai_cron_jobs_due
+  on public.ai_cron_jobs (next_run_at asc)
+  where enabled = true;
+
+-- 17. AI Job Execution History Logs
+create table if not exists public.ai_job_runs (
+  id uuid primary key default gen_random_uuid(),
+  job_id text references public.ai_cron_jobs (id) on delete cascade,
+  trigger_source text not null default 'manual' check (trigger_source in ('cron', 'manual')),
+  status text not null default 'running' check (status in ('running', 'succeeded', 'failed', 'skipped')),
+  summary text,
+  tokens_used int,
+  error_message text,
+  started_at timestamptz not null default now(),
+  finished_at timestamptz
+);
+
+create index if not exists idx_ai_job_runs_started_at
+  on public.ai_job_runs (started_at desc);
+
+-- 18. AI Proposals Safe Approval Queue (with reversible auto_applied support)
+create table if not exists public.ai_proposals (
+  id uuid primary key default gen_random_uuid(),
+  job_id text references public.ai_cron_jobs (id) on delete set null,
+  run_id uuid references public.ai_job_runs (id) on delete set null,
+  target_type text not null check (
+    target_type in (
+      'faq_entry',
+      'current_work_draft',
+      'note_moderation',
+      'copy_suggestion',
+      'studio_digest'
+    )
+  ),
+  title text not null check (char_length(trim(title)) between 2 and 160),
+  rationale text not null default '' check (char_length(rationale) <= 1000),
+  payload jsonb not null default '{}'::jsonb,
+  status text not null default 'pending' check (
+    status in ('pending', 'approved', 'dismissed', 'auto_applied', 'reverted')
+  ),
+  created_at timestamptz not null default now(),
+  resolved_at timestamptz
+);
+
+create index if not exists idx_ai_proposals_status_created_at
+  on public.ai_proposals (status, created_at desc);
+
+-- Lock down all Pass 3 tables strictly to service_role (zero anon/authenticated access)
+revoke all on table
+  public.admin_secrets,
+  public.companion_chat_logs,
+  public.ai_cron_jobs,
+  public.ai_job_runs,
+  public.ai_proposals
+  from public, anon, authenticated;
+
+grant all on table
+  public.admin_secrets,
+  public.companion_chat_logs,
+  public.ai_cron_jobs,
+  public.ai_job_runs,
+  public.ai_proposals
+  to service_role;
+
+alter table public.admin_secrets enable row level security;
+alter table public.companion_chat_logs enable row level security;
+alter table public.ai_cron_jobs enable row level security;
+alter table public.ai_job_runs enable row level security;
+alter table public.ai_proposals enable row level security;
+
 
 

@@ -9,16 +9,35 @@
 }
 
 @layer base {
+  :root {
+    --av-bg: #fafafa;
+    --av-surface: #ffffff;
+    --av-surface-subtle: #f3f2ee;
+    --av-border: #e4e4e7;
+    --av-ink: #18181b;
+    --av-muted: #71717a;
+    --av-accent: #09090b;
+    --av-accent-ink: #fafafa;
+  }
+
   html {
     scroll-behavior: smooth;
-    background-color: #fafafa;
-    color: #18181b;
+    background-color: var(--av-bg);
+    color: var(--av-ink);
     color-scheme: light;
   }
 
   html.dark {
-    background-color: #09090b;
-    color: #e4e4e7;
+    --av-bg: #09090b;
+    --av-surface: #111113;
+    --av-surface-subtle: #141418;
+    --av-border: #27272a;
+    --av-ink: #e4e4e7;
+    --av-muted: #a1a1aa;
+    --av-accent: #fafafa;
+    --av-accent-ink: #09090b;
+    background-color: var(--av-bg);
+    color: var(--av-ink);
     color-scheme: dark;
   }
 
