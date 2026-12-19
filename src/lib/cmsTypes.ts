@@ -1,6 +1,15 @@
 import type { CertificateItem } from '../data/certificates';
 import type { ContactLinkItem, SkillItem, ToolItem } from '../data/profile';
 import type { ProjectItem } from '../data/projects';
+import type { CmsShowcaseLayoutConfig } from './showcaseLayout';
+
+export type {
+  CmsShowcaseLayoutConfig,
+  DesignEditorialLayoutId,
+  SelectedWorkLayoutId,
+  ShowcaseFrameStyle,
+  ShowcaseMotionProfile,
+} from './showcaseLayout';
 
 export type AvatarMode = 'interactive_3d' | 'custom_photo';
 
@@ -37,6 +46,7 @@ export interface CmsProfileData {
   portraitWackyNoEyesSrc: string;
   portraitAlt: string;
   avatar: CmsAvatarConfig;
+  showcaseLayout: CmsShowcaseLayoutConfig;
   skills: SkillItem[];
   tools: ToolItem[];
   contactLinks: ContactLinkItem[];

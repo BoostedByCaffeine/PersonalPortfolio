@@ -32,10 +32,10 @@ export interface BioAvatarEditorProps {
 }
 
 const INPUT_CLASS =
-  'h-9 w-full border border-[#D4D4D8] bg-white px-3 text-xs text-[#09090B] placeholder:text-[#A1A1AA] focus:border-[#09090B] focus:outline-none dark:border-[#27272A] dark:bg-[#101012] dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-[#FAFAFA]';
+  'h-9.5 w-full rounded-xl border border-zinc-900/12 bg-white px-3.5 text-xs text-[#09090B] placeholder:text-[#A1A1AA] transition-colors focus:border-[#09090B] focus:outline-none dark:border-white/12 dark:bg-[#0E0E12] dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-white';
 
 const TEXTAREA_CLASS =
-  'w-full border border-[#D4D4D8] bg-white p-3 text-xs leading-relaxed text-[#09090B] placeholder:text-[#A1A1AA] focus:border-[#09090B] focus:outline-none dark:border-[#27272A] dark:bg-[#101012] dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-[#FAFAFA]';
+  'w-full rounded-xl border border-zinc-900/12 bg-white p-3.5 text-xs leading-relaxed text-[#09090B] placeholder:text-[#A1A1AA] transition-colors focus:border-[#09090B] focus:outline-none dark:border-white/12 dark:bg-[#0E0E12] dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-white';
 
 const LABEL_CLASS =
   'block font-mono text-[10px] uppercase tracking-[0.12em] text-[#52525B] dark:text-[#A1A1AA]';
@@ -44,6 +44,7 @@ function cloneProfile(profile: CmsProfileData): CmsProfileData {
   return {
     ...profile,
     avatar: { ...profile.avatar },
+    showcaseLayout: { ...profile.showcaseLayout },
     skills: profile.skills.map((item) => ({ ...item })),
     tools: profile.tools.map((item) => ({ ...item })),
     contactLinks: profile.contactLinks.map((item) => ({ ...item })),
@@ -194,7 +195,7 @@ export default function BioAvatarEditor({
       ) : null}
 
       {/* Section 1: Avatar Mode & Portrait */}
-      <section className="border border-[#E4E4E7] bg-white p-5 sm:p-6 dark:border-[#27272A] dark:bg-[#141417]">
+      <section className="admin-elevated-card rounded-2xl border border-zinc-900/10 bg-white/95 p-5 sm:p-6 dark:border-white/10 dark:bg-[#131317]/95">
         <div className="mb-5 border-b border-[#E4E4E7] pb-3 dark:border-[#27272A]">
           <h2 className="font-mono text-xs uppercase tracking-[0.12em] text-[#09090B] dark:text-[#FAFAFA]">
             01 // Avatar Presentation Mode
@@ -329,7 +330,7 @@ export default function BioAvatarEditor({
       </section>
 
       {/* Section 2: Identity & Hero Copy */}
-      <section className="border border-[#E4E4E7] bg-white p-5 sm:p-6 dark:border-[#27272A] dark:bg-[#141417]">
+      <section className="admin-elevated-card rounded-2xl border border-zinc-900/10 bg-white/95 p-5 sm:p-6 dark:border-white/10 dark:bg-[#131317]/95">
         <div className="mb-5 border-b border-[#E4E4E7] pb-3 dark:border-[#27272A]">
           <h2 className="font-mono text-xs uppercase tracking-[0.12em] text-[#09090B] dark:text-[#FAFAFA]">
             02 // Identity &amp; Hero Copy
@@ -545,7 +546,7 @@ export default function BioAvatarEditor({
       </section>
 
       {/* Section 3: Bio, Workflow & Philosophy */}
-      <section className="border border-[#E4E4E7] bg-white p-5 sm:p-6 dark:border-[#27272A] dark:bg-[#141417]">
+      <section className="admin-elevated-card rounded-2xl border border-zinc-900/10 bg-white/95 p-5 sm:p-6 dark:border-white/10 dark:bg-[#131317]/95">
         <div className="mb-5 border-b border-[#E4E4E7] pb-3 dark:border-[#27272A]">
           <h2 className="font-mono text-xs uppercase tracking-[0.12em] text-[#09090B] dark:text-[#FAFAFA]">
             03 // Bio, Workflow &amp; Contact Copy
@@ -664,7 +665,7 @@ export default function BioAvatarEditor({
       </section>
 
       {/* Section 4: Design, Systems & Shipped Stack */}
-      <section className="border border-[#E4E4E7] bg-white p-5 sm:p-6 dark:border-[#27272A] dark:bg-[#141417]">
+      <section className="admin-elevated-card rounded-2xl border border-zinc-900/10 bg-white/95 p-5 sm:p-6 dark:border-white/10 dark:bg-[#131317]/95">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] pb-3 dark:border-[#27272A]">
           <div>
             <h2 className="font-mono text-xs uppercase tracking-[0.12em] text-[#09090B] dark:text-[#FAFAFA]">
@@ -852,7 +853,7 @@ export default function BioAvatarEditor({
       </section>
 
       {/* Section 5: Tools & Platforms */}
-      <section className="border border-[#E4E4E7] bg-white p-5 sm:p-6 dark:border-[#27272A] dark:bg-[#141417]">
+      <section className="admin-elevated-card rounded-2xl border border-zinc-900/10 bg-white/95 p-5 sm:p-6 dark:border-white/10 dark:bg-[#131317]/95">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] pb-3 dark:border-[#27272A]">
           <h2 className="font-mono text-xs uppercase tracking-[0.12em] text-[#09090B] dark:text-[#FAFAFA]">
             05 // Tools &amp; Platforms ({draft.tools.length})
@@ -994,7 +995,7 @@ export default function BioAvatarEditor({
       </section>
 
       {/* Section 6: Social & Contact Links */}
-      <section className="border border-[#E4E4E7] bg-white p-5 sm:p-6 dark:border-[#27272A] dark:bg-[#141417]">
+      <section className="admin-elevated-card rounded-2xl border border-zinc-900/10 bg-white/95 p-5 sm:p-6 dark:border-white/10 dark:bg-[#131317]/95">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] pb-3 dark:border-[#27272A]">
           <h2 className="font-mono text-xs uppercase tracking-[0.12em] text-[#09090B] dark:text-[#FAFAFA]">
             06 // Social &amp; Footer Links ({draft.contactLinks.length})

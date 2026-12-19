@@ -44,6 +44,40 @@ test('resolvePortfolioCmsDataFromRows falls back cleanly when all tables are emp
   assert.equal(result.certificates.length, CERTIFICATES.length);
   assert.equal(result.profile.avatar.mode, 'interactive_3d');
   assert.equal(result.profile.avatar.showSantaHatOnCustomPhoto, false);
+  assert.equal(
+    result.profile.showcaseLayout.selectedWorkLayout,
+    'miniature-carousel',
+  );
+  assert.equal(
+    result.profile.showcaseLayout.designEditorialLayout,
+    'miniature-rail',
+  );
+});
+
+test('mergeCmsProfile and sanitizeProfilePayload preserve valid showcaseLayout and reject non-object payloads', () => {
+  const merged = mergeCmsProfile({
+    fullName: 'Anton Valois',
+    showcaseLayout: {
+      selectedWorkLayout: 'contact-filmstrip',
+      designEditorialLayout: 'light-table',
+      frameStyle: 'frameless-hairline',
+      motionProfile: 'minimal',
+      showScreenStrip: false,
+      showNavigationRail: true,
+    },
+  });
+  assert.equal(merged.showcaseLayout.selectedWorkLayout, 'contact-filmstrip');
+  assert.equal(merged.showcaseLayout.designEditorialLayout, 'light-table');
+  assert.equal(merged.showcaseLayout.frameStyle, 'frameless-hairline');
+  assert.equal(merged.showcaseLayout.motionProfile, 'minimal');
+  assert.equal(merged.showcaseLayout.showScreenStrip, false);
+  assert.equal(merged.showcaseLayout.showNavigationRail, true);
+
+  const invalid = sanitizeProfilePayload({
+    fullName: 'Anton Valois',
+    showcaseLayout: ['invalid'],
+  });
+  assert.equal(invalid.ok, false);
 });
 
 test('resolvePortfolioCmsDataFromRows preserves all built-in projects and certificates when Supabase only contains a single hidden custom entry', () => {

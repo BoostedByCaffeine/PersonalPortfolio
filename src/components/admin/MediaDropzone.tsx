@@ -168,10 +168,10 @@ export default function MediaDropzone({
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={handleDrop}
-        className={`relative border transition-colors ${
+        className={`relative overflow-hidden rounded-xl border transition-all duration-150 ${
           dragging
-            ? 'border-[#09090B] bg-[#09090B]/[0.04] dark:border-[#FAFAFA] dark:bg-[#FAFAFA]/[0.06]'
-            : 'border-dashed border-[#D4D4D8] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#101012]'
+            ? 'scale-[1.01] border-[#09090B] bg-[#09090B]/[0.05] shadow-sm dark:border-[#FAFAFA] dark:bg-[#FAFAFA]/[0.07]'
+            : 'border-dashed border-zinc-900/18 bg-[#F8F7F3] dark:border-white/15 dark:bg-[#0E0E12]'
         }`}
       >
         <input
@@ -281,7 +281,7 @@ export default function MediaDropzone({
               ? 'https://... or /assets/images/...'
               : 'https://... or /assets/certificates/...'
           }
-          className="h-8 w-full border border-[#D4D4D8] bg-white px-2.5 font-mono text-[11px] text-[#09090B] placeholder:text-[#A1A1AA] focus:border-[#09090B] focus:outline-none dark:border-[#27272A] dark:bg-[#141417] dark:text-[#FAFAFA] dark:focus:border-[#FAFAFA]"
+          className="h-8.5 w-full rounded-xl border border-zinc-900/14 bg-white px-3 font-mono text-[11px] text-[#09090B] placeholder:text-[#A1A1AA] focus:border-[#09090B] focus:outline-none dark:border-white/12 dark:bg-[#0E0E12] dark:text-[#FAFAFA] dark:focus:border-white"
         />
       ) : null}
 

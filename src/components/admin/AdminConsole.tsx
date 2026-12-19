@@ -10,17 +10,20 @@ import {
   EyeOff,
   FolderKanban,
   LayoutDashboard,
+  LayoutPanelTop,
   Loader2,
   LogOut,
   MessageSquareText,
   RefreshCw,
   Search,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UserRound,
   Wrench,
   X,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -32,13 +35,29 @@ import type {
   CurrentWorkItem,
 } from '../../lib/cmsTypes';
 import { formatEditorialNoteDate } from '../../lib/notesValidation';
+import {
+  getDesignEditorialLayoutMeta,
+  getSelectedWorkLayoutMeta,
+} from '../../lib/showcaseLayout';
 import { formatEditorialVisitCount } from '../../lib/telemetry';
+import { useSafeReducedMotion } from '../../lib/useSafeReducedMotion';
 import type { AdminVisitorNote } from '../../../app/api/admin/notes/route';
 import ThemeToggle from '../ThemeToggle';
+import {
+  ADMIN_PRIMARY_BTN_CLASS,
+  ADMIN_SECONDARY_BTN_CLASS,
+  ADMIN_SPRING,
+  AdminAnimatedNotice,
+  AdminElevatedCard,
+  AdminSegmentedControl,
+  AdminSyncProgressBar,
+  AdminTabStage,
+} from './AdminMotionPrimitives';
 import BioAvatarEditor from './BioAvatarEditor';
 import CertificatesEditor from './CertificatesEditor';
 import CurrentWorkEditor from './CurrentWorkEditor';
 import ProjectsEditorialEditor from './ProjectsEditorialEditor';
+import ShowcaseStudioEditor from './ShowcaseStudioEditor';
 
 export interface AdminConfigDiagnostics {
   readonly adminAuthConfigured: boolean;
@@ -59,6 +78,7 @@ export interface AdminConsoleProps {
 
 type AdminTabId =
   | 'overview'
+  | 'showcase'
   | 'notes'
   | 'bio'
   | 'projects'
@@ -69,21 +89,25 @@ type NotesFilter = 'all' | 'visible' | 'hidden';
 
 const NAV_ITEMS: readonly {
   readonly id: AdminTabId;
+  readonly index: string;
   readonly label: string;
   readonly badge?: string;
 }[] = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'notes', label: 'Notes Moderation', badge: 'LIVE' },
-  { id: 'bio', label: 'Bio & Avatar', badge: 'LIVE' },
-  { id: 'projects', label: 'Projects & Editorial', badge: 'LIVE' },
-  { id: 'current-work', label: 'Current Work', badge: 'WIP' },
-  { id: 'certificates', label: 'Certificates', badge: 'LIVE' },
+  { id: 'overview', index: '00', label: 'Overview' },
+  { id: 'showcase', index: '01', label: 'Showcase Studio', badge: 'NEW' },
+  { id: 'notes', index: '02', label: 'Notes Moderation', badge: 'LIVE' },
+  { id: 'bio', index: '03', label: 'Bio & Avatar', badge: 'LIVE' },
+  { id: 'projects', index: '04', label: 'Projects & Editorial', badge: 'LIVE' },
+  { id: 'current-work', index: '05', label: 'Current Work', badge: 'WIP' },
+  { id: 'certificates', index: '06', label: 'Certificates', badge: 'LIVE' },
 ];
 
 function renderNavIcon(id: AdminTabId) {
   switch (id) {
     case 'overview':
       return <LayoutDashboard className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
+    case 'showcase':
+      return <LayoutPanelTop className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
     case 'bio':
       return <UserRound className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
     case 'projects':
@@ -107,6 +131,7 @@ export default function AdminConsole({
   diagnostics,
 }: AdminConsoleProps) {
   const router = useRouter();
+  const prefersReducedMotion = useSafeReducedMotion();
   const [activeTab, setActiveTab] = useState<AdminTabId>('overview');
   const [cms, setCms] = useState<AdminCmsSnapshot>(() => initialCms);
   const [seeding, setSeeding] = useState(false);
@@ -486,36 +511,63 @@ export default function AdminConsole({
     },
   ];
 
+  const activeWorkLayoutMeta = getSelectedWorkLayoutMeta(
+    cms.profile.showcaseLayout.selectedWorkLayout,
+  );
+  const activeEditorialLayoutMeta = getDesignEditorialLayoutMeta(
+    cms.profile.showcaseLayout.designEditorialLayout,
+  );
+  const activeNavMeta =
+    NAV_ITEMS.find((item) => item.id === activeTab) ?? NAV_ITEMS[0];
+  const syncHealthyCount = configRows.filter((r) => r.ok).length;
+
   return (
-    <div className="min-h-screen bg-[#F6F5F2] text-[#09090B] dark:bg-[#0F0F11] dark:text-[#FAFAFA]">
-      {/* Top Studio Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#E4E4E7] bg-[#F6F5F2]/95 dark:border-[#27272A] dark:bg-[#0F0F11]/95">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+    <div className="admin-studio-canvas min-h-screen text-[#09090B] dark:text-[#FAFAFA]">
+      {/* Elevated Frosted Top Studio Bar */}
+      <header className="admin-glass-surface sticky top-0 z-30 border-b border-zinc-900/10 bg-[#F3F2EE]/80 dark:border-white/10 dark:bg-[#09090C]/80">
+        <div className="mx-auto flex h-15 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="inline-flex items-center gap-2 font-mono text-xs font-medium tracking-[0.12em] uppercase text-[#09090B] dark:text-[#FAFAFA]">
+            <span className="inline-flex items-center gap-2 rounded-full border border-zinc-900/12 bg-white/85 px-3 py-1 font-mono text-[11px] font-medium tracking-[0.1em] uppercase text-[#09090B] shadow-2xs dark:border-white/12 dark:bg-[#141418]/90 dark:text-[#FAFAFA]">
               <span
                 aria-hidden="true"
-                className="inline-block h-2 w-2 rounded-full bg-[#09090B] dark:bg-[#FAFAFA]"
+                className="inline-block h-1.5 w-1.5 rounded-full bg-[#09090B] animate-pulse motion-reduce:animate-none dark:bg-white"
               />
-              <span>AV // ADMIN CONSOLE</span>
+              <span>AV // STUDIO</span>
             </span>
 
-            <span className="hidden h-4 w-px bg-[#D4D4D8] dark:bg-[#27272A] sm:inline-block" />
+            <span className="hidden h-4 w-px bg-zinc-900/12 dark:bg-white/12 md:inline-block" />
 
-            <span className="hidden truncate font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA] sm:inline">
-              {adminEmail}
+            <span className="hidden items-center gap-1.5 font-mono text-[11px] text-[#52525B] dark:text-[#A1A1AA] md:inline-flex">
+              <span className="opacity-60">{activeNavMeta.index}</span>
+              <span>/</span>
+              <span className="text-[#09090B] dark:text-white">
+                {activeNavMeta.label}
+              </span>
             </span>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <span className="hidden items-center gap-1.5 rounded-full border border-zinc-900/10 bg-white/75 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em] text-[#52525B] dark:border-white/10 dark:bg-[#141418]/80 dark:text-[#A1A1AA] xl:inline-flex">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  diagnostics.supabaseConfigured
+                    ? 'bg-[#09090B] dark:bg-white'
+                    : 'bg-zinc-400'
+                }`}
+              />
+              <span>
+                {diagnostics.supabaseConfigured ? 'DB Synced' : 'Offline Mode'}
+              </span>
+            </span>
+
+            <span className="hidden max-w-[190px] truncate font-mono text-[10.5px] text-[#71717A] dark:text-[#A1A1AA] lg:inline">
+              {adminEmail}
+            </span>
+
             <ThemeToggle />
 
-            <Link
-              href="/"
-              className="inline-flex h-8 items-center gap-1.5 border border-[#D4D4D8] bg-white px-2.5 font-mono text-[11px] text-[#18181B] transition-colors hover:border-[#09090B] dark:border-[#27272A] dark:bg-[#141417] dark:text-[#E4E4E7] dark:hover:border-[#FAFAFA]"
-            >
-              <span className="hidden sm:inline">View Portfolio</span>
-              <span className="sm:hidden">Site</span>
+            <Link href="/" className={ADMIN_SECONDARY_BTN_CLASS}>
+              <span className="hidden sm:inline">View Site</span>
               <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.6} />
             </Link>
 
@@ -523,71 +575,94 @@ export default function AdminConsole({
               type="button"
               onClick={handleSignOut}
               disabled={signingOut}
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 border border-[#09090B] bg-[#09090B] px-2.5 font-mono text-[11px] font-medium text-white transition-colors hover:bg-[#27272A] disabled:opacity-60 dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
+              className={ADMIN_PRIMARY_BTN_CLASS}
             >
               <LogOut className="h-3.5 w-3.5" strokeWidth={1.6} />
-              <span>{signingOut ? 'Exiting...' : 'Sign Out'}</span>
+              <span className="hidden sm:inline">
+                {signingOut ? 'Exiting...' : 'Sign Out'}
+              </span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Main Split Workspace */}
-      <div className="mx-auto grid max-w-7xl grid-cols-1 lg:grid-cols-[240px_1fr]">
-        {/* Left Navigation Rail (Desktop) / Horizontal Tab Bar (Mobile) */}
-        <aside className="border-b border-[#E4E4E7] bg-[#F6F5F2] dark:border-[#27272A] dark:bg-[#0F0F11] lg:min-h-[calc(100vh-3.5rem)] lg:border-r lg:border-b-0">
-          <div className="hidden border-b border-[#E4E4E7] px-5 py-4 dark:border-[#27272A] lg:block">
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A] dark:text-[#A1A1AA]">
-              STUDIO CMS // LIVE
-            </p>
-            <p className="mt-1 font-mono text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
-              2FA Verified · Zero-3D Mode
-            </p>
-          </div>
+      {/* Elevated Split Workspace */}
+      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[252px_minmax(0,1fr)] lg:px-8">
+        {/* Left Navigation Dock (Desktop) / Elevated Horizontal Rail (Mobile) */}
+        <aside className="lg:sticky lg:top-[5.25rem] lg:self-start">
+          <div className="admin-elevated-card rounded-2xl border border-zinc-900/10 bg-white/90 p-2.5 dark:border-white/10 dark:bg-[#121216]/90 lg:p-3">
+            <div className="hidden border-b border-zinc-900/8 px-2.5 pb-3 pt-1.5 dark:border-white/8 lg:block">
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A] dark:text-[#A1A1AA]">
+                OWNER PANEL // V2
+              </p>
+              <p className="mt-1 font-mono text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
+                2FA Verified · Zero-3D Mode
+              </p>
+            </div>
 
-          <nav
-            aria-label="Admin console sections"
-            className="flex gap-1 overflow-x-auto px-3 py-2.5 lg:flex-col lg:gap-1 lg:p-3"
-          >
-            {NAV_ITEMS.map((item) => {
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`inline-flex shrink-0 cursor-pointer items-center justify-between gap-2.5 border px-3 py-2 text-left font-mono text-xs transition-colors lg:w-full ${
-                    isActive
-                      ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
-                      : 'border-transparent text-[#52525B] hover:border-[#D4D4D8] hover:bg-white hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:border-[#27272A] dark:hover:bg-[#141417] dark:hover:text-[#FAFAFA]'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    {renderNavIcon(item.id)}
-                    <span>{item.label}</span>
-                  </span>
-                  {item.badge ? (
-                    <span
-                      className={`border px-1.5 py-0.5 text-[9.5px] uppercase tracking-[0.1em] ${
-                        isActive
-                          ? 'border-white/30 text-white/90 dark:border-[#09090B]/30 dark:text-[#09090B]/85'
-                          : 'border-[#D4D4D8] text-[#71717A] dark:border-[#27272A] dark:text-[#71717A]'
-                      }`}
-                    >
-                      {item.badge}
+            <nav
+              aria-label="Admin console sections"
+              className="showcase-scroll-rail flex gap-1 overflow-x-auto lg:mt-2.5 lg:flex-col lg:gap-1"
+            >
+              {NAV_ITEMS.map((item) => {
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveTab(item.id)}
+                    className={`relative inline-flex shrink-0 cursor-pointer items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left font-mono text-[11.5px] transition-colors lg:w-full ${
+                      isActive
+                        ? 'text-white dark:text-[#09090B]'
+                        : 'text-[#52525B] hover:bg-zinc-900/[0.04] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:bg-white/[0.06] dark:hover:text-[#FAFAFA]'
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="admin-sidebar-active-pill"
+                        transition={
+                          prefersReducedMotion ? { duration: 0 } : ADMIN_SPRING
+                        }
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-xl bg-[#09090B] shadow-sm dark:bg-[#FAFAFA]"
+                      />
+                    )}
+                    <span className="relative z-10 flex items-center gap-2.5">
+                      {renderNavIcon(item.id)}
+                      <span>{item.label}</span>
                     </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </nav>
+                    {item.badge ? (
+                      <span
+                        className={`relative z-10 rounded-full border px-1.5 py-0.5 text-[9px] uppercase tracking-[0.08em] ${
+                          isActive
+                            ? 'border-white/30 text-white/90 dark:border-[#09090B]/30 dark:text-[#09090B]/85'
+                            : 'border-zinc-900/12 text-[#71717A] dark:border-white/12 dark:text-[#71717A]'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="mt-3 hidden border-t border-zinc-900/8 px-2.5 pt-3 pb-1 dark:border-white/8 lg:block">
+              <AdminSyncProgressBar
+                label="System Health"
+                completed={syncHealthyCount}
+                total={configRows.length}
+              />
+            </div>
+          </div>
         </aside>
 
-        {/* Active Panel Content */}
-        <main className="min-w-0 p-5 sm:p-8">
+        {/* Active Panel Content with Fluid AnimatePresence Transitions */}
+        <main className="min-w-0 pb-12">
+          <AdminTabStage tabKey={activeTab}>
           {activeTab === 'overview' ? (
-            <div className="space-y-8">
-              <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E4E4E7] pb-5 dark:border-[#27272A]">
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-end justify-between gap-4 border-b border-zinc-900/10 pb-5 dark:border-white/10">
                 <div>
                   <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#71717A] dark:text-[#A1A1AA]">
                     00 // STUDIO TELEMETRY &amp; STATUS
@@ -597,19 +672,64 @@ export default function AdminConsole({
                   </h1>
                 </div>
 
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('showcase')}
+                    className={ADMIN_SECONDARY_BTN_CLASS}
+                  >
+                    <Sparkles className="h-3.5 w-3.5" strokeWidth={1.7} />
+                    <span>Customize Layouts</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('notes')}
+                    className={ADMIN_PRIMARY_BTN_CLASS}
+                  >
+                    <MessageSquareText className="h-3.5 w-3.5" strokeWidth={1.7} />
+                    <span>Moderate Notes ({noteCounts.total})</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Active Showcase Layout Summary Banner */}
+              <AdminElevatedCard className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#09090B] dark:text-[#FAFAFA]">
+                    <LayoutPanelTop className="h-3.5 w-3.5" strokeWidth={1.7} />
+                    <span>Active Showcase Layouts</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <span className="rounded-lg border border-zinc-900/10 bg-[#F4F3EF] px-2.5 py-1 font-mono text-[11px] text-[#18181B] dark:border-white/10 dark:bg-[#0E0E12] dark:text-[#E4E4E7]">
+                      02. Selected Work:{' '}
+                      <strong>{activeWorkLayoutMeta.shortLabel}</strong>
+                    </span>
+                    <span className="rounded-lg border border-zinc-900/10 bg-[#F4F3EF] px-2.5 py-1 font-mono text-[11px] text-[#18181B] dark:border-white/10 dark:bg-[#0E0E12] dark:text-[#E4E4E7]">
+                      03. Editorial:{' '}
+                      <strong>{activeEditorialLayoutMeta.shortLabel}</strong>
+                    </span>
+                    <span className="rounded-lg border border-zinc-900/10 bg-white px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.08em] text-[#71717A] dark:border-white/10 dark:bg-[#17171C] dark:text-[#A1A1AA]">
+                      {cms.profile.showcaseLayout.frameStyle === 'window-chrome'
+                        ? 'Window Chrome'
+                        : 'Frameless'}{' '}
+                      · {cms.profile.showcaseLayout.motionProfile}
+                    </span>
+                  </div>
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => setActiveTab('notes')}
-                  className="inline-flex h-9 cursor-pointer items-center gap-2 border border-[#09090B] bg-[#09090B] px-3.5 font-mono text-xs font-medium text-white transition-colors hover:bg-[#27272A] dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
+                  onClick={() => setActiveTab('showcase')}
+                  className={ADMIN_PRIMARY_BTN_CLASS}
                 >
-                  <MessageSquareText className="h-3.5 w-3.5" strokeWidth={1.7} />
-                  <span>Moderate Notes ({noteCounts.total})</span>
+                  <span>Open Showcase Studio</span>
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.7} />
                 </button>
-              </div>
+              </AdminElevatedCard>
 
               {/* One-Click Portfolio Data Importer Banner (Insert Missing Only) */}
               {diagnostics.supabaseConfigured && cms.hasMissingSeedData ? (
-                <section className="flex flex-col gap-4 border border-[#09090B] bg-white p-5 sm:flex-row sm:items-center sm:justify-between dark:border-[#FAFAFA] dark:bg-[#141417]">
+                <AdminElevatedCard className="flex flex-col gap-4 border-[#09090B]/30 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-white/30">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#09090B] dark:text-[#FAFAFA]">
                       <Database className="h-3.5 w-3.5" strokeWidth={1.7} />
@@ -628,7 +748,7 @@ export default function AdminConsole({
                     type="button"
                     onClick={handleSeedPortfolio}
                     disabled={seeding}
-                    className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 border border-[#09090B] bg-[#09090B] px-4 font-mono text-xs font-medium text-white transition-colors hover:bg-[#27272A] disabled:opacity-50 dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
+                    className={ADMIN_PRIMARY_BTN_CLASS}
                   >
                     {seeding ? (
                       <Loader2
@@ -644,31 +764,23 @@ export default function AdminConsole({
                         : 'Import Current Portfolio Data'}
                     </span>
                   </button>
-                </section>
+                </AdminElevatedCard>
               ) : null}
 
-              {seedNotice ? (
-                <p
-                  role="status"
-                  className="flex items-center gap-2 border border-[#D4D4D8] bg-white px-4 py-2.5 font-mono text-xs text-[#18181B] dark:border-[#27272A] dark:bg-[#141417] dark:text-[#E4E4E7]"
-                >
-                  <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />
-                  <span>{seedNotice}</span>
-                </p>
-              ) : null}
+              <AdminAnimatedNotice
+                variant="status"
+                message={seedNotice}
+                onDismiss={() => setSeedNotice(null)}
+              />
+              <AdminAnimatedNotice
+                variant="error"
+                message={seedError}
+                onDismiss={() => setSeedError(null)}
+              />
 
-              {seedError ? (
-                <p
-                  role="alert"
-                  className="border border-[#09090B] bg-[#09090B]/[0.05] px-4 py-2.5 font-mono text-xs text-[#09090B] dark:border-[#FAFAFA] dark:bg-[#FAFAFA]/[0.07] dark:text-[#FAFAFA]"
-                >
-                  {seedError}
-                </p>
-              ) : null}
-
-              {/* KPI Grid */}
+              {/* Clickable Elevated KPI Grid */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <div className="border border-[#E4E4E7] bg-white p-5 dark:border-[#27272A] dark:bg-[#141417]">
+                <AdminElevatedCard delay={0.02} className="p-5">
                   <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A] dark:text-[#A1A1AA]">
                     Live Visit Counter
                   </p>
@@ -682,53 +794,73 @@ export default function AdminConsole({
                       ? 'Supabase site_metrics'
                       : 'Metrics offline / unconfigured'}
                   </p>
-                </div>
+                </AdminElevatedCard>
 
-                <div className="border border-[#E4E4E7] bg-white p-5 dark:border-[#27272A] dark:bg-[#141417]">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A] dark:text-[#A1A1AA]">
-                    Workbench Notes
-                  </p>
+                <AdminElevatedCard
+                  delay={0.05}
+                  onClick={() => setActiveTab('notes')}
+                  className="p-5"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A] dark:text-[#A1A1AA]">
+                      Workbench Notes
+                    </p>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-[#71717A]" strokeWidth={1.6} />
+                  </div>
                   <p className="mt-3 font-mono text-3xl font-medium tabular-nums text-[#09090B] dark:text-[#FAFAFA]">
                     {noteCounts.total}
                   </p>
                   <p className="mt-2 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
                     {noteCounts.visible} visible · {noteCounts.hidden} hidden
                   </p>
-                </div>
+                </AdminElevatedCard>
 
-                <div className="border border-[#E4E4E7] bg-white p-5 dark:border-[#27272A] dark:bg-[#141417]">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A] dark:text-[#A1A1AA]">
-                    Portfolio Catalog
-                  </p>
+                <AdminElevatedCard
+                  delay={0.08}
+                  onClick={() => setActiveTab('projects')}
+                  className="p-5"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A] dark:text-[#A1A1AA]">
+                      Portfolio Catalog
+                    </p>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-[#71717A]" strokeWidth={1.6} />
+                  </div>
                   <p className="mt-3 font-mono text-3xl font-medium tabular-nums text-[#09090B] dark:text-[#FAFAFA]">
                     {cmsCatalogStats.totalProjects}
                   </p>
                   <p className="mt-2 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
                     {cmsCatalogStats.visibleProjects} visible ·{' '}
                     {cmsCatalogStats.monitorCount} monitor ·{' '}
-                    {cmsCatalogStats.editorialCount} editorial (
-                    {cmsCatalogStats.projectsSynced ? 'synced' : 'merged'})
+                    {cmsCatalogStats.editorialCount} editorial
                   </p>
-                </div>
+                </AdminElevatedCard>
 
-                <div className="border border-[#E4E4E7] bg-white p-5 dark:border-[#27272A] dark:bg-[#141417]">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A] dark:text-[#A1A1AA]">
-                    E-Certificates
-                  </p>
+                <AdminElevatedCard
+                  delay={0.11}
+                  onClick={() => setActiveTab('certificates')}
+                  className="p-5"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A] dark:text-[#A1A1AA]">
+                      E-Certificates
+                    </p>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-[#71717A]" strokeWidth={1.6} />
+                  </div>
                   <p className="mt-3 font-mono text-3xl font-medium tabular-nums text-[#09090B] dark:text-[#FAFAFA]">
                     {cmsCatalogStats.totalCerts}
                   </p>
                   <p className="mt-2 font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
                     {cmsCatalogStats.visibleCerts} visible ·{' '}
                     {cms.profile.skills.length} skills · {cms.profile.tools.length}{' '}
-                    tools ({cmsCatalogStats.certsSynced ? 'synced' : 'merged'})
+                    tools
                   </p>
-                </div>
+                </AdminElevatedCard>
               </div>
 
               {/* System Configuration Ledger */}
-              <section className="border border-[#E4E4E7] bg-white dark:border-[#27272A] dark:bg-[#141417]">
-                <div className="flex items-center justify-between border-b border-[#E4E4E7] px-5 py-3.5 dark:border-[#27272A]">
+              <AdminElevatedCard delay={0.14} className="overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-900/10 px-5 py-4 dark:border-white/10">
                   <div className="flex items-center gap-2">
                     <ShieldCheck
                       className="h-4 w-4 text-[#52525B] dark:text-[#A1A1AA]"
@@ -739,38 +871,46 @@ export default function AdminConsole({
                     </h2>
                   </div>
                   <span className="font-mono text-[10.5px] text-[#71717A] dark:text-[#A1A1AA]">
-                    Zero secrets exposed
+                    {syncHealthyCount}/{configRows.length} checks passing · Zero secrets exposed
                   </span>
                 </div>
 
-                <ul className="divide-y divide-[#E4E4E7] dark:divide-[#27272A]">
+                <ul className="divide-y divide-zinc-900/8 dark:divide-white/8">
                   {configRows.map((row) => (
                     <li
                       key={row.label}
-                      className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5"
+                      className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 transition-colors hover:bg-zinc-900/[0.015] dark:hover:bg-white/[0.02]"
                     >
                       <span className="text-xs text-[#18181B] dark:text-[#E4E4E7]">
                         {row.label}
                       </span>
-                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-900/10 bg-[#F4F3EF] px-2.5 py-0.5 font-mono text-[10.5px] text-[#52525B] dark:border-white/10 dark:bg-[#0D0D11] dark:text-[#A1A1AA]">
                         {row.ok ? (
-                          <Check className="h-3.5 w-3.5 text-[#09090B] dark:text-[#FAFAFA]" strokeWidth={2} />
+                          <Check className="h-3 w-3 text-[#09090B] dark:text-[#FAFAFA]" strokeWidth={2.2} />
                         ) : (
-                          <X className="h-3.5 w-3.5 text-[#71717A]" strokeWidth={2} />
+                          <X className="h-3 w-3 text-[#71717A]" strokeWidth={2.2} />
                         )}
                         <span>{row.detail}</span>
                       </span>
                     </li>
                   ))}
                 </ul>
-              </section>
+              </AdminElevatedCard>
             </div>
+          ) : activeTab === 'showcase' ? (
+            <ShowcaseStudioEditor
+              layout={cms.profile.showcaseLayout}
+              projects={cms.projects}
+              supabaseConfigured={diagnostics.supabaseConfigured}
+              onSaved={handleProfileSaved}
+              onAuthExpired={handleAuthExpired}
+            />
           ) : activeTab === 'notes' ? (
             <div className="space-y-6">
-              <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E4E4E7] pb-5 dark:border-[#27272A]">
+              <div className="flex flex-wrap items-end justify-between gap-4 border-b border-zinc-900/10 pb-5 dark:border-white/10">
                 <div>
                   <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#71717A] dark:text-[#A1A1AA]">
-                    01 // LIVE SUPABASE MODERATION
+                    02 // LIVE SUPABASE MODERATION
                   </p>
                   <h1 className="mt-1.5 font-serif text-3xl font-normal tracking-tight text-[#09090B] dark:text-[#FAFAFA]">
                     Notes Moderation
@@ -785,7 +925,7 @@ export default function AdminConsole({
                   type="button"
                   onClick={handleRefreshNotes}
                   disabled={refreshingNotes}
-                  className="inline-flex h-9 cursor-pointer items-center gap-2 border border-[#D4D4D8] bg-white px-3.5 font-mono text-xs text-[#18181B] transition-colors hover:border-[#09090B] disabled:opacity-60 dark:border-[#27272A] dark:bg-[#141417] dark:text-[#FAFAFA] dark:hover:border-[#FAFAFA]"
+                  className={ADMIN_SECONDARY_BTN_CLASS}
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${refreshingNotes ? 'animate-spin' : ''}`}
@@ -795,34 +935,23 @@ export default function AdminConsole({
                 </button>
               </div>
 
-              {/* Filter & Search Bar */}
+              {/* Animated Segmented Filter & Search Bar */}
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="inline-flex border border-[#D4D4D8] bg-white p-0.5 dark:border-[#27272A] dark:bg-[#141417]">
-                  {(
-                    [
-                      { id: 'all', label: `All (${noteCounts.total})` },
-                      { id: 'visible', label: `Visible (${noteCounts.visible})` },
-                      { id: 'hidden', label: `Hidden (${noteCounts.hidden})` },
-                    ] as const
-                  ).map((filterItem) => (
-                    <button
-                      key={filterItem.id}
-                      type="button"
-                      onClick={() => setNotesFilter(filterItem.id)}
-                      className={`cursor-pointer px-3 py-1.5 font-mono text-[11px] tabular-nums transition-colors ${
-                        notesFilter === filterItem.id
-                          ? 'bg-[#09090B] text-white dark:bg-[#FAFAFA] dark:text-[#09090B]'
-                          : 'text-[#52525B] hover:text-[#09090B] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]'
-                      }`}
-                    >
-                      {filterItem.label}
-                    </button>
-                  ))}
-                </div>
+                <AdminSegmentedControl
+                  ariaLabel="Filter visitor notes"
+                  layoutId="admin-notes-filter-pill"
+                  options={[
+                    { id: 'all', label: `All (${noteCounts.total})` },
+                    { id: 'visible', label: `Visible (${noteCounts.visible})` },
+                    { id: 'hidden', label: `Hidden (${noteCounts.hidden})` },
+                  ]}
+                  value={notesFilter}
+                  onChange={setNotesFilter}
+                />
 
                 <div className="relative w-full sm:max-w-xs">
                   <Search
-                    className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A]"
+                    className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A]"
                     strokeWidth={1.6}
                   />
                   <input
@@ -830,58 +959,57 @@ export default function AdminConsole({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Filter by author, role, or note..."
-                    className="h-9 w-full border border-[#D4D4D8] bg-white pr-3 pl-9 font-mono text-xs text-[#09090B] placeholder:text-[#A1A1AA] focus:border-[#09090B] focus:outline-none dark:border-[#27272A] dark:bg-[#141417] dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-[#FAFAFA]"
+                    className="h-9.5 w-full rounded-xl border border-zinc-900/12 bg-white pr-3 pl-9 font-mono text-xs text-[#09090B] placeholder:text-[#A1A1AA] focus:border-[#09090B] focus:outline-none dark:border-white/12 dark:bg-[#131317] dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-white"
                   />
                 </div>
               </div>
 
-              {statusNotice ? (
-                <p
-                  role="status"
-                  className="border border-[#D4D4D8] bg-white px-4 py-2.5 font-mono text-xs text-[#18181B] dark:border-[#27272A] dark:bg-[#141417] dark:text-[#E4E4E7]"
-                >
-                  {statusNotice}
-                </p>
-              ) : null}
-
-              {errorNotice ? (
-                <p
-                  role="alert"
-                  className="border border-[#09090B] bg-[#09090B]/[0.05] px-4 py-2.5 font-mono text-xs text-[#09090B] dark:border-[#FAFAFA] dark:bg-[#FAFAFA]/[0.07] dark:text-[#FAFAFA]"
-                >
-                  {errorNotice}
-                </p>
-              ) : null}
+              <AdminAnimatedNotice
+                variant="status"
+                message={statusNotice}
+                onDismiss={() => setStatusNotice(null)}
+              />
+              <AdminAnimatedNotice
+                variant="error"
+                message={errorNotice}
+                onDismiss={() => setErrorNotice(null)}
+              />
 
               {!diagnostics.supabaseConfigured ? (
-                <div className="border border-[#E4E4E7] bg-white p-8 text-center dark:border-[#27272A] dark:bg-[#141417]">
+                <AdminElevatedCard className="p-8 text-center">
                   <p className="font-mono text-xs uppercase tracking-[0.12em] text-[#71717A] dark:text-[#A1A1AA]">
                     Supabase is not configured in this environment.
                   </p>
-                </div>
+                </AdminElevatedCard>
               ) : filteredNotes.length === 0 ? (
-                <div className="border border-[#E4E4E7] bg-white p-8 text-center dark:border-[#27272A] dark:bg-[#141417]">
+                <AdminElevatedCard className="p-8 text-center">
                   <p className="font-mono text-xs uppercase tracking-[0.12em] text-[#71717A] dark:text-[#A1A1AA]">
                     No visitor notes match this filter.
                   </p>
-                </div>
+                </AdminElevatedCard>
               ) : (
-                <div className="divide-y divide-[#E4E4E7] border border-[#E4E4E7] bg-white dark:divide-[#27272A] dark:border-[#27272A] dark:bg-[#141417]">
+                <div className="space-y-3">
+                  <AnimatePresence initial={false}>
                   {filteredNotes.map((note) => {
                     const isBusy = busyNoteId === note.id;
                     const isConfirmingDelete = confirmDeleteId === note.id;
                     return (
-                      <article
+                      <motion.article
                         key={note.id}
-                        className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between"
+                        layout
+                        initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.98 }}
+                        transition={prefersReducedMotion ? { duration: 0 } : ADMIN_SPRING}
+                        className="admin-elevated-card flex flex-col gap-4 rounded-2xl border border-zinc-900/10 bg-white/95 p-5 sm:flex-row sm:items-start sm:justify-between dark:border-white/10 dark:bg-[#131317]/95"
                       >
                         <div className="min-w-0 flex-1 space-y-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <span
-                              className={`border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em] ${
+                              className={`rounded-full border px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.1em] ${
                                 note.is_visible
                                   ? 'border-[#09090B] bg-[#09090B] text-white dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B]'
-                                  : 'border-[#D4D4D8] bg-transparent text-[#71717A] dark:border-[#3F3F46] dark:text-[#A1A1AA]'
+                                  : 'border-zinc-900/15 bg-transparent text-[#71717A] dark:border-white/20 dark:text-[#A1A1AA]'
                               }`}
                             >
                               {note.is_visible ? 'Visible' : 'Hidden'}
@@ -891,11 +1019,11 @@ export default function AdminConsole({
                               {note.author_name}
                             </span>
 
-                            <span className="border border-[#E4E4E7] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[#52525B] dark:border-[#27272A] dark:text-[#A1A1AA]">
+                            <span className="rounded-md border border-zinc-900/10 bg-[#F4F3EF] px-1.5 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.08em] text-[#52525B] dark:border-white/10 dark:bg-[#0D0D11] dark:text-[#A1A1AA]">
                               {note.author_role}
                             </span>
 
-                            <span className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#71717A]">
+                            <span className="font-mono text-[11px] tabular-nums text-[#71717A]">
                               {formatEditorialNoteDate(note.created_at)}
                             </span>
                           </div>
@@ -910,7 +1038,7 @@ export default function AdminConsole({
                             type="button"
                             onClick={() => handleToggleNoteVisibility(note)}
                             disabled={isBusy}
-                            className="inline-flex h-8 cursor-pointer items-center gap-1.5 border border-[#D4D4D8] bg-transparent px-2.5 font-mono text-[11px] text-[#18181B] transition-colors hover:border-[#09090B] disabled:opacity-50 dark:border-[#27272A] dark:text-[#E4E4E7] dark:hover:border-[#FAFAFA]"
+                            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-900/14 bg-transparent px-3 font-mono text-[11px] text-[#18181B] transition-colors hover:border-[#09090B] disabled:opacity-50 dark:border-white/12 dark:text-[#E4E4E7] dark:hover:border-white"
                           >
                             {isBusy ? (
                               <Loader2
@@ -931,16 +1059,16 @@ export default function AdminConsole({
                                 type="button"
                                 onClick={() => handleDeleteNote(note)}
                                 disabled={isBusy}
-                                className="inline-flex h-8 cursor-pointer items-center gap-1 border border-[#09090B] bg-[#09090B] px-2.5 font-mono text-[11px] font-medium text-white transition-colors hover:bg-[#27272A] disabled:opacity-50 dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
+                                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-[#09090B] bg-[#09090B] px-3 font-mono text-[11px] font-medium text-white transition-colors hover:bg-[#27272A] disabled:opacity-50 dark:border-[#FAFAFA] dark:bg-[#FAFAFA] dark:text-[#09090B] dark:hover:bg-[#E4E4E7]"
                               >
                                 <Trash2 className="h-3 w-3" strokeWidth={1.7} />
-                                <span>Confirm Delete</span>
+                                <span>Confirm</span>
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
                                 disabled={isBusy}
-                                className="inline-flex h-8 cursor-pointer items-center border border-[#D4D4D8] px-2 font-mono text-[11px] text-[#52525B] hover:border-[#09090B] hover:text-[#09090B] dark:border-[#27272A] dark:text-[#A1A1AA] dark:hover:border-[#FAFAFA] dark:hover:text-[#FAFAFA]"
+                                className="inline-flex h-8 cursor-pointer items-center rounded-xl border border-zinc-900/14 px-2.5 font-mono text-[11px] text-[#52525B] hover:border-[#09090B] hover:text-[#09090B] dark:border-white/12 dark:text-[#A1A1AA] dark:hover:border-white dark:hover:text-white"
                               >
                                 Cancel
                               </button>
@@ -950,16 +1078,17 @@ export default function AdminConsole({
                               type="button"
                               onClick={() => setConfirmDeleteId(note.id)}
                               disabled={isBusy}
-                              className="inline-flex h-8 cursor-pointer items-center gap-1.5 border border-[#D4D4D8] bg-transparent px-2.5 font-mono text-[11px] text-[#52525B] transition-colors hover:border-[#09090B] hover:text-[#09090B] disabled:opacity-50 dark:border-[#27272A] dark:text-[#A1A1AA] dark:hover:border-[#FAFAFA] dark:hover:text-[#FAFAFA]"
+                              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-900/14 bg-transparent px-3 font-mono text-[11px] text-[#52525B] transition-colors hover:border-[#09090B] hover:text-[#09090B] disabled:opacity-50 dark:border-white/12 dark:text-[#A1A1AA] dark:hover:border-white dark:hover:text-white"
                             >
                               <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
                               <span>Delete</span>
                             </button>
                           )}
                         </div>
-                      </article>
+                      </motion.article>
                     );
                   })}
+                  </AnimatePresence>
                 </div>
               )}
             </div>
@@ -1000,6 +1129,7 @@ export default function AdminConsole({
               onAuthExpired={handleAuthExpired}
             />
           )}
+          </AdminTabStage>
         </main>
       </div>
     </div>

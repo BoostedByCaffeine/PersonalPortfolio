@@ -8,6 +8,8 @@ import {
   useState,
 } from 'react';
 import type { ProjectItem } from '../data/projects';
+import type { CmsShowcaseLayoutConfig } from '../lib/showcaseLayout';
+import { DEFAULT_SHOWCASE_LAYOUT } from '../lib/showcaseLayout';
 import {
   buildStudioMonitorChannels,
   dispatchStudioMonitorActiveChannel,
@@ -22,15 +24,23 @@ import { dispatchWorkbenchAudioCue } from '../lib/telemetry';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import ProjectPlaceholderFrame from './ProjectPlaceholderFrame';
 import ThemeAwareImage from './ThemeAwareImage';
+import SelectedWorkFilmstrip from './showcase/SelectedWorkFilmstrip';
+import SelectedWorkFolioStack from './showcase/SelectedWorkFolioStack';
+import SelectedWorkMiniatureCarousel from './showcase/SelectedWorkMiniatureCarousel';
 
 interface StudioMonitorSectionProps {
   projects: readonly ProjectItem[];
   onSelect: (project: ProjectItem) => void;
+  layoutConfig?: CmsShowcaseLayoutConfig;
+  /** When true (used inside /admin Showcase Studio sandbox), disables hash/scroll-spy side effects. */
+  previewMode?: boolean;
 }
 
 export default function StudioMonitorSection({
   projects,
   onSelect,
+  layoutConfig = DEFAULT_SHOWCASE_LAYOUT,
+  previewMode = false,
 }: StudioMonitorSectionProps) {
   const prefersReducedMotion = useSafeReducedMotion();
 
@@ -128,7 +138,7 @@ export default function StudioMonitorSection({
   );
 
   const handleBootHeroCrt = useCallback(() => {
-    if (!activeChannel?.heroDiskId) return;
+    if (previewMode || !activeChannel?.heroDiskId) return;
     dispatchWorkbenchAudioCue('switch-click');
     requestWorkbenchDiskBoot(
       activeChannel.heroDiskId,
@@ -147,19 +157,20 @@ export default function StudioMonitorSection({
         behavior: prefersReducedMotion ? 'auto' : 'smooth',
       });
     }
-  }, [activeChannel, prefersReducedMotion]);
+  }, [activeChannel, prefersReducedMotion, previewMode]);
 
   // Broadcast active channel group so SiteHeader scroll-spy distinguishes Work vs Projects
   useEffect(() => {
-    if (!activeChannel) return;
+    if (previewMode || !activeChannel) return;
     dispatchStudioMonitorActiveChannel(
       activeChannel.slug as StudioChannelSlug,
       activeChannel.group,
     );
-  }, [activeChannel]);
+  }, [activeChannel, previewMode]);
 
   // Listen for SiteHeader Work / Projects clicks and URL hash navigation
   useEffect(() => {
+    if (previewMode) return;
     const syncFromHash = () => {
       const fromHash = resolveChannelFromHash(window.location.hash);
       if (fromHash && channels.some((c) => c.slug === fromHash)) {
@@ -185,7 +196,15 @@ export default function StudioMonitorSection({
         handleExternalSelect,
       );
     };
-  }, [channels]);
+  }, [channels, previewMode]);
+
+  const handleOpenCaseStudy = useCallback(
+    (project: ProjectItem) => {
+      dispatchWorkbenchAudioCue('switch-click');
+      onSelect(project);
+    },
+    [onSelect],
+  );
 
   if (!activeChannel || !activeProject) {
     return null;
@@ -202,41 +221,82 @@ export default function StudioMonitorSection({
     activeScreen?.title ||
     '';
 
+  const selectedLayout = layoutConfig.selectedWorkLayout;
+
+  const sharedLayoutProps = {
+    channels,
+    projects,
+    activeChannel,
+    activeProject,
+    activeScreen,
+    activeScreenIndex,
+    screenIndexBySlug,
+    layoutConfig,
+    prefersReducedMotion,
+    onSelectChannel: selectChannel,
+    onSelectScreen: selectScreen,
+    onOpenCaseStudy: handleOpenCaseStudy,
+    onBootHeroCrt: handleBootHeroCrt,
+  };
+
   return (
     <section
-      id="work"
-      aria-labelledby="selected-work-heading"
+      id={previewMode ? undefined : 'work'}
+      aria-labelledby={previewMode ? undefined : 'selected-work-heading'}
       data-testid="studio-monitor-section"
-      className="relative scroll-mt-20 pt-28 pb-16 sm:pb-24"
+      data-showcase-layout={selectedLayout}
+      className={
+        previewMode
+          ? 'relative py-6'
+          : 'relative scroll-mt-20 pt-28 pb-16 sm:pb-24'
+      }
     >
       {/* Legacy #projects anchor so header & external links stay synced */}
-      <span
-        id="projects"
-        className="pointer-events-none absolute -top-20 left-0"
-        aria-hidden="true"
-      />
+      {!previewMode && (
+        <span
+          id="projects"
+          className="pointer-events-none absolute -top-20 left-0"
+          aria-hidden="true"
+        />
+      )}
 
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <div
+        className={
+          previewMode
+            ? 'mx-auto w-full px-3 sm:px-5'
+            : 'mx-auto max-w-6xl px-4 sm:px-6 lg:px-8'
+        }
+      >
         {/* Section Header */}
         <header>
           <p className="font-mono text-xs tracking-[0.14em] uppercase text-[#71717A] dark:text-[#A1A1AA]">
             02. Selected Work
           </p>
           <h2
-            id="selected-work-heading"
-            className="mt-2 font-serif text-3xl font-medium tracking-tight text-[#09090B] dark:text-white sm:text-4xl"
+            id={previewMode ? undefined : 'selected-work-heading'}
+            className={`mt-2 font-serif font-medium tracking-tight text-[#09090B] dark:text-white ${
+              previewMode ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-4xl'
+            }`}
           >
             Engineering &amp; Interactive Systems
           </h2>
         </header>
 
-        {/* Flush Top Project Index */}
-        <div
-          role="tablist"
-          aria-label="Selected projects"
-          data-testid="selected-work-index"
-          className="mt-10 flex w-full items-stretch overflow-x-auto border-y border-zinc-900/10 dark:border-white/10"
-        >
+        {selectedLayout === 'miniature-carousel' ? (
+          <SelectedWorkMiniatureCarousel {...sharedLayoutProps} />
+        ) : selectedLayout === 'folio-stack' ? (
+          <SelectedWorkFolioStack {...sharedLayoutProps} />
+        ) : selectedLayout === 'contact-filmstrip' ? (
+          <SelectedWorkFilmstrip {...sharedLayoutProps} />
+        ) : (
+          <>
+            {/* Original · Flush Top Project Index */}
+            <div
+              role="tablist"
+              aria-label="Selected projects"
+              data-testid="selected-work-index"
+              className="mt-10 flex w-full items-stretch overflow-x-auto border-y border-zinc-900/10 dark:border-white/10"
+            >
           {channels.map((channel, idx) => {
             const isActive = channel.slug === activeChannel.slug;
             return (
@@ -486,6 +546,8 @@ export default function StudioMonitorSection({
             </div>
           </div>
         </div>
+          </>
+        )}
       </div>
     </section>
   );

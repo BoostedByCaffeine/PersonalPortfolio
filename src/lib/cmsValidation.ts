@@ -36,6 +36,10 @@ import type {
   CurrentWorkItem,
   PortfolioCmsData,
 } from './cmsTypes';
+import {
+  DEFAULT_SHOWCASE_LAYOUT,
+  mergeShowcaseLayoutConfig,
+} from './showcaseLayout';
 
 export const PORTFOLIO_MEDIA_BUCKET = 'portfolio-media';
 export const CMS_UPLOAD_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -331,6 +335,7 @@ export function getDefaultCmsProfile(): CmsProfileData {
       customAvatarUrl: null,
       showSantaHatOnCustomPhoto: false,
     },
+    showcaseLayout: { ...DEFAULT_SHOWCASE_LAYOUT },
     skills: SKILL_ITEMS.map((item) => ({ ...item })),
     tools: TOOL_ITEMS.map((item) => ({ ...item })),
     contactLinks: CONTACT_LINKS.map((item) => ({ ...item })),
@@ -807,6 +812,10 @@ export function mergeCmsProfile(raw: unknown): CmsProfileData {
         : defaults.portraitWackyNoEyesSrc,
     portraitAlt: cleanString(rec.portraitAlt, defaults.portraitAlt, 240),
     avatar: mergeAvatarConfig(rec.avatar, defaults.avatar),
+    showcaseLayout: mergeShowcaseLayoutConfig(
+      rec.showcaseLayout,
+      defaults.showcaseLayout,
+    ),
     skills: normalizeSkills(rec.skills, defaults.skills),
     tools: normalizeTools(rec.tools, defaults.tools),
     contactLinks: normalizeContactLinks(rec.contactLinks, defaults.contactLinks),
@@ -864,6 +873,18 @@ export function sanitizeProfilePayload(
         };
       }
     }
+  }
+
+  // Validate showcaseLayout structure explicitly if provided
+  if (
+    rec.showcaseLayout !== undefined &&
+    rec.showcaseLayout !== null &&
+    (typeof rec.showcaseLayout !== 'object' || Array.isArray(rec.showcaseLayout))
+  ) {
+    return {
+      ok: false,
+      error: 'Showcase layout configuration must be a JSON object.',
+    };
   }
 
   return { ok: true, data: mergeCmsProfile(raw) };

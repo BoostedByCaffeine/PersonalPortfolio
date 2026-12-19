@@ -79,10 +79,10 @@ interface ProjectFormState {
 }
 
 const INPUT_CLASS =
-  'h-9 w-full border border-[#D4D4D8] bg-white px-3 text-xs text-[#09090B] placeholder:text-[#A1A1AA] focus:border-[#09090B] focus:outline-none dark:border-[#27272A] dark:bg-[#101012] dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-[#FAFAFA]';
+  'h-9.5 w-full rounded-xl border border-zinc-900/12 bg-white px-3.5 text-xs text-[#09090B] placeholder:text-[#A1A1AA] transition-colors focus:border-[#09090B] focus:outline-none dark:border-white/12 dark:bg-[#0E0E12] dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-white';
 
 const TEXTAREA_CLASS =
-  'w-full border border-[#D4D4D8] bg-white p-3 text-xs leading-relaxed text-[#09090B] placeholder:text-[#A1A1AA] focus:border-[#09090B] focus:outline-none dark:border-[#27272A] dark:bg-[#101012] dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-[#FAFAFA]';
+  'w-full rounded-xl border border-zinc-900/12 bg-white p-3.5 text-xs leading-relaxed text-[#09090B] placeholder:text-[#A1A1AA] transition-colors focus:border-[#09090B] focus:outline-none dark:border-white/12 dark:bg-[#0E0E12] dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-white';
 
 const LABEL_CLASS =
   'block font-mono text-[10px] uppercase tracking-[0.12em] text-[#52525B] dark:text-[#A1A1AA]';
@@ -667,7 +667,7 @@ export default function ProjectsEditorialEditor({
 
       {/* Index Table */}
       {visibleSectionProjects.length === 0 ? (
-        <div className="border border-[#E4E4E7] bg-white p-8 text-center dark:border-[#27272A] dark:bg-[#141417]">
+        <div className="admin-elevated-card rounded-2xl border border-zinc-900/10 bg-white/95 p-8 text-center dark:border-white/10 dark:bg-[#131317]/95">
           <p className="font-mono text-xs uppercase tracking-[0.12em] text-[#71717A] dark:text-[#A1A1AA]">
             No {activeSection} entries in Supabase yet.
           </p>
@@ -676,7 +676,7 @@ export default function ProjectsEditorialEditor({
           </p>
         </div>
       ) : (
-        <div className="divide-y divide-[#E4E4E7] border border-[#E4E4E7] bg-white dark:divide-[#27272A] dark:border-[#27272A] dark:bg-[#141417]">
+        <div className="admin-elevated-card overflow-hidden rounded-2xl divide-y divide-zinc-900/8 border border-zinc-900/10 bg-white/95 dark:divide-white/8 dark:border-white/10 dark:bg-[#131317]/95">
           {visibleSectionProjects.map((record, idx) => {
             const isBusy = busyId === record.id;
             const isConfirming = confirmDeleteId === record.id;
@@ -844,7 +844,7 @@ export default function ProjectsEditorialEditor({
       {/* Slide-Over Drawer Editor */}
       {drawerForm ? (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-[#09090B]/55"
+          className="animate-in fade-in duration-200 fixed inset-0 z-50 flex justify-end bg-[#09090B]/45 backdrop-blur-xs dark:bg-black/70"
           role="dialog"
           aria-modal="true"
           aria-label={
@@ -853,9 +853,9 @@ export default function ProjectsEditorialEditor({
               : `Edit ${drawerForm.title}`
           }
         >
-          <div className="flex h-full w-full max-w-2xl flex-col border-l border-[#E4E4E7] bg-[#F6F5F2] text-[#09090B] dark:border-[#27272A] dark:bg-[#0F0F11] dark:text-[#FAFAFA]">
+          <div className="animate-in slide-in-from-right duration-250 flex h-full w-full max-w-2xl flex-col border-l border-zinc-900/12 bg-[#FAF9F6] text-[#09090B] shadow-2xl dark:border-white/12 dark:bg-[#101014] dark:text-[#FAFAFA]">
             {/* Drawer Header */}
-            <div className="flex items-center justify-between gap-3 border-b border-[#E4E4E7] bg-white px-5 py-4 dark:border-[#27272A] dark:bg-[#141417]">
+            <div className="flex items-center justify-between gap-3 border-b border-zinc-900/10 bg-white/95 px-5 py-4 dark:border-white/10 dark:bg-[#15151A]/95">
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A]">
                   {drawerForm.mode === 'create'
@@ -1333,7 +1333,7 @@ export default function ProjectsEditorialEditor({
                 {drawerForm.galleryScreens.map((screen, idx) => (
                   <div
                     key={`${screen.id}-${idx}`}
-                    className="space-y-3 border border-[#E4E4E7] bg-white p-3.5 dark:border-[#27272A] dark:bg-[#141417]"
+                    className="space-y-3 rounded-xl border border-zinc-900/10 bg-white/95 p-3.5 dark:border-white/10 dark:bg-[#15151A]"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#71717A]">
@@ -1546,7 +1546,7 @@ export default function ProjectsEditorialEditor({
             </form>
 
             {/* Drawer Footer */}
-            <div className="flex items-center justify-end gap-2 border-t border-[#E4E4E7] bg-white px-5 py-3.5 dark:border-[#27272A] dark:bg-[#141417]">
+            <div className="flex items-center justify-end gap-2 border-t border-zinc-900/10 bg-white/95 px-5 py-3.5 dark:border-white/10 dark:bg-[#15151A]/95">
               <button
                 type="button"
                 disabled={savingForm}

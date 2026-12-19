@@ -42,10 +42,10 @@ interface CurrentWorkFormState {
 }
 
 const INPUT_CLASS =
-  'h-9 w-full border border-[#D4D4D8] bg-white px-3 text-xs text-[#09090B] placeholder:text-[#A1A1AA] focus:border-[#09090B] focus:outline-none dark:border-[#27272A] dark:bg-[#101012] dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-[#FAFAFA]';
+  'h-9.5 w-full rounded-xl border border-zinc-900/12 bg-white px-3.5 text-xs text-[#09090B] placeholder:text-[#A1A1AA] transition-colors focus:border-[#09090B] focus:outline-none dark:border-white/12 dark:bg-[#0E0E12] dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-white';
 
 const TEXTAREA_CLASS =
-  'w-full border border-[#D4D4D8] bg-white px-3 py-2 text-xs text-[#09090B] placeholder:text-[#A1A1AA] focus:border-[#09090B] focus:outline-none dark:border-[#27272A] dark:bg-[#101012] dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-[#FAFAFA]';
+  'w-full rounded-xl border border-zinc-900/12 bg-white px-3.5 py-2.5 text-xs text-[#09090B] placeholder:text-[#A1A1AA] transition-colors focus:border-[#09090B] focus:outline-none dark:border-white/12 dark:bg-[#0E0E12] dark:text-[#FAFAFA] dark:placeholder:text-[#52525B] dark:focus:border-white';
 
 const LABEL_CLASS =
   'block font-mono text-[10px] uppercase tracking-[0.12em] text-[#52525B] dark:text-[#A1A1AA]';
@@ -394,7 +394,7 @@ export default function CurrentWorkEditor({
       {/* Explicit Visibility Status Line */}
       <div
         data-testid="current-work-admin-status"
-        className="flex flex-wrap items-center justify-between gap-2 border border-[#E4E4E7] bg-white px-4 py-3 dark:border-[#27272A] dark:bg-[#141417]"
+        className="admin-elevated-card flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-900/10 bg-white/95 px-4 py-3 dark:border-white/10 dark:bg-[#131317]/95"
       >
         <div className="flex items-center gap-2.5 font-mono text-xs text-[#09090B] dark:text-[#FAFAFA]">
           <span
@@ -432,13 +432,13 @@ export default function CurrentWorkEditor({
 
       {/* List of Builds */}
       {!supabaseConfigured ? (
-        <div className="border border-[#E4E4E7] bg-white p-8 text-center dark:border-[#27272A] dark:bg-[#141417]">
+        <div className="admin-elevated-card rounded-2xl border border-zinc-900/10 bg-white/95 p-8 text-center dark:border-white/10 dark:bg-[#131317]/95">
           <p className="font-mono text-xs uppercase tracking-[0.12em] text-[#71717A] dark:text-[#A1A1AA]">
             Supabase is not configured in this environment.
           </p>
         </div>
       ) : sortedItems.length === 0 ? (
-        <div className="border border-[#E4E4E7] bg-white p-10 text-center dark:border-[#27272A] dark:bg-[#141417]">
+        <div className="admin-elevated-card rounded-2xl border border-zinc-900/10 bg-white/95 p-10 text-center dark:border-white/10 dark:bg-[#131317]/95">
           <p className="font-mono text-xs uppercase tracking-[0.12em] text-[#71717A] dark:text-[#A1A1AA]">
             No active builds yet — section is hidden on the public portfolio.
           </p>
@@ -452,7 +452,7 @@ export default function CurrentWorkEditor({
           </button>
         </div>
       ) : (
-        <div className="divide-y divide-[#E4E4E7] border border-[#E4E4E7] bg-white dark:divide-[#27272A] dark:border-[#27272A] dark:bg-[#141417]">
+        <div className="admin-elevated-card overflow-hidden rounded-2xl divide-y divide-zinc-900/8 border border-zinc-900/10 bg-white/95 dark:divide-white/8 dark:border-white/10 dark:bg-[#131317]/95">
           {sortedItems.map((item, idx) => {
             const isBusy = busyId === item.id;
             const isConfirmingDelete = confirmDeleteId === item.id;
@@ -605,7 +605,7 @@ export default function CurrentWorkEditor({
               ? 'Add Current Work Build'
               : 'Edit Current Work Build'
           }
-          className="fixed inset-0 z-50 flex justify-end bg-black/50"
+          className="animate-in fade-in duration-200 fixed inset-0 z-50 flex justify-end bg-[#09090B]/45 backdrop-blur-xs dark:bg-black/70"
           onClick={(e) => {
             if (e.target === e.currentTarget && !savingForm) {
               setDrawerForm(null);
@@ -614,9 +614,9 @@ export default function CurrentWorkEditor({
         >
           <form
             onSubmit={handleSubmitForm}
-            className="flex h-full w-full max-w-xl flex-col border-l border-[#E4E4E7] bg-[#FAFAFA] dark:border-[#27272A] dark:bg-[#0D0D10]"
+            className="animate-in slide-in-from-right duration-250 flex h-full w-full max-w-xl flex-col border-l border-zinc-900/12 bg-[#FAF9F6] shadow-2xl dark:border-white/12 dark:bg-[#101014]"
           >
-            <div className="flex items-center justify-between border-b border-[#E4E4E7] bg-white px-5 py-4 dark:border-[#27272A] dark:bg-[#111114]">
+            <div className="flex items-center justify-between border-b border-zinc-900/10 bg-white/95 px-5 py-4 dark:border-white/10 dark:bg-[#15151A]/95">
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A]">
                   {drawerForm.mode === 'create' ? 'NEW WIP BUILD' : 'EDIT WIP BUILD'}
@@ -638,7 +638,7 @@ export default function CurrentWorkEditor({
 
             <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
               {/* Visibility Toggle */}
-              <label className="flex cursor-pointer items-center justify-between gap-3 border border-[#E4E4E7] bg-white px-4 py-3 dark:border-[#27272A] dark:bg-[#141417]">
+              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-zinc-900/10 bg-white/95 px-4 py-3 dark:border-white/10 dark:bg-[#15151A]">
                 <div>
                   <span className="block font-mono text-xs font-medium text-[#09090B] dark:text-[#FAFAFA]">
                     Visible on Live Site
@@ -847,7 +847,7 @@ export default function CurrentWorkEditor({
               />
             </div>
 
-            <div className="flex items-center justify-end gap-2 border-t border-[#E4E4E7] bg-white px-5 py-3.5 dark:border-[#27272A] dark:bg-[#111114]">
+            <div className="flex items-center justify-end gap-2 border-t border-zinc-900/10 bg-white/95 px-5 py-3.5 dark:border-white/10 dark:bg-[#15151A]/95">
               <button
                 type="button"
                 disabled={savingForm}

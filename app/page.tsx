@@ -25,6 +25,7 @@ export default async function HomePage() {
             <PortfolioShowcase
               projects={cms.projects}
               currentWork={cms.currentWork}
+              showcaseLayout={cms.profile.showcaseLayout}
             />
             <WorkflowSection profile={cms.profile} />
             <CertificatesSection certificates={cms.certificates} />

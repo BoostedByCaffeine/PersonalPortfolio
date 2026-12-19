@@ -9,7 +9,11 @@ import {
   syncProjectDrawerUrl,
 } from '../lib/drawerNavigation';
 import { getAdjacentProjects, getProjectBySlug } from '../lib/portfolio';
-import type { CurrentWorkItem } from '../lib/cmsTypes';
+import type {
+  CmsShowcaseLayoutConfig,
+  CurrentWorkItem,
+} from '../lib/cmsTypes';
+import { DEFAULT_SHOWCASE_LAYOUT } from '../lib/showcaseLayout';
 import CurrentlyBuildingSection from './CurrentlyBuildingSection';
 import DesignEditorialSection from './DesignEditorialSection';
 import StudioMonitorSection from './StudioMonitorSection';
@@ -38,11 +42,13 @@ function getServerUrlProjectSearchSnapshot(): string {
 interface PortfolioShowcaseProps {
   projects?: readonly ProjectItem[];
   currentWork?: readonly CurrentWorkItem[];
+  showcaseLayout?: CmsShowcaseLayoutConfig;
 }
 
 export default function PortfolioShowcase({
   projects = PROJECTS,
   currentWork = [],
+  showcaseLayout = DEFAULT_SHOWCASE_LAYOUT,
 }: PortfolioShowcaseProps) {
   const [hasOpenedDrawer, setHasOpenedDrawer] = useState(false);
   const rawSearch = useSyncExternalStore(
@@ -88,18 +94,20 @@ export default function PortfolioShowcase({
 
   return (
     <>
-      {/* 02. Selected Work — Unboxed 62 / 38 Editorial Showcase */}
+      {/* 02. Selected Work — Owner-Configurable Showcase Engine */}
       <StudioMonitorSection
         projects={projects}
+        layoutConfig={showcaseLayout}
         onSelect={handleSelectProject}
       />
 
       {/* In the Workshop — Auto-hides completely when no visible builds exist */}
       <CurrentlyBuildingSection items={currentWork} />
 
-      {/* 03. Design & Editorial — Unboxed 1 + 4 Monochrome Archival Gallery */}
+      {/* 03. Design & Editorial — Owner-Configurable Showcase Engine */}
       <DesignEditorialSection
         projects={projects}
+        layoutConfig={showcaseLayout}
         onSelect={handleSelectProject}
       />
 
