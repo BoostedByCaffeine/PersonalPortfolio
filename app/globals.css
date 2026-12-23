@@ -573,3 +573,118 @@ html[data-theme-transitioning] *::after {
     scroll-behavior: auto;
   }
 }
+
+/* ============================================================================
+ * PASS 4: DYNAMIC TYPOGRAPHY, SURFACE MATERIALS, POST-FX & MARQUEE DIVIDER
+ * ============================================================================ */
+
+:root {
+  --font-grotesk: "Space Grotesk";
+  --font-newsreader: "Newsreader";
+  --font-ibm-mono: "IBM Plex Mono";
+  --av-font-display: var(--font-serif), "Fraunces", Georgia, serif;
+  --av-font-body: var(--font-sans), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --av-font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --av-type-scale: 1;
+}
+
+html[data-typography-pair] body {
+  font-family: var(--av-font-body);
+  font-size: calc(16px * var(--av-type-scale));
+}
+
+html[data-typography-pair] .font-serif {
+  font-family: var(--av-font-display);
+}
+
+html[data-typography-pair] .font-mono {
+  font-family: var(--av-font-mono);
+}
+
+html[data-scroll-physics="proximity-snap"] {
+  scroll-snap-type: y proximity;
+}
+
+html[data-scroll-physics="proximity-snap"] main section {
+  scroll-snap-align: start;
+}
+
+/* Surface Materials */
+html[data-surface-material="frosted-glass"] article,
+html[data-surface-material="frosted-glass"] [data-studio-card] {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  background-color: color-mix(in srgb, var(--av-surface) 76%, transparent);
+}
+
+html[data-surface-material="blueprint-wireframe"] article,
+html[data-surface-material="blueprint-wireframe"] [data-studio-card] {
+  border-style: dashed;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--av-border) 55%, transparent);
+}
+
+html[data-surface-material="molded-hardware"] article,
+html[data-surface-material="molded-hardware"] [data-studio-card] {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 3px 0 color-mix(in srgb, var(--av-border) 95%, #000 5%);
+}
+
+html.dark[data-surface-material="molded-hardware"] article,
+html.dark[data-surface-material="molded-hardware"] [data-studio-card] {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 4px 0 rgba(0, 0, 0, 0.55);
+}
+
+/* Spotlight pointer glow on hovered cards when pointerPhysics === 'spotlight-border' */
+[data-spotlight-active="true"] {
+  background-image: radial-gradient(
+    260px circle at var(--av-spot-x, 50%) var(--av-spot-y, 50%),
+    color-mix(in srgb, var(--av-ink) 7%, transparent),
+    transparent 68%
+  );
+}
+
+/* Optical Post-FX */
+.av-film-grain-overlay {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 180px 180px;
+  mix-blend-mode: overlay;
+}
+
+.av-scanline-overlay {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0px,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, 0.055) 3px
+  );
+}
+
+/* Status marquee section divider */
+@keyframes av-marquee-scroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.av-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: av-marquee-scroll 28s linear infinite;
+}
+
+.av-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .av-marquee-track {
+    animation: none;
+  }
+}

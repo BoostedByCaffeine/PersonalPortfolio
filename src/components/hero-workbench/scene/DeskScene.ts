@@ -13,14 +13,8 @@ import {
   type WorkbenchMode,
 } from '../data/diskManifest';
 import { AudioSynth } from '../engine/AudioSynth';
+import { loadDiskAppInstance } from '../engine/diskAppLoader';
 import { ScreenBridge, type DiskApp } from '../engine/ScreenBridge';
-import { IdleBiosApp } from '../engine/disks/IdleBiosApp';
-import { AseetInspectorMini } from '../engine/disks/portfolio/AseetInspectorMini';
-import { BloomHubPosMini } from '../engine/disks/portfolio/BloomHubPosMini';
-import { BrewingBadMini } from '../engine/disks/portfolio/BrewingBadMini';
-import { KlasikMini } from '../engine/disks/portfolio/KlasikMini';
-import { KuryenTipidMini } from '../engine/disks/portfolio/KuryenTipidMini';
-import { LiloGardenMini } from '../engine/disks/portfolio/LiloGardenMini';
 import {
   DEFAULT_COMPANION_CONFIG,
   dispatchOpenCompanionChat,
@@ -33,6 +27,7 @@ import {
   type CmsWorkbenchConfig,
 } from '../../../lib/workbenchConfig';
 import { createCrtMaterial, type CrtMaterialHandle } from './CrtMaterial';
+import { IdleBiosApp } from '../engine/disks/IdleBiosApp';
 import type { CollectibleId } from './DeskCollectibles';
 import { buildDeskRig, type DeskRig, type DiskRigEntry } from './DeskGeometry';
 import { RaycastController, type HoverInfo } from './RaycastController';
@@ -101,6 +96,11 @@ export interface DeskSceneOptions {
   mobileMode: boolean;
   workbenchConfig?: CmsWorkbenchConfig;
   companionConfig?: CmsCompanionConfig;
+  secretTriggerConfig?: {
+    requiredTaps: number;
+    windowMs: number;
+    feedbackMode: 'stealth' | 'tactile';
+  };
   callbacks: DeskSceneCallbacks;
 }
 
@@ -139,55 +139,6 @@ const _mobileProjScreenMatrix = new THREE.Matrix4();
 const _mobileCullBox = new THREE.Box3();
 const _crtCornerScratch = new THREE.Vector3();
 
-async function loadDiskAppInstance(diskId: DiskId): Promise<DiskApp> {
-  switch (diskId) {
-    case 'bloomhub-pos':
-      return new BloomHubPosMini();
-    case 'kuryentipid':
-      return new KuryenTipidMini();
-    case 'lilo-garden':
-      return new LiloGardenMini();
-    case 'klasik-3d':
-      return new KlasikMini();
-    case 'aseet-view':
-      return new AseetInspectorMini();
-    case 'brewing-bad':
-      return new BrewingBadMini();
-    case 'super-tonio': {
-      const { SuperTonioGame } = await import(
-        '../engine/disks/arcade/SuperTonioGame'
-      );
-      return new SuperTonioGame();
-    }
-    case 'faith-87': {
-      const { FaithHorrorGame } = await import(
-        '../engine/disks/arcade/FaithHorrorGame'
-      );
-      return new FaithHorrorGame();
-    }
-    case 't-rex': {
-      const { TRexGame } = await import('../engine/disks/arcade/TRexGame');
-      return new TRexGame();
-    }
-    case 'snake': {
-      const { SnakeGame } = await import('../engine/disks/arcade/SnakeGame');
-      return new SnakeGame();
-    }
-    case 'swarm': {
-      const { SwarmGame } = await import('../engine/disks/arcade/SwarmGame');
-      return new SwarmGame();
-    }
-    case 'maze': {
-      const { MazeGame } = await import('../engine/disks/arcade/MazeGame');
-      return new MazeGame();
-    }
-    case 'tank90': {
-      const { TankGame } = await import('../engine/disks/arcade/TankGame');
-      return new TankGame();
-    }
-  }
-}
-
 function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
@@ -221,6 +172,11 @@ export class DeskScene {
   private readonly qualityProfile: WorkbenchQualityProfile;
   private readonly workbenchConfig: CmsWorkbenchConfig;
   private readonly companionConfig: CmsCompanionConfig;
+  private readonly secretTriggerConfig: {
+    requiredTaps: number;
+    windowMs: number;
+    feedbackMode: 'stealth' | 'tactile';
+  };
   private companionExcitedTimer = 0;
   private mode: WorkbenchMode = 'IDLE';
   private activeDiskId: DiskId | null = null;
@@ -298,6 +254,11 @@ export class DeskScene {
     this.mobileMode = options.mobileMode;
     this.workbenchConfig = options.workbenchConfig ?? DEFAULT_WORKBENCH_CONFIG;
     this.companionConfig = options.companionConfig ?? DEFAULT_COMPANION_CONFIG;
+    this.secretTriggerConfig = options.secretTriggerConfig ?? {
+      requiredTaps: 3,
+      windowMs: 4000,
+      feedbackMode: 'stealth',
+    };
 
     // Read non-sticky safe-tier status (only activates after 2+ context losses in one session)
     const storage =
@@ -1568,13 +1529,15 @@ export class DeskScene {
     const trigger = advanceAquaFlaskClickWindow(
       this.aquaFlaskClickTimestamps,
       performance.now(),
+      this.secretTriggerConfig.windowMs,
+      this.secretTriggerConfig.requiredTaps,
     );
     this.aquaFlaskClickTimestamps = [...trigger.nextTimestamps];
 
     if (trigger.triggered) {
       this.audio.playAdminChime();
       this.callbacks.onAdminTrigger?.();
-    } else {
+    } else if (this.secretTriggerConfig.feedbackMode === 'tactile') {
       this.audio.playBlip(860, 0.045);
     }
   }

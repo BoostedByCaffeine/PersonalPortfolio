@@ -7,11 +7,9 @@ import {
   getDefaultCmsProfile,
   resolveSkillFieldNote,
 } from '../lib/cmsValidation';
-import type { HeatmapRange } from '../lib/github';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
 import { SKILL_QUIPS } from '../lib/witty';
 import EditorialReveal, { KineticSectionNumber } from './EditorialReveal';
-import GitHubActivitySection from './GitHubActivitySection';
 import InteractiveAvatarPortrait from './InteractiveAvatarPortrait';
 import TechSkillIcon, { ToolBrandIcon } from './TechSkillIcon';
 
@@ -22,7 +20,6 @@ const BIO_STEPS = [
   { id: '02', domId: 'bio-step-02', label: 'Systems & Agentic Workflow' },
   { id: '03', domId: 'bio-step-03', label: 'Build Philosophy' },
   { id: '04', domId: 'bio-step-04', label: 'Stack & Tools' },
-  { id: '05', domId: 'bio-step-05', label: 'GitHub Activity' },
 ] as const;
 
 type BioStepId = (typeof BIO_STEPS)[number]['id'];
@@ -37,10 +34,7 @@ export default function WorkflowSection({
   const prefersReducedMotion = useSafeReducedMotion();
   const [activeStep, setActiveStep] = useState<BioStepId>('01');
   const [activeSkillId, setActiveSkillId] = useState<string | null>(null);
-  const [githubRange, setGithubRange] = useState<HeatmapRange>('12M');
   const sectionRef = useRef<HTMLElement | null>(null);
-
-  const githubWeeksLabel = githubRange === '6M' ? '26-week' : '52-week';
 
   const directCraftSkills = profile.skills.filter(
     (skill) =>
@@ -520,35 +514,6 @@ export default function WorkflowSection({
             </div>
           </div>
         </div>
-
-        {/* Lower Full-Width Embedded Band: Live GitHub Profile & Dynamic Contribution Matrix */}
-        {(profile.siteControls?.sections.showGitHubActivity ?? true) ? (
-          <div
-            id="bio-step-05"
-            data-workflow-step="05"
-            className="mt-16 scroll-mt-28 pt-12 sm:mt-20"
-          >
-            <EditorialReveal variant="hairline" className="mb-10" />
-            <div className="mb-6 flex flex-col gap-1.5 sm:flex-row sm:items-baseline sm:justify-between">
-              <div className="font-mono text-[11px] tabular-nums text-[#71717A] dark:text-[#A1A1AA]">
-                05 · GitHub Profile &amp; Contributions
-              </div>
-              <p
-                data-testid="github-timeframe-subtitle"
-                className="font-mono text-[11px] text-[#71717A] dark:text-[#A1A1AA]"
-              >
-                @{profile.githubUsername} · Live profile &amp; {githubWeeksLabel}{' '}
-                monochrome matrix
-              </p>
-            </div>
-
-            <GitHubActivitySection
-              embedded
-              range={githubRange}
-              onRangeChange={setGithubRange}
-            />
-          </div>
-        ) : null}
       </div>
     </section>
   );

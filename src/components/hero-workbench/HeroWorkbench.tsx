@@ -25,6 +25,10 @@ import {
 } from '../../lib/drawerNavigation';
 import { PROJECTS, type ProjectItem } from '../../data/projects';
 import { useSafeReducedMotion } from '../../lib/useSafeReducedMotion';
+import {
+  DEFAULT_HERO_CONFIG,
+  type CmsHeroExperienceConfig,
+} from '../../lib/siteExperience';
 import type { CmsCompanionConfig } from '../../lib/companionConfig';
 import {
   DEFAULT_WORKBENCH_CONFIG,
@@ -74,12 +78,14 @@ export interface HeroWorkbenchProps {
   projects?: readonly ProjectItem[];
   workbenchConfig?: CmsWorkbenchConfig;
   companionConfig?: CmsCompanionConfig;
+  heroConfig?: CmsHeroExperienceConfig;
 }
 
 export default function HeroWorkbench({
   projects = PROJECTS,
   workbenchConfig = DEFAULT_WORKBENCH_CONFIG,
   companionConfig,
+  heroConfig = DEFAULT_HERO_CONFIG,
 }: HeroWorkbenchProps) {
   const prefersReducedMotion = useSafeReducedMotion();
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -125,12 +131,17 @@ export default function HeroWorkbench({
   );
   const workbenchConfigRef = useRef(workbenchConfig);
   const companionConfigRef = useRef(companionConfig);
+  const heroConfigRef = useRef(heroConfig);
   useEffect(() => {
     workbenchConfigRef.current = workbenchConfig;
   }, [workbenchConfig]);
   useEffect(() => {
     companionConfigRef.current = companionConfig;
   }, [companionConfig]);
+  useEffect(() => {
+    heroConfigRef.current = heroConfig;
+    sceneRef.current?.audio.setAmbientBed(heroConfig.ambientAudioBed);
+  }, [heroConfig]);
   const activeDisk = useMemo(() => getDiskById(activeDiskId), [activeDiskId]);
   const liveProjectBySlug = useMemo(
     () => new Map(projects.map((project) => [project.slug, project])),
@@ -187,6 +198,7 @@ export default function HeroWorkbench({
         mobileMode: initialMobile,
         workbenchConfig: workbenchConfigRef.current,
         companionConfig: companionConfigRef.current,
+        secretTriggerConfig: heroConfigRef.current.secretTrigger,
         callbacks: {
           onModeChange: (nextMode, nextDiskId) => {
             setMode(nextMode);

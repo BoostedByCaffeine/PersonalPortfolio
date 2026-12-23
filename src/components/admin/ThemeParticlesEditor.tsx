@@ -4,13 +4,13 @@ import { ChevronDown, ChevronRight, Loader2, Palette, Save, Sparkles } from 'luc
 import { useCallback, useState } from 'react';
 import type { CmsProfileData } from '../../lib/cmsTypes';
 import {
-  computeContrastRatio,
-  CUSTOM_MIX_SHAPE_OPTIONS,
-  DARK_SURFACE_VARIANTS,
   DEFAULT_THEME_AND_PARTICLES_CONFIG,
   PARTICLE_PRESET_OPTIONS,
-  resolveEffectiveThemePalettes,
   SITE_THEME_PRESETS,
+  DARK_SURFACE_VARIANTS,
+  CUSTOM_MIX_SHAPE_OPTIONS,
+  computeContrastRatio,
+  resolveEffectiveThemePalettes,
   type CmsThemeAndParticlesConfig,
   type CustomMixShapeKey,
   type DarkSurfaceVariantId,
@@ -21,6 +21,14 @@ import {
   type SiteThemePresetId,
   type ThemeTokenPalette,
 } from '../../lib/themeAndParticles';
+import type {
+  AmbientPackMode,
+  CmsAtmosphereExperienceConfig,
+  ScanlineScopeMode,
+  SurfaceMaterialMode,
+  TypeScaleMode,
+  TypographyPairMode,
+} from '../../lib/siteExperience';
 import GeometricParticlesBackdrop from '../GeometricParticlesBackdrop';
 import {
   ADMIN_INPUT_CLASS,
@@ -45,6 +53,9 @@ export default function ThemeParticlesEditor({
 }: ThemeParticlesEditorProps) {
   const [draft, setDraft] = useState<CmsThemeAndParticlesConfig>(() =>
     structuredClone(profile.themeAndParticles),
+  );
+  const [atmosphere, setAtmosphere] = useState<CmsAtmosphereExperienceConfig>(() =>
+    structuredClone(profile.siteControls.atmosphere),
   );
   const [saving, setSaving] = useState(false);
   const [showAdvancedHex, setShowAdvancedHex] = useState(() => draft.theme.useCustomTokens);
@@ -78,7 +89,10 @@ export default function ThemeParticlesEditor({
       const res = await fetch('/api/admin/profile', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ themeAndParticles: draft }),
+        body: JSON.stringify({
+          themeAndParticles: draft,
+          siteControls: { atmosphere },
+        }),
       });
       if (res.status === 401) {
         onAuthExpired();
@@ -100,7 +114,7 @@ export default function ThemeParticlesEditor({
     } finally {
       setSaving(false);
     }
-  }, [draft, onAuthExpired, onProfileSaved, saving, supabaseConfigured]);
+  }, [atmosphere, draft, onAuthExpired, onProfileSaved, saving, supabaseConfigured]);
 
   return (
     <div className="space-y-6">
@@ -708,6 +722,163 @@ export default function ThemeParticlesEditor({
               ) : null}
             </div>
           ) : null}
+        </div>
+      </AdminElevatedCard>
+
+      {/* Surface Material, Typography & Post-FX Atmosphere */}
+      <AdminElevatedCard className="space-y-4 p-5">
+        <div className="flex items-center gap-2 font-mono text-xs font-medium text-[#09090B] dark:text-white">
+          <Palette className="h-4 w-4" />
+          <span>Surface Material, Typography &amp; Optical Post-FX</span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="space-y-1">
+            <span className="font-mono text-[10.5px] text-[#71717A] dark:text-[#A1A1AA]">
+              Surface Material
+            </span>
+            <select
+              value={atmosphere.surfaceMaterial}
+              onChange={(e) =>
+                setAtmosphere((prev) => ({
+                  ...prev,
+                  surfaceMaterial: e.target.value as SurfaceMaterialMode,
+                }))
+              }
+              className={ADMIN_INPUT_CLASS}
+            >
+              <option value="matte-paper">Matte Paper (Default)</option>
+              <option value="frosted-glass">Frosted Glass</option>
+              <option value="blueprint-wireframe">Blueprint Wireframe</option>
+              <option value="molded-hardware">Molded Hardware</option>
+            </select>
+          </label>
+
+          <label className="space-y-1">
+            <span className="font-mono text-[10.5px] text-[#71717A] dark:text-[#A1A1AA]">
+              Typography Pairing
+            </span>
+            <select
+              value={atmosphere.typographyPair}
+              onChange={(e) =>
+                setAtmosphere((prev) => ({
+                  ...prev,
+                  typographyPair: e.target.value as TypographyPairMode,
+                }))
+              }
+              className={ADMIN_INPUT_CLASS}
+            >
+              <option value="editorial-serif">Editorial Serif (Default)</option>
+              <option value="mono-grotesque">Mono Grotesque (Space + IBM)</option>
+              <option value="neo-industrial">Neo Industrial (Space + JetBrains)</option>
+              <option value="studio-humanist">Studio Humanist (Newsreader)</option>
+            </select>
+          </label>
+
+          <label className="space-y-1">
+            <span className="font-mono text-[10.5px] text-[#71717A] dark:text-[#A1A1AA]">
+              Type Scale
+            </span>
+            <select
+              value={atmosphere.typeScale}
+              onChange={(e) =>
+                setAtmosphere((prev) => ({
+                  ...prev,
+                  typeScale: e.target.value as TypeScaleMode,
+                }))
+              }
+              className={ADMIN_INPUT_CLASS}
+            >
+              <option value="compact">Compact (0.94×)</option>
+              <option value="balanced">Balanced (1.0×)</option>
+              <option value="airy">Airy (1.07×)</option>
+            </select>
+          </label>
+
+          <label className="space-y-1">
+            <span className="font-mono text-[10.5px] text-[#71717A] dark:text-[#A1A1AA]">
+              Ambient Backdrop Pack
+            </span>
+            <select
+              value={atmosphere.ambientPack}
+              onChange={(e) =>
+                setAtmosphere((prev) => ({
+                  ...prev,
+                  ambientPack: e.target.value as AmbientPackMode,
+                }))
+              }
+              className={ADMIN_INPUT_CLASS}
+            >
+              <option value="geometric">Geometric Particles (Default)</option>
+              <option value="clean">Clean (No Canvas)</option>
+              <option value="winter-snow">Winter Snow</option>
+              <option value="monsoon-rain">Monsoon Rain</option>
+              <option value="dust-motes">Sunlit Dust Motes</option>
+              <option value="blueprint-drift">Blueprint Drift</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <label className="space-y-1">
+            <span className="font-mono text-[10.5px] text-[#71717A] dark:text-[#A1A1AA]">
+              Film Grain Opacity: {atmosphere.filmGrainOpacity}%
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={12}
+              step={1}
+              value={atmosphere.filmGrainOpacity}
+              onChange={(e) =>
+                setAtmosphere((prev) => ({
+                  ...prev,
+                  filmGrainOpacity: Number(e.target.value),
+                }))
+              }
+              className="w-full accent-[#09090B] dark:accent-white"
+            />
+          </label>
+
+          <label className="space-y-1">
+            <span className="font-mono text-[10.5px] text-[#71717A] dark:text-[#A1A1AA]">
+              Scanline Scope
+            </span>
+            <select
+              value={atmosphere.scanlineScope}
+              onChange={(e) =>
+                setAtmosphere((prev) => ({
+                  ...prev,
+                  scanlineScope: e.target.value as ScanlineScopeMode,
+                }))
+              }
+              className={ADMIN_INPUT_CLASS}
+            >
+              <option value="off">Off</option>
+              <option value="hero-only">Hero Stage Only</option>
+              <option value="full-page">Full Page</option>
+            </select>
+          </label>
+
+          <label className="space-y-1">
+            <span className="font-mono text-[10.5px] text-[#71717A] dark:text-[#A1A1AA]">
+              Vignette Depth: {atmosphere.vignetteDepth}%
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={atmosphere.vignetteDepth}
+              onChange={(e) =>
+                setAtmosphere((prev) => ({
+                  ...prev,
+                  vignetteDepth: Number(e.target.value),
+                }))
+              }
+              className="w-full accent-[#09090B] dark:accent-white"
+            />
+          </label>
         </div>
       </AdminElevatedCard>
     </div>

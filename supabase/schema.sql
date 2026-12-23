@@ -452,5 +452,109 @@ alter table public.ai_cron_jobs enable row level security;
 alter table public.ai_job_runs enable row level security;
 alter table public.ai_proposals enable row level security;
 
+-- ============================================================================
+-- PASS 4: VISITOR NOTES STAMPS, PAPER STOCK & OWNER REPLIES
+-- Idempotent migration: safe to re-run in Supabase SQL Editor without data loss.
+-- ============================================================================
+
+alter table public.visitor_notes
+  add column if not exists stamp_id text;
+
+alter table public.visitor_notes
+  add column if not exists paper_stock text;
+
+alter table public.visitor_notes
+  add column if not exists owner_reply text;
+
+alter table public.visitor_notes
+  add column if not exists owner_reply_at timestamptz;
+
+create or replace function public.create_visitor_note(
+  p_author_name text,
+  p_author_role text,
+  p_message text,
+  p_ip_hash text,
+  p_stamp_id text default null,
+  p_paper_stock text default null
+)
+returns table (
+  id uuid,
+  author_name text,
+  author_role text,
+  message text,
+  stamp_id text,
+  paper_stock text,
+  created_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_name  text := trim(regexp_replace(coalesce(p_author_name, ''), '\s+', ' ', 'g'));
+  v_role  text := trim(coalesce(nullif(trim(coalesce(p_author_role, '')), ''), 'Visitor'));
+  v_msg   text := trim(regexp_replace(coalesce(p_message, ''), '\s+', ' ', 'g'));
+  v_ip    text := nullif(trim(coalesce(p_ip_hash, '')), '');
+  v_stamp text := nullif(trim(coalesce(p_stamp_id, '')), '');
+  v_stock text := nullif(trim(coalesce(p_paper_stock, '')), '');
+  v_recent_count integer := 0;
+begin
+  if char_length(v_name) < 2 or char_length(v_name) > 32 then
+    raise exception 'Invalid author_name length' using errcode = '22023';
+  end if;
+
+  if v_role not in ('Visitor', 'Designer', 'Developer', 'Collaborator', 'Recruiter') then
+    raise exception 'Invalid author_role' using errcode = '22023';
+  end if;
+
+  if char_length(v_msg) < 4 or char_length(v_msg) > 180 then
+    raise exception 'Invalid message length' using errcode = '22023';
+  end if;
+
+  if v_name ~* '(https?://|ftp://|\mwww\.)' or v_msg ~* '(https?://|ftp://|\mwww\.)' then
+    raise exception 'Links are not permitted' using errcode = '22023';
+  end if;
+
+  if v_stamp is not null and v_stamp not in ('spark', 'coffee', 'terminal', 'flower', 'cassette', 'star') then
+    v_stamp := null;
+  end if;
+
+  if v_stock is not null and v_stock not in (
+    'thermal-white', 'archive-cream', 'blueprint-grid', 'botanical-kraft', 'inverted-carbon',
+    'vellum', 'cream', 'slate', 'charcoal'
+  ) then
+    v_stock := null;
+  end if;
+
+  if v_ip is not null then
+    select count(*)::integer
+      into v_recent_count
+      from public.visitor_notes vn
+     where vn.ip_hash = v_ip
+       and vn.created_at >= (now() - interval '60 minutes');
+
+    if v_recent_count >= 2 then
+      raise exception 'Rate limit reached' using errcode = 'P0429';
+    end if;
+  end if;
+
+  return query
+  insert into public.visitor_notes as vn (
+    author_name,
+    author_role,
+    message,
+    ip_hash,
+    stamp_id,
+    paper_stock,
+    is_visible
+  )
+  values (v_name, v_role, v_msg, v_ip, v_stamp, v_stock, true)
+  returning vn.id, vn.author_name, vn.author_role, vn.message, vn.stamp_id, vn.paper_stock, vn.created_at;
+end;
+$$;
+
+revoke all on function public.create_visitor_note(text, text, text, text, text, text) from public;
+grant execute on function public.create_visitor_note(text, text, text, text, text, text) to anon, authenticated, service_role;
+
 
 

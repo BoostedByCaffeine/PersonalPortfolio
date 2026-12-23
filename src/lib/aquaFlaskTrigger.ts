@@ -1,3 +1,5 @@
+import { advanceSecretTapWindow } from './secretTapTrigger';
+
 export const AQUAFLASK_CLICK_WINDOW_MS = 4000;
 export const AQUAFLASK_REQUIRED_CLICKS = 3;
 
@@ -8,8 +10,8 @@ export interface AquaFlaskTriggerResult {
 }
 
 /**
- * Tracks silent clicks/taps on the 3D AquaFlask mesh inside a rolling 4000ms window.
- * On the 3rd click within the window, triggers the hidden AdminAuthModal and resets cleanly.
+ * Thin backward-compatible wrapper around `advanceSecretTapWindow` for the
+ * classic workbench 3D AquaFlask trigger.
  */
 export function advanceAquaFlaskClickWindow(
   timestampsMs: readonly number[],
@@ -26,27 +28,14 @@ export function advanceAquaFlaskClickWindow(
       ? Math.floor(requiredClicks)
       : AQUAFLASK_REQUIRED_CLICKS;
 
-  if (!Number.isFinite(nowMs)) {
-    return { triggered: false, count: 0, nextTimestamps: [] };
-  }
-
-  const cutoff = nowMs - safeWindow;
-  const recent = timestampsMs.filter(
-    (ts) => Number.isFinite(ts) && ts >= cutoff && ts <= nowMs,
-  );
-  recent.push(nowMs);
-
-  if (recent.length >= safeRequired) {
-    return {
-      triggered: true,
-      count: 0,
-      nextTimestamps: [],
-    };
-  }
+  const result = advanceSecretTapWindow(timestampsMs, nowMs, {
+    windowMs: safeWindow,
+    requiredTaps: safeRequired,
+  });
 
   return {
-    triggered: false,
-    count: recent.length,
-    nextTimestamps: recent,
+    triggered: result.triggered,
+    count: result.count,
+    nextTimestamps: result.nextTimestamps,
   };
 }

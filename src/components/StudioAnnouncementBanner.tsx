@@ -3,6 +3,7 @@
 import { ArrowUpRight, X } from 'lucide-react';
 import { useState } from 'react';
 import type { CmsAnnouncementConfig } from '../lib/siteControls';
+import { useSiteExperience } from './SiteExperienceProvider';
 
 interface StudioAnnouncementBannerProps {
   announcement: CmsAnnouncementConfig;
@@ -11,9 +12,15 @@ interface StudioAnnouncementBannerProps {
 export default function StudioAnnouncementBanner({
   announcement,
 }: StudioAnnouncementBannerProps) {
+  const { effectiveRecruiterClean } = useSiteExperience();
   const [dismissed, setDismissed] = useState(false);
 
-  if (!announcement.enabled || !announcement.text.trim() || dismissed) {
+  if (
+    effectiveRecruiterClean ||
+    !announcement.enabled ||
+    !announcement.text.trim() ||
+    dismissed
+  ) {
     return null;
   }
 

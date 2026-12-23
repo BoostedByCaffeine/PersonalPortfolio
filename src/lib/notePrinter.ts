@@ -582,3 +582,163 @@ export function computeFlightArcKeyframes(
     },
   ];
 }
+
+// ============================================================================
+// PASS 4: CURATED 5-STOCK PRINTER, AUTO-SYNC, CADENCE, CURL & ARCHIVE HELPERS
+// ============================================================================
+
+import type {
+  NotePaperStockId,
+  NoteTimestampFormat,
+  PrinterFeedCadence,
+  ReceiptTearEdgeStyle,
+  VisibleSlipCap,
+} from './siteExperience';
+
+export const LEGACY_TO_NOTE_STOCK_MAP: Readonly<Record<PaperStockId, NotePaperStockId>> = {
+  vellum: 'thermal-white',
+  cream: 'archive-cream',
+  slate: 'blueprint-grid',
+  charcoal: 'inverted-carbon',
+};
+
+export const NOTE_STOCK_ORDER: readonly NotePaperStockId[] = [
+  'thermal-white',
+  'archive-cream',
+  'blueprint-grid',
+  'botanical-kraft',
+  'inverted-carbon',
+] as const;
+
+const NOTE_STOCK_SET = new Set<string>(NOTE_STOCK_ORDER);
+
+/**
+ * Normalizes both new 5-stock IDs and legacy 4-stock IDs ('vellum', 'cream', 'slate', 'charcoal')
+ * into a guaranteed valid NotePaperStockId.
+ */
+export function normalizeNotePaperStockId(
+  value: unknown,
+  fallback: NotePaperStockId = 'thermal-white',
+): NotePaperStockId {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  if (NOTE_STOCK_SET.has(trimmed)) return trimmed as NotePaperStockId;
+  if (trimmed in LEGACY_TO_NOTE_STOCK_MAP) {
+    return LEGACY_TO_NOTE_STOCK_MAP[trimmed as PaperStockId];
+  }
+  return fallback;
+}
+
+export function cycleNotePaperStock(current: NotePaperStockId): NotePaperStockId {
+  const idx = NOTE_STOCK_ORDER.indexOf(current);
+  const nextIdx = (idx >= 0 ? idx + 1 : 0) % NOTE_STOCK_ORDER.length;
+  return NOTE_STOCK_ORDER[nextIdx];
+}
+
+/**
+ * Splits notes into visible wall slips and older archived rolls based on admin `visibleSlipCap`.
+ */
+export function partitionNotesBySlipCap<T>(
+  notes: readonly T[],
+  visibleSlipCap: VisibleSlipCap,
+): { visible: T[]; archived: T[] } {
+  const safeCap =
+    visibleSlipCap === 6 ||
+    visibleSlipCap === 12 ||
+    visibleSlipCap === 18 ||
+    visibleSlipCap === 24
+      ? visibleSlipCap
+      : 18;
+  return {
+    visible: notes.slice(0, safeCap),
+    archived: notes.slice(safeCap),
+  };
+}
+
+/**
+ * Formats an ISO timestamp as exact tabular ('YYYY.MM.DD HH:MM') or relative ('14m ago').
+ */
+export function formatNoteTimestamp(
+  isoString: string,
+  format: NoteTimestampFormat,
+  nowMs = Date.now(),
+): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '----.--.--';
+
+  if (format === 'relative') {
+    const diffSec = Math.max(0, Math.floor((nowMs - date.getTime()) / 1000));
+    if (diffSec < 60) return 'just now';
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `${diffHr}h ago`;
+    const diffDay = Math.floor(diffHr / 24);
+    if (diffDay < 30) return `${diffDay}d ago`;
+    const diffMo = Math.floor(diffDay / 30);
+    if (diffMo < 12) return `${diffMo}mo ago`;
+    const diffYr = Math.floor(diffDay / 365);
+    return `${diffYr}y ago`;
+  }
+
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(date.getUTCDate()).padStart(2, '0');
+  const hh = String(date.getUTCHours()).padStart(2, '0');
+  const mm = String(date.getUTCMinutes()).padStart(2, '0');
+  return `${y}.${m}.${d} ${hh}:${mm}`;
+}
+
+/**
+ * Computes eased 0..1 feed progression according to admin `feedCadence`.
+ */
+export function computeFeedCadenceProgress(
+  progress: number,
+  cadence: PrinterFeedCadence,
+): number {
+  const t = Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0;
+  if (cadence === 'instant') return 1;
+  if (cadence === 'smooth-thermal') {
+    return 1 - Math.pow(1 - t, 2.2);
+  }
+  if (cadence === 'dot-matrix') {
+    const steps = 16;
+    const quantized = Math.floor(t * steps) / steps;
+    const sub = (t * steps) % 1;
+    const micro = sub < 0.35 ? sub * 0.12 : 0.04;
+    return Math.max(0, Math.min(1, quantized + micro * (1 / steps) * 6));
+  }
+  // stepped-mechanical
+  const base = 1 - Math.pow(1 - t, 2.15);
+  const ratchet = Math.sin(t * Math.PI * 10) * 0.014 * (1 - t * 0.4);
+  return Math.max(0, Math.min(1, base + ratchet));
+}
+
+/**
+ * Computes paper slip curl displacement along normalized height (0 = slot throat, 1 = free tip).
+ */
+export function computeCurlDisplacement(
+  yNorm: number,
+  curlTension: number,
+): { z: number; yDrop: number } {
+  const y = Math.max(0, Math.min(1, Number.isFinite(yNorm) ? yNorm : 0));
+  const tension = Math.max(0, Math.min(100, Number.isFinite(curlTension) ? curlTension : 35)) / 100;
+  const rawZ = -Math.pow(y, 1.85) * (0.04 + tension * 0.22);
+  const z = rawZ === 0 ? 0 : rawZ;
+  const yDrop = Math.pow(y, 2.1) * tension * 0.06;
+  return { z, yDrop };
+}
+
+/**
+ * Returns CSS clip-path polygon approximating the chosen tear-edge silhouette for DOM note slips.
+ */
+export function getTearEdgeCssClipPath(edge: ReceiptTearEdgeStyle): string | undefined {
+  if (edge === 'zigzag') {
+    return 'polygon(0% 0%, 100% 0%, 100% calc(100% - 8px), 95% 100%, 90% calc(100% - 8px), 85% 100%, 80% calc(100% - 8px), 75% 100%, 70% calc(100% - 8px), 65% 100%, 60% calc(100% - 8px), 55% 100%, 50% calc(100% - 8px), 45% 100%, 40% calc(100% - 8px), 35% 100%, 30% calc(100% - 8px), 25% 100%, 20% calc(100% - 8px), 15% 100%, 10% calc(100% - 8px), 5% 100%, 0% calc(100% - 8px))';
+  }
+  if (edge === 'torn-fiber') {
+    return 'polygon(0% 0%, 100% 0%, 100% calc(100% - 5px), 93% calc(100% - 1px), 84% calc(100% - 7px), 72% 100%, 63% calc(100% - 5px), 52% calc(100% - 1px), 41% calc(100% - 8px), 29% calc(100% - 2px), 17% calc(100% - 6px), 8% 100%, 0% calc(100% - 4px))';
+  }
+  return undefined;
+}
+

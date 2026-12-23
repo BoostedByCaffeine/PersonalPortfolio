@@ -1,4 +1,5 @@
 import type { PaperStockId } from './notePrinter';
+import type { NotePaperStockId } from './siteExperience';
 
 export const VISITOR_NOTE_ROLES = [
   'Visitor',
@@ -10,14 +11,65 @@ export const VISITOR_NOTE_ROLES = [
 
 export type VisitorNoteRole = (typeof VISITOR_NOTE_ROLES)[number];
 
+export const VISITOR_STAMP_IDS = [
+  'spark',
+  'coffee',
+  'terminal',
+  'flower',
+  'cassette',
+  'star',
+] as const;
+
+export type VisitorStampId = (typeof VISITOR_STAMP_IDS)[number];
+
+export const VISITOR_STAMP_META: Readonly<
+  Record<VisitorStampId, { readonly id: VisitorStampId; readonly label: string }>
+> = {
+  spark: { id: 'spark', label: 'Spark' },
+  coffee: { id: 'coffee', label: 'Coffee' },
+  terminal: { id: 'terminal', label: 'Terminal' },
+  flower: { id: 'flower', label: 'Bloom' },
+  cassette: { id: 'cassette', label: 'Tape' },
+  star: { id: 'star', label: 'Star' },
+};
+
+const STAMP_SET = new Set<string>(VISITOR_STAMP_IDS);
+
+export function isAllowedVisitorStamp(value: unknown): value is VisitorStampId {
+  return typeof value === 'string' && STAMP_SET.has(value.trim());
+}
+
+const VALID_SUBMITTED_STOCKS = new Set<string>([
+  'thermal-white',
+  'archive-cream',
+  'blueprint-grid',
+  'botanical-kraft',
+  'inverted-carbon',
+  'vellum',
+  'cream',
+  'slate',
+  'charcoal',
+]);
+
+export function isAllowedSubmittedStock(
+  value: unknown,
+): value is PaperStockId | NotePaperStockId {
+  return typeof value === 'string' && VALID_SUBMITTED_STOCKS.has(value.trim());
+}
+
 export interface PublicVisitorNote {
   id: string;
   author_name: string;
   author_role: VisitorNoteRole;
   message: string;
   created_at: string;
-  /** Optional deterministic archival paper stock assigned without DB schema migration */
-  paper_stock?: PaperStockId;
+  /** Optional archival / curated paper stock */
+  paper_stock?: PaperStockId | NotePaperStockId;
+  /** Optional visitor monochrome stamp chosen pre-print */
+  stamp_id?: VisitorStampId | null;
+  /** Optional owner reply mini-slip clipped to the visitor note */
+  owner_reply?: string | null;
+  owner_reply_at?: string | null;
 }
 
 export interface NoteSubmissionInput {
@@ -25,6 +77,8 @@ export interface NoteSubmissionInput {
   author_role?: unknown;
   message?: unknown;
   website?: unknown;
+  stamp_id?: unknown;
+  paper_stock?: unknown;
 }
 
 export type NoteValidationResult =
@@ -41,6 +95,8 @@ export type NoteValidationResult =
         author_name: string;
         author_role: VisitorNoteRole;
         message: string;
+        stamp_id: VisitorStampId | null;
+        paper_stock: PaperStockId | NotePaperStockId | null;
       };
     };
 
@@ -48,6 +104,7 @@ export const NOTE_AUTHOR_MIN_LEN = 2;
 export const NOTE_AUTHOR_MAX_LEN = 32;
 export const NOTE_MESSAGE_MIN_LEN = 4;
 export const NOTE_MESSAGE_MAX_LEN = 180;
+export const NOTE_OWNER_REPLY_MAX_LEN = 220;
 export const NOTE_RATE_LIMIT_MAX = 2;
 export const NOTE_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 
@@ -84,7 +141,7 @@ export function isHoneypotTripped(website: unknown): boolean {
 /**
  * Validates and sanitizes a Workbench Notes submission payload.
  * Enforces honeypot detection, trimmed length bounds, role whitelisting,
- * URL/link rejection, and basic profanity filtering.
+ * URL/link rejection, basic profanity filtering, and optional stamp/stock.
  */
 export function validateNoteSubmission(
   input: NoteSubmissionInput,
@@ -152,12 +209,21 @@ export function validateNoteSubmission(
     };
   }
 
+  const stamp_id: VisitorStampId | null = isAllowedVisitorStamp(input.stamp_id)
+    ? (input.stamp_id.trim() as VisitorStampId)
+    : null;
+  const paper_stock = isAllowedSubmittedStock(input.paper_stock)
+    ? (input.paper_stock.trim() as PaperStockId | NotePaperStockId)
+    : null;
+
   return {
     status: 'valid',
     data: {
       author_name: authorName,
       author_role: rawRole,
       message,
+      stamp_id,
+      paper_stock,
     },
   };
 }

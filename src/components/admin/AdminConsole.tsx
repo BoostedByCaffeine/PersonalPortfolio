@@ -18,7 +18,9 @@ import {
   LogOut,
   MessageSquareText,
   Palette,
+  Printer,
   RefreshCw,
+  Reply,
   Search,
   ShieldCheck,
   SlidersHorizontal,
@@ -64,6 +66,7 @@ import CertificatesEditor from './CertificatesEditor';
 import CompanionStudioEditor from './CompanionStudioEditor';
 import CurrentWorkEditor from './CurrentWorkEditor';
 import ProjectsEditorialEditor from './ProjectsEditorialEditor';
+import NotePrinterStudioEditor from './NotePrinterStudioEditor';
 import ShowcaseStudioEditor from './ShowcaseStudioEditor';
 import SiteControlsEditor from './SiteControlsEditor';
 import ThemeParticlesEditor from './ThemeParticlesEditor';
@@ -94,6 +97,7 @@ type AdminTabId =
   | 'companion'
   | 'ai-jobs'
   | 'site-controls'
+  | 'note-printer'
   | 'notes'
   | 'bio'
   | 'projects'
@@ -115,11 +119,12 @@ const NAV_ITEMS: readonly {
   { id: 'companion', index: '04', label: '3D AI Companion', badge: 'AI' },
   { id: 'ai-jobs', index: '05', label: 'AI Jobs & Cron', badge: 'CRON' },
   { id: 'site-controls', index: '06', label: 'Site Controls' },
-  { id: 'notes', index: '07', label: 'Notes Moderation', badge: 'LIVE' },
-  { id: 'bio', index: '08', label: 'Bio & Avatar', badge: 'LIVE' },
-  { id: 'projects', index: '09', label: 'Projects & Editorial', badge: 'LIVE' },
-  { id: 'current-work', index: '10', label: 'Current Work', badge: 'WIP' },
-  { id: 'certificates', index: '11', label: 'Certificates', badge: 'LIVE' },
+  { id: 'note-printer', index: '07', label: 'Note Printer Studio', badge: '3D' },
+  { id: 'notes', index: '08', label: 'Notes Moderation', badge: 'LIVE' },
+  { id: 'bio', index: '09', label: 'Bio & Avatar', badge: 'LIVE' },
+  { id: 'projects', index: '10', label: 'Projects & Editorial', badge: 'LIVE' },
+  { id: 'current-work', index: '11', label: 'Current Work', badge: 'WIP' },
+  { id: 'certificates', index: '12', label: 'Certificates', badge: 'LIVE' },
 ];
 
 function renderNavIcon(id: AdminTabId) {
@@ -138,6 +143,8 @@ function renderNavIcon(id: AdminTabId) {
       return <Clock className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
     case 'site-controls':
       return <SlidersHorizontal className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
+    case 'note-printer':
+      return <Printer className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
     case 'bio':
       return <UserRound className="h-4 w-4 shrink-0" strokeWidth={1.6} />;
     case 'projects':
@@ -175,6 +182,8 @@ export default function AdminConsole({
   const [refreshingNotes, setRefreshingNotes] = useState(false);
   const [busyNoteId, setBusyNoteId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [replyingNoteId, setReplyingNoteId] = useState<string | null>(null);
+  const [replyDraft, setReplyDraft] = useState('');
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
@@ -456,6 +465,54 @@ export default function AdminConsole({
         );
       } catch {
         setErrorNotice('Network error while updating note visibility.');
+      } finally {
+        setBusyNoteId(null);
+      }
+    },
+    [busyNoteId, router],
+  );
+
+  const handleSaveOwnerReply = useCallback(
+    async (note: AdminVisitorNote, replyText: string | null) => {
+      if (busyNoteId) return;
+      setBusyNoteId(note.id);
+      setErrorNotice(null);
+      setStatusNotice(null);
+      try {
+        const res = await fetch('/api/admin/notes', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: note.id,
+            owner_reply: replyText,
+          }),
+        });
+        if (res.status === 401) {
+          router.push('/');
+          router.refresh();
+          return;
+        }
+        const data = (await res.json().catch(() => ({}))) as {
+          note?: AdminVisitorNote;
+          error?: string;
+        };
+        if (!res.ok || !data.note) {
+          setErrorNotice(data.error ?? 'Could not save owner reply.');
+          return;
+        }
+        const updated = data.note;
+        setNotes((prev) =>
+          prev.map((item) => (item.id === updated.id ? updated : item)),
+        );
+        setReplyingNoteId(null);
+        setReplyDraft('');
+        setStatusNotice(
+          updated.owner_reply
+            ? `Saved owner reply on ${updated.author_name}'s slip.`
+            : `Removed owner reply from ${updated.author_name}'s slip.`,
+        );
+      } catch {
+        setErrorNotice('Network error while saving owner reply.');
       } finally {
         setBusyNoteId(null);
       }
@@ -1056,14 +1113,89 @@ export default function AdminConsole({
                             <span className="font-mono text-[11px] tabular-nums text-[#71717A]">
                               {formatEditorialNoteDate(note.created_at)}
                             </span>
+
+                            {note.stamp_id ? (
+                              <span className="rounded-md border border-zinc-900/12 bg-white px-1.5 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.08em] text-[#52525B] dark:border-white/12 dark:bg-[#17171C] dark:text-[#A1A1AA]">
+                                STAMP: {note.stamp_id}
+                              </span>
+                            ) : null}
                           </div>
 
                           <p className="text-sm leading-relaxed whitespace-pre-wrap text-[#18181B] dark:text-[#E4E4E7]">
                             {note.message}
                           </p>
+
+                          {note.owner_reply && replyingNoteId !== note.id ? (
+                            <div className="mt-2 rounded-lg border-l-2 border-[#09090B] bg-[#F4F3EF]/80 px-3 py-2 text-xs text-[#18181B] dark:border-white dark:bg-[#19191F] dark:text-[#E4E4E7]">
+                              <span className="mr-2 font-mono text-[10px] uppercase tracking-[0.08em] text-[#71717A]">
+                                Owner Reply:
+                              </span>
+                              {note.owner_reply}
+                            </div>
+                          ) : null}
+
+                          {replyingNoteId === note.id ? (
+                            <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                              <input
+                                type="text"
+                                maxLength={220}
+                                value={replyDraft}
+                                onChange={(e) => setReplyDraft(e.target.value)}
+                                placeholder="Write a short owner reply slip (max 220 chars)..."
+                                className="h-9 flex-1 rounded-xl border border-zinc-900/15 bg-white px-3 text-xs text-[#09090B] focus:border-[#09090B] focus:outline-none dark:border-white/15 dark:bg-[#0E0E12] dark:text-white dark:focus:border-white"
+                              />
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    handleSaveOwnerReply(note, replyDraft.trim() || null)
+                                  }
+                                  className={ADMIN_PRIMARY_BTN_CLASS}
+                                >
+                                  Save
+                                </button>
+                                {note.owner_reply ? (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleSaveOwnerReply(note, null)}
+                                    className={ADMIN_SECONDARY_BTN_CLASS}
+                                  >
+                                    Clear
+                                  </button>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setReplyingNoteId(null);
+                                    setReplyDraft('');
+                                  }}
+                                  className={ADMIN_SECONDARY_BTN_CLASS}
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
+                          ) : null}
                         </div>
 
                         <div className="flex shrink-0 flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReplyingNoteId(
+                                replyingNoteId === note.id ? null : note.id,
+                              );
+                              setReplyDraft(note.owner_reply ?? '');
+                            }}
+                            disabled={isBusy}
+                            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-900/14 bg-transparent px-3 font-mono text-[11px] text-[#18181B] transition-colors hover:border-[#09090B] disabled:opacity-50 dark:border-white/12 dark:text-[#E4E4E7] dark:hover:border-white"
+                          >
+                            <Reply className="h-3.5 w-3.5" strokeWidth={1.6} />
+                            <span>{note.owner_reply ? 'Edit Reply' : 'Reply'}</span>
+                          </button>
+
                           <button
                             type="button"
                             onClick={() => handleToggleNoteVisibility(note)}
@@ -1147,6 +1279,13 @@ export default function AdminConsole({
             <AiAutomationEditor onAuthExpired={handleAuthExpired} />
           ) : activeTab === 'site-controls' ? (
             <SiteControlsEditor
+              profile={cms.profile}
+              supabaseConfigured={diagnostics.supabaseConfigured}
+              onProfileSaved={handleProfileSaved}
+              onAuthExpired={handleAuthExpired}
+            />
+          ) : activeTab === 'note-printer' ? (
+            <NotePrinterStudioEditor
               profile={cms.profile}
               supabaseConfigured={diagnostics.supabaseConfigured}
               onProfileSaved={handleProfileSaved}

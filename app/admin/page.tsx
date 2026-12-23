@@ -65,7 +65,9 @@ export default async function AdminPage() {
           .maybeSingle(),
         supabase
           .from('visitor_notes')
-          .select('id, author_name, author_role, message, is_visible, created_at')
+          .select(
+            'id, author_name, author_role, message, is_visible, created_at, stamp_id, paper_stock, owner_reply, owner_reply_at',
+          )
           .order('created_at', { ascending: false })
           .limit(100),
       ]);
@@ -77,10 +79,27 @@ export default async function AdminPage() {
         initialVisits = Number.isFinite(parsed) ? parsed : null;
       }
 
-      if (notesRes.error) {
-        logSupabaseError('admin/page', 'Read visitor_notes failed', notesRes.error);
+      let finalNotesData: unknown = notesRes.data;
+      let finalNotesError = notesRes.error;
+      if (
+        finalNotesError &&
+        (finalNotesError.code === '42703' ||
+          finalNotesError.code === 'PGRST204' ||
+          finalNotesError.message?.toLowerCase().includes('does not exist'))
+      ) {
+        const legacyNotes = await supabase
+          .from('visitor_notes')
+          .select('id, author_name, author_role, message, is_visible, created_at')
+          .order('created_at', { ascending: false })
+          .limit(100);
+        finalNotesData = legacyNotes.data;
+        finalNotesError = legacyNotes.error;
+      }
+
+      if (finalNotesError) {
+        logSupabaseError('admin/page', 'Read visitor_notes failed', finalNotesError);
       } else {
-        initialNotes = (notesRes.data ?? []) as AdminVisitorNote[];
+        initialNotes = (finalNotesData ?? []) as AdminVisitorNote[];
         notesCountLoaded = true;
       }
     } catch (err) {

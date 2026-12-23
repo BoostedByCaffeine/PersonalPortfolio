@@ -31,6 +31,7 @@ import {
 } from '../lib/drawerNavigation';
 import { getProjectTierLabel, isLiveEmbedUrl } from '../lib/portfolio';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
+import type { DrawerPresentationMode } from '../lib/siteExperience';
 import ProjectPlaceholderFrame from './ProjectPlaceholderFrame';
 import ThemeAwareImage from './ThemeAwareImage';
 
@@ -42,6 +43,7 @@ interface CaseStudyDrawerProps {
   nextProject: ProjectItem | null;
   onClose: () => void;
   onNavigate: (project: ProjectItem) => void;
+  presentation?: DrawerPresentationMode;
 }
 
 /**
@@ -896,6 +898,7 @@ export default function CaseStudyDrawer({
   nextProject,
   onClose,
   onNavigate,
+  presentation = 'slide-over',
 }: CaseStudyDrawerProps) {
   const prefersReducedMotion = useSafeReducedMotion();
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
@@ -1174,14 +1177,38 @@ export default function CaseStudyDrawer({
               aria-modal="true"
               aria-labelledby="case-study-drawer-title"
               data-testid="case-study-drawer"
-              initial={prefersReducedMotion ? { opacity: 0 } : { x: '100%' }}
-              animate={prefersReducedMotion ? { opacity: 1 } : { x: 0 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { x: '100%' }}
+              initial={
+                prefersReducedMotion
+                  ? { opacity: 0 }
+                  : presentation === 'full-reader'
+                    ? { opacity: 0, y: 20, scale: 0.98 }
+                    : { x: '100%' }
+              }
+              animate={
+                prefersReducedMotion
+                  ? { opacity: 1 }
+                  : presentation === 'full-reader'
+                    ? { opacity: 1, y: 0, scale: 1 }
+                    : { x: 0 }
+              }
+              exit={
+                prefersReducedMotion
+                  ? { opacity: 0 }
+                  : presentation === 'full-reader'
+                    ? { opacity: 0, y: 12, scale: 0.98 }
+                    : { x: '100%' }
+              }
               transition={{
                 duration: transitionDuration,
                 ease: DRAWER_EASE,
               }}
-              className="absolute top-0 right-0 flex h-dvh w-full max-w-[680px] flex-col border-l border-[#D4D4D8] bg-white will-change-transform dark:border-[#27272A] dark:bg-[#111113]"
+              className={
+                presentation === 'full-reader'
+                  ? 'absolute inset-x-3 top-4 bottom-4 mx-auto flex max-w-4xl flex-col border border-[#D4D4D8] bg-white shadow-2xl will-change-transform sm:inset-x-6 sm:top-6 sm:bottom-6 dark:border-[#27272A] dark:bg-[#111113]'
+                  : presentation === 'split-sticky'
+                    ? 'absolute top-0 right-0 flex h-dvh w-full max-w-[920px] flex-col border-l border-[#D4D4D8] bg-white will-change-transform dark:border-[#27272A] dark:bg-[#111113]'
+                    : 'absolute top-0 right-0 flex h-dvh w-full max-w-[680px] flex-col border-l border-[#D4D4D8] bg-white will-change-transform dark:border-[#27272A] dark:bg-[#111113]'
+              }
             >
               {/* 1. Sticky Drawer Header + Compact Jump-Nav + 1px Reading Progress Hairline */}
               <header className="relative z-20 shrink-0 border-b border-[#E4E4E7] bg-white pt-[env(safe-area-inset-top)] dark:border-[#27272A] dark:bg-[#111113]">

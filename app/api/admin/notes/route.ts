@@ -3,6 +3,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isValidUuid } from '@/src/lib/adminAuth';
 import { requireAdminSession } from '@/src/lib/adminSessionServer';
 import {
+  NOTE_OWNER_REPLY_MAX_LEN,
+  type VisitorStampId,
+} from '@/src/lib/notesValidation';
+import {
   getSupabaseDiagnosticHint,
   getSupabaseServerClient,
   logSupabaseError,
@@ -23,6 +27,22 @@ export interface AdminVisitorNote {
   readonly message: string;
   readonly is_visible: boolean;
   readonly created_at: string;
+  readonly stamp_id?: VisitorStampId | null;
+  readonly paper_stock?: string | null;
+  readonly owner_reply?: string | null;
+  readonly owner_reply_at?: string | null;
+}
+
+function isMissingColumnError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const rec = error as { code?: unknown; message?: unknown };
+  const code = typeof rec.code === 'string' ? rec.code : '';
+  const msg = typeof rec.message === 'string' ? rec.message.toLowerCase() : '';
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    (msg.includes('column') && msg.includes('does not exist'))
+  );
 }
 
 export async function GET() {
@@ -42,11 +62,23 @@ export async function GET() {
   }
 
   try {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('visitor_notes')
-      .select('id, author_name, author_role, message, is_visible, created_at')
+      .select(
+        'id, author_name, author_role, message, is_visible, created_at, stamp_id, paper_stock, owner_reply, owner_reply_at',
+      )
       .order('created_at', { ascending: false })
       .limit(MAX_ADMIN_NOTES);
+
+    if (error && isMissingColumnError(error)) {
+      const legacy = await supabase
+        .from('visitor_notes')
+        .select('id, author_name, author_role, message, is_visible, created_at')
+        .order('created_at', { ascending: false })
+        .limit(MAX_ADMIN_NOTES);
+      data = legacy.data as typeof data;
+      error = legacy.error;
+    }
 
     if (error) {
       const code = logSupabaseError(
@@ -124,11 +156,42 @@ export async function PATCH(req: NextRequest) {
     );
   }
 
-  if (!isValidUuid(body.id) || typeof body.is_visible !== 'boolean') {
+  const hasVisibility = typeof body.is_visible === 'boolean';
+  const hasReply = body.owner_reply !== undefined;
+
+  if (!isValidUuid(body.id) || (!hasVisibility && !hasReply)) {
     return NextResponse.json(
-      { error: 'Provide a valid note id and boolean is_visible value.' },
+      {
+        error:
+          'Provide a valid note id and either boolean is_visible or owner_reply.',
+      },
       { status: 400, headers: NO_STORE_HEADERS },
     );
+  }
+
+  const updatePatch: Record<string, unknown> = {};
+  if (hasVisibility) {
+    updatePatch.is_visible = body.is_visible;
+  }
+  if (hasReply) {
+    if (body.owner_reply === null) {
+      updatePatch.owner_reply = null;
+      updatePatch.owner_reply_at = null;
+    } else if (typeof body.owner_reply === 'string') {
+      const cleaned = body.owner_reply.replace(/\s+/g, ' ').trim();
+      if (cleaned.length === 0) {
+        updatePatch.owner_reply = null;
+        updatePatch.owner_reply_at = null;
+      } else {
+        updatePatch.owner_reply = cleaned.slice(0, NOTE_OWNER_REPLY_MAX_LEN);
+        updatePatch.owner_reply_at = new Date().toISOString();
+      }
+    } else {
+      return NextResponse.json(
+        { error: 'owner_reply must be a string or null.' },
+        { status: 400, headers: NO_STORE_HEADERS },
+      );
+    }
   }
 
   const supabase = getSupabaseServerClient();
@@ -140,12 +203,34 @@ export async function PATCH(req: NextRequest) {
   }
 
   try {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('visitor_notes')
-      .update({ is_visible: body.is_visible })
+      .update(updatePatch)
       .eq('id', body.id.trim())
-      .select('id, author_name, author_role, message, is_visible, created_at')
+      .select(
+        'id, author_name, author_role, message, is_visible, created_at, stamp_id, paper_stock, owner_reply, owner_reply_at',
+      )
       .maybeSingle();
+
+    if (error && isMissingColumnError(error)) {
+      if (hasReply) {
+        return NextResponse.json(
+          {
+            error:
+              'Owner reply columns are not installed yet. Re-run the latest supabase/schema.sql migration in Supabase SQL Editor.',
+          },
+          { status: 400, headers: NO_STORE_HEADERS },
+        );
+      }
+      const legacy = await supabase
+        .from('visitor_notes')
+        .update({ is_visible: body.is_visible })
+        .eq('id', body.id.trim())
+        .select('id, author_name, author_role, message, is_visible, created_at')
+        .maybeSingle();
+      data = legacy.data as typeof data;
+      error = legacy.error;
+    }
 
     if (error) {
       const code = logSupabaseError(
@@ -157,7 +242,7 @@ export async function PATCH(req: NextRequest) {
         {
           code,
           hint: getSupabaseDiagnosticHint(code),
-          error: 'Could not update note visibility.',
+          error: 'Could not update note.',
         },
         { status: 500, headers: NO_STORE_HEADERS },
       );
@@ -186,7 +271,7 @@ export async function PATCH(req: NextRequest) {
       {
         code,
         hint: getSupabaseDiagnosticHint(code),
-        error: 'Could not update note visibility.',
+        error: 'Could not update note.',
       },
       { status: 500, headers: NO_STORE_HEADERS },
     );

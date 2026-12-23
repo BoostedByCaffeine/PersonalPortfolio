@@ -6,25 +6,32 @@ import {
   useChristmasTheme,
 } from '../lib/seasonal';
 import type { SeasonalWinterOverride } from '../lib/siteControls';
+import type { AmbientPackMode } from '../lib/siteExperience';
 import type { CmsParticleConfig } from '../lib/themeAndParticles';
+import AmbientPackBackdrop from './AmbientPackBackdrop';
 import GeometricParticlesBackdrop from './GeometricParticlesBackdrop';
+import { useSiteExperience } from './SiteExperienceProvider';
 import SnowParticlesBackdrop from './SnowParticlesBackdrop';
 
 interface SiteBackdropProps {
   particleConfig?: CmsParticleConfig;
   winterModeOverride?: SeasonalWinterOverride;
+  ambientPack?: AmbientPackMode;
 }
 
 /**
  * Mutually exclusive site-wide backdrop switcher:
- * Renders `SnowParticlesBackdrop` during active Christmas Mode (respecting owner
- * seasonal override `'auto' | 'force-on' | 'force-off'`) and swaps cleanly back
- * to the 6-preset `GeometricParticlesBackdrop` otherwise—never stacking two 2D canvases.
+ * Ensures strictly at most one 2D canvas runs at a time across Winter Snow,
+ * Geometric Particles, Monsoon Rain, Dust Motes, Blueprint Drift, or Clean.
  */
 export default function SiteBackdrop({
   particleConfig,
   winterModeOverride = 'auto',
+  ambientPack,
 }: SiteBackdropProps) {
+  const { siteControls, effectiveRecruiterClean } = useSiteExperience();
+  const resolvedPack = ambientPack ?? siteControls.atmosphere.ambientPack;
+
   useEffect(() => {
     if (typeof document === 'undefined') return;
     document.documentElement.dataset.winterOverride = winterModeOverride;
@@ -33,8 +40,20 @@ export default function SiteBackdrop({
 
   const { isChristmasEnabled } = useChristmasTheme();
 
-  if (isChristmasEnabled) {
+  if (effectiveRecruiterClean || resolvedPack === 'clean') {
+    return null;
+  }
+
+  if (isChristmasEnabled || resolvedPack === 'winter-snow') {
     return <SnowParticlesBackdrop />;
+  }
+
+  if (
+    resolvedPack === 'monsoon-rain' ||
+    resolvedPack === 'dust-motes' ||
+    resolvedPack === 'blueprint-drift'
+  ) {
+    return <AmbientPackBackdrop kind={resolvedPack} />;
   }
 
   return <GeometricParticlesBackdrop config={particleConfig} />;

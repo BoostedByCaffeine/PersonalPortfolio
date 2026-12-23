@@ -101,7 +101,7 @@ export function PortfolioTelemetryProvider({
     setNotesConfigured(true);
     setNotes((prev) => {
       const deduped = prev.filter((item) => item.id !== note.id);
-      return [note, ...deduped].slice(0, 18);
+      return [note, ...deduped].slice(0, 60);
     });
   }, []);
 

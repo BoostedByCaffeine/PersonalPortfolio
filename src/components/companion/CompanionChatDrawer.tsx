@@ -26,6 +26,7 @@ import { syncProjectDrawerUrl } from '../../lib/drawerNavigation';
 import { requestWorkbenchDiskBoot, type StudioChannelSlug } from '../../lib/studioMonitor';
 import { useSafeReducedMotion } from '../../lib/useSafeReducedMotion';
 import type { DiskId } from '../hero-workbench/data/diskManifest';
+import { useSiteExperience } from '../SiteExperienceProvider';
 import FloatingCompanion3D from './FloatingCompanion3D';
 import type { CompanionMood } from './RobotModelFactory';
 
@@ -50,6 +51,7 @@ export default function CompanionChatDrawer({
   cms,
   config,
 }: CompanionChatDrawerProps) {
+  const { effectiveRecruiterClean } = useSiteExperience();
   const prefersReducedMotion = useSafeReducedMotion();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
@@ -233,7 +235,7 @@ export default function CompanionChatDrawer({
     }
   }, [prefersReducedMotion]);
 
-  if (!config.enabled) {
+  if (!config.enabled || effectiveRecruiterClean) {
     return null;
   }
 

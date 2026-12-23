@@ -27,6 +27,15 @@ import {
   validateUploadFile,
 } from './cmsValidation';
 import { buildStudioMonitorChannels } from './studioMonitor';
+import {
+  DEFAULT_SITE_CONTROLS_CONFIG,
+  mergeSiteControlsConfig,
+} from './siteControls';
+import {
+  BUILT_IN_STUDIO_SNAPSHOTS,
+  DEFAULT_SECTION_ORDER,
+  applyBuiltInSnapshotToExperience,
+} from './siteExperience';
 import { SKILL_QUIPS } from './witty';
 
 test('resolvePortfolioCmsDataFromRows falls back cleanly when all tables are empty', () => {
@@ -660,4 +669,51 @@ test('admin POST/PUT/DELETE routes auto-sync missing defaults and merge built-in
     heroWorkbench.includes('projectsRef.current'),
     'HeroWorkbench must validate wall frames and drawer suspension against live CMS projects',
   );
+});
+
+test('mergeSiteControlsConfig deep-merges partial studio patches, clamps ranges, and syncs section visibility', () => {
+  const customBase = mergeSiteControlsConfig({
+    hero: { activeScene: 'signal-lab', timeOfDay: 'rainy-twilight' },
+    notePrinter: { chassisFinish: 'smoked-acrylic', visibleSlipCap: 12 },
+  });
+  // Partial patch touching only atmosphere must NOT wipe hero or notePrinter
+  const patched = mergeSiteControlsConfig(
+    {
+      atmosphere: { filmGrainOpacity: 99, typographyPair: 'invalid-pair' },
+      motion: { staggerMs: 5, triggerThreshold: 0.9, scrollCameraScrub: 150 },
+      layout: {
+        sectionOrder: ['notes', 'selectedWork', 'notes'],
+        sectionVisibility: { github: 'collapsed', certificates: 'hidden' },
+      },
+    },
+    customBase,
+  );
+
+  assert.equal(patched.hero.activeScene, 'signal-lab');
+  assert.equal(patched.notePrinter.chassisFinish, 'smoked-acrylic');
+  assert.equal(patched.notePrinter.visibleSlipCap, 12);
+  assert.equal(patched.atmosphere.filmGrainOpacity, 12);
+  assert.equal(patched.atmosphere.typographyPair, DEFAULT_SITE_CONTROLS_CONFIG.atmosphere.typographyPair);
+  assert.equal(patched.motion.staggerMs, 20);
+  assert.equal(patched.motion.triggerThreshold, 0.35);
+  assert.equal(patched.motion.scrollCameraScrub, 100);
+  assert.equal(patched.layout.sectionOrder[0], 'notes');
+  assert.equal(patched.layout.sectionOrder[1], 'selectedWork');
+  assert.equal(patched.layout.sectionOrder.length, DEFAULT_SECTION_ORDER.length);
+  assert.equal(patched.layout.sectionVisibility.github, 'collapsed');
+  assert.equal(patched.sections.showGitHubActivity, true);
+  assert.equal(patched.layout.sectionVisibility.certificates, 'hidden');
+  assert.equal(patched.sections.showCertificates, false);
+});
+
+test('BUILT_IN_STUDIO_SNAPSHOTS exposes 5 presets and applies coherently', () => {
+  assert.equal(BUILT_IN_STUDIO_SNAPSHOTS.length, 5);
+  const { experience, themePreset } = applyBuiltInSnapshotToExperience(
+    'recruiter-crisp',
+    DEFAULT_SITE_CONTROLS_CONFIG,
+  );
+  assert.equal(experience.microControls.recruiterCleanMode, true);
+  assert.equal(experience.motion.scrollTopToy, 'progress-ring');
+  assert.equal(experience.layout.archiveDensity, 'swiss-table');
+  assert.equal(themePreset, 'monochrome');
 });

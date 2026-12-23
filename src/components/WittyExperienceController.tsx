@@ -10,6 +10,7 @@ import {
   getAwayTabTitle,
 } from '../lib/witty';
 import { EDITORIAL_EASE } from './EditorialReveal';
+import { useSiteExperience } from './SiteExperienceProvider';
 
 /**
  * Lightweight client controller for two subtle portfolio Easter eggs:
@@ -18,6 +19,7 @@ import { EDITORIAL_EASE } from './EditorialReveal';
  *    hyper-spin burst and a dismissible monochrome studio achievement toast.
  */
 export default function WittyExperienceController() {
+  const { effectiveRecruiterClean } = useSiteExperience();
   const prefersReducedMotion = useSafeReducedMotion();
   const [konamiToastOpen, setKonamiToastOpen] = useState(false);
   const [konamiUnlockCount, setKonamiUnlockCount] = useState(0);
@@ -29,6 +31,7 @@ export default function WittyExperienceController() {
 
   // 1. Witty dynamic tab title when visitor switches away
   useEffect(() => {
+    if (effectiveRecruiterClean) return;
     originalTitleRef.current = document.title;
 
     const handleVisibilityChange = () => {
@@ -50,10 +53,11 @@ export default function WittyExperienceController() {
         document.title = originalTitleRef.current;
       }
     };
-  }, []);
+  }, [effectiveRecruiterClean]);
 
   // 2. Classic Konami sequence listener -> triggers particle burst + monochrome toast
   useEffect(() => {
+    if (effectiveRecruiterClean) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
 
@@ -91,7 +95,9 @@ export default function WittyExperienceController() {
         window.clearTimeout(toastTimerRef.current);
       }
     };
-  }, []);
+  }, [effectiveRecruiterClean]);
+
+  if (effectiveRecruiterClean) return null;
 
   const handleDismiss = () => {
     setKonamiToastOpen(false);

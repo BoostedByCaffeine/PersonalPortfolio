@@ -18,7 +18,7 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-const MAX_PUBLIC_NOTES = 18;
+const MAX_PUBLIC_NOTES = 60;
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, max-age=0',
@@ -31,6 +31,26 @@ function attachPaperStock(note: PublicVisitorNote): PublicVisitorNote {
   };
 }
 
+function isMissingColumnError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const rec = error as { code?: unknown; message?: unknown };
+  const code = typeof rec.code === 'string' ? rec.code : '';
+  const msg = typeof rec.message === 'string' ? rec.message.toLowerCase() : '';
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    msg.includes('column') && msg.includes('does not exist')
+  );
+}
+
+function isRpcSignatureMismatch(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const rec = error as { code?: unknown; message?: unknown };
+  const code = typeof rec.code === 'string' ? rec.code : '';
+  const msg = typeof rec.message === 'string' ? rec.message.toLowerCase() : '';
+  return code === 'PGRST202' || msg.includes('could not find the function');
+}
+
 export async function GET() {
   try {
     const supabase = getSupabaseServerClient();
@@ -41,12 +61,25 @@ export async function GET() {
       );
     }
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('visitor_notes')
-      .select('id, author_name, author_role, message, created_at')
+      .select(
+        'id, author_name, author_role, message, created_at, stamp_id, paper_stock, owner_reply, owner_reply_at',
+      )
       .eq('is_visible', true)
       .order('created_at', { ascending: false })
       .limit(MAX_PUBLIC_NOTES);
+
+    if (error && isMissingColumnError(error)) {
+      const legacy = await supabase
+        .from('visitor_notes')
+        .select('id, author_name, author_role, message, created_at')
+        .eq('is_visible', true)
+        .order('created_at', { ascending: false })
+        .limit(MAX_PUBLIC_NOTES);
+      data = legacy.data as typeof data;
+      error = legacy.error;
+    }
 
     if (error) {
       const code = logSupabaseError(
@@ -111,6 +144,8 @@ export async function POST(req: NextRequest) {
     author_role: body.author_role,
     message: body.message,
     website: body.website,
+    stamp_id: body.stamp_id,
+    paper_stock: body.paper_stock,
   });
 
   // Silent honeypot success: bots receive 200 OK without persisting anything
@@ -135,28 +170,39 @@ export async function POST(req: NextRequest) {
         configured: false,
         saved: false,
         note: null,
-        error:
-          'Workbench dispatch is currently offline · Check back soon.',
+        error: 'Workbench dispatch is currently offline · Check back soon.',
       },
       { status: 200, headers: NO_STORE_HEADERS },
     );
   }
 
   try {
-    // Cold-start-safe 60-minute rate limit keyed by salted SHA-256 requester IP
     const ipHash = hashRequesterIp(req.headers);
 
-    // Primary path: single round-trip SECURITY DEFINER RPC (enforces validation & 2/hr rate limit
-    // inside PostgreSQL and works reliably with both service_role/sb_secret_* and anon/sb_publishable_* keys)
-    const { data: rpcData, error: rpcError } = await supabase.rpc(
+    // Primary path: 6-arg SECURITY DEFINER RPC (with stamp_id & paper_stock)
+    let { data: rpcData, error: rpcError } = await supabase.rpc(
       'create_visitor_note',
       {
         p_author_name: validation.data.author_name,
         p_author_role: validation.data.author_role,
         p_message: validation.data.message,
         p_ip_hash: ipHash,
+        p_stamp_id: validation.data.stamp_id,
+        p_paper_stock: validation.data.paper_stock,
       },
     );
+
+    // Graceful fallback if only legacy 4-arg create_visitor_note() is deployed
+    if (rpcError && isRpcSignatureMismatch(rpcError)) {
+      const legacyRpc = await supabase.rpc('create_visitor_note', {
+        p_author_name: validation.data.author_name,
+        p_author_role: validation.data.author_role,
+        p_message: validation.data.message,
+        p_ip_hash: ipHash,
+      });
+      rpcData = legacyRpc.data;
+      rpcError = legacyRpc.error;
+    }
 
     if (!rpcError) {
       const created = Array.isArray(rpcData)
@@ -168,7 +214,12 @@ export async function POST(req: NextRequest) {
           {
             configured: true,
             saved: true,
-            note: attachPaperStock(created),
+            note: attachPaperStock({
+              ...created,
+              stamp_id: created.stamp_id ?? validation.data.stamp_id,
+              paper_stock:
+                created.paper_stock ?? validation.data.paper_stock ?? undefined,
+            }),
           },
           { status: 201, headers: NO_STORE_HEADERS },
         );
@@ -193,8 +244,6 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      // If create_visitor_note RPC has not yet been applied in Supabase (ERR_SCHEMA / PGRST202),
-      // fall through gracefully to direct table SELECT + INSERT for existing service_role setups.
       if (rpcDiag !== 'ERR_SCHEMA') {
         const code = logSupabaseError(
           'api/notes',
@@ -212,7 +261,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Legacy fallback path (before updated supabase/schema.sql RPC is applied)
+    // Legacy fallback path (direct table insert for service_role setups)
     const windowStartIso = new Date(
       Date.now() - NOTE_RATE_LIMIT_WINDOW_MS,
     ).toISOString();
@@ -249,17 +298,35 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { data, error: insertError } = await supabase
+    let { data, error: insertError } = await supabase
       .from('visitor_notes')
       .insert({
         author_name: validation.data.author_name,
         author_role: validation.data.author_role,
         message: validation.data.message,
         ip_hash: ipHash,
+        stamp_id: validation.data.stamp_id,
+        paper_stock: validation.data.paper_stock,
         is_visible: true,
       })
-      .select('id, author_name, author_role, message, created_at')
+      .select('id, author_name, author_role, message, stamp_id, paper_stock, created_at')
       .single();
+
+    if (insertError && isMissingColumnError(insertError)) {
+      const legacyInsert = await supabase
+        .from('visitor_notes')
+        .insert({
+          author_name: validation.data.author_name,
+          author_role: validation.data.author_role,
+          message: validation.data.message,
+          ip_hash: ipHash,
+          is_visible: true,
+        })
+        .select('id, author_name, author_role, message, created_at')
+        .single();
+      data = legacyInsert.data as typeof data;
+      insertError = legacyInsert.error;
+    }
 
     if (insertError || !data) {
       const code = logSupabaseError(
@@ -267,11 +334,6 @@ export async function POST(req: NextRequest) {
         'POST insert visitor_notes failed',
         insertError ?? new Error('Insert succeeded without returning a row'),
       );
-      if (code === 'ERR_ANON_KEY_RLS') {
-        console.error(
-          '[api/notes] Hint: An anon/publishable Supabase key was detected without create_visitor_note() installed. Set SUPABASE_SERVICE_ROLE_KEY to your sb_secret_*/service_role key in Vercel or run supabase/schema.sql in Supabase SQL Editor.',
-        );
-      }
       return NextResponse.json(
         {
           code,
@@ -286,7 +348,15 @@ export async function POST(req: NextRequest) {
       {
         configured: true,
         saved: true,
-        note: attachPaperStock(data as PublicVisitorNote),
+        note: attachPaperStock({
+          ...(data as PublicVisitorNote),
+          stamp_id:
+            (data as PublicVisitorNote).stamp_id ?? validation.data.stamp_id,
+          paper_stock:
+            (data as PublicVisitorNote).paper_stock ??
+            validation.data.paper_stock ??
+            undefined,
+        }),
       },
       { status: 201, headers: NO_STORE_HEADERS },
     );

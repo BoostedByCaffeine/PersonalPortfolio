@@ -10,6 +10,7 @@ import {
   useTransform,
 } from 'motion/react';
 import { useSafeReducedMotion } from '../lib/useSafeReducedMotion';
+import { useSiteExperience } from './SiteExperienceProvider';
 
 export type EditorialRevealVariant = 'fade-up' | 'curtain' | 'line' | 'hairline';
 
@@ -38,10 +39,23 @@ export default function EditorialReveal({
   yOffset = 20,
   variant = 'fade-up',
 }: EditorialRevealProps) {
+  const { siteControls, mobileLite, effectiveRecruiterClean } =
+    useSiteExperience();
   const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const isInView = useInView(sentinelRef, { once: true, amount: 'some' });
+  const triggerThreshold = siteControls.motion.triggerThreshold;
+  const isInView = useInView(sentinelRef, {
+    once: true,
+    amount: triggerThreshold >= 0.25 ? 'some' : 'some',
+  });
   const prefersReducedMotion = useSafeReducedMotion();
-  const revealed = prefersReducedMotion || isInView;
+  const preset = effectiveRecruiterClean
+    ? 'instant'
+    : siteControls.motion.revealPreset;
+  const instant = prefersReducedMotion || preset === 'instant';
+  const scaledDelay = instant
+    ? 0
+    : delay * (siteControls.motion.staggerMs / 60);
+  const revealed = instant || isInView;
 
   if (variant === 'hairline') {
     return (
@@ -51,8 +65,8 @@ export default function EditorialReveal({
           initial={false}
           animate={{ scaleX: revealed ? 1 : 0 }}
           transition={{
-            duration: prefersReducedMotion ? 0 : 0.65,
-            delay: prefersReducedMotion ? 0 : delay,
+            duration: instant ? 0 : 0.65,
+            delay: scaledDelay,
             ease: EDITORIAL_EASE,
           }}
           className={`origin-left ${
@@ -67,6 +81,10 @@ export default function EditorialReveal({
     );
   }
 
+  if (instant) {
+    return <div className={className}>{children}</div>;
+  }
+
   if (variant === 'line') {
     return (
       <div ref={sentinelRef} className={`overflow-hidden ${className ?? ''}`}>
@@ -74,8 +92,8 @@ export default function EditorialReveal({
           initial={{ y: '105%' }}
           animate={{ y: revealed ? '0%' : '105%' }}
           transition={{
-            duration: prefersReducedMotion ? 0 : 0.62,
-            delay: prefersReducedMotion ? 0 : delay,
+            duration: 0.62,
+            delay: scaledDelay,
             ease: EDITORIAL_EASE,
           }}
         >
@@ -85,35 +103,118 @@ export default function EditorialReveal({
     );
   }
 
-  if (variant === 'curtain') {
+  if (variant === 'curtain' || (preset === 'clip-mask' && variant === 'fade-up' && !mobileLite)) {
     return (
       <div ref={sentinelRef} className={`overflow-hidden ${className ?? ''}`}>
         <motion.div
-          initial={{ clipPath: 'inset(0% 0% 100% 0%)' }}
-          animate={{
-            clipPath: revealed
-              ? 'inset(0% 0% 0% 0%)'
-              : 'inset(0% 0% 100% 0%)',
-          }}
+          initial={
+            variant === 'curtain'
+              ? { clipPath: 'inset(0% 0% 100% 0%)' }
+              : { opacity: 0, y: yOffset }
+          }
+          animate={
+            variant === 'curtain'
+              ? {
+                  clipPath: revealed
+                    ? 'inset(0% 0% 0% 0%)'
+                    : 'inset(0% 0% 100% 0%)',
+                }
+              : { opacity: revealed ? 1 : 0, y: revealed ? 0 : yOffset }
+          }
           transition={{
-            duration: prefersReducedMotion ? 0 : 0.72,
-            delay: prefersReducedMotion ? 0 : delay,
+            duration: variant === 'curtain' ? 0.72 : 0.56,
+            delay: scaledDelay,
             ease: EDITORIAL_EASE,
           }}
           className="h-full w-full"
         >
-          <motion.div
-            initial={{ scale: 1.05 }}
-            animate={{ scale: revealed ? 1 : 1.05 }}
-            transition={{
-              duration: prefersReducedMotion ? 0 : 0.78,
-              delay: prefersReducedMotion ? 0 : delay,
-              ease: EDITORIAL_EASE,
-            }}
-            className="h-full w-full"
-          >
-            {children}
-          </motion.div>
+          {variant === 'curtain' ? (
+            <motion.div
+              initial={{ scale: 1.05 }}
+              animate={{ scale: revealed ? 1 : 1.05 }}
+              transition={{
+                duration: 0.78,
+                delay: scaledDelay,
+                ease: EDITORIAL_EASE,
+              }}
+              className="h-full w-full"
+            >
+              {children}
+            </motion.div>
+          ) : (
+            children
+          )}
+        </motion.div>
+      </div>
+    );
+  }
+
+  if (preset === 'spring-lift') {
+    return (
+      <div ref={sentinelRef} className={className}>
+        <motion.div
+          initial={{ opacity: 0, y: yOffset + 6, scale: 0.985 }}
+          animate={
+            revealed
+              ? { opacity: 1, y: 0, scale: 1 }
+              : { opacity: 0, y: yOffset + 6, scale: 0.985 }
+          }
+          transition={{
+            type: 'spring',
+            stiffness: 240,
+            damping: 24,
+            mass: 0.75,
+            delay: scaledDelay,
+          }}
+          className="h-full w-full"
+        >
+          {children}
+        </motion.div>
+      </div>
+    );
+  }
+
+  if (preset === 'rack-focus' && !mobileLite) {
+    return (
+      <div ref={sentinelRef} className={className}>
+        <motion.div
+          initial={{ opacity: 0, filter: 'blur(6px)', scale: 1.015 }}
+          animate={
+            revealed
+              ? { opacity: 1, filter: 'blur(0px)', scale: 1 }
+              : { opacity: 0, filter: 'blur(6px)', scale: 1.015 }
+          }
+          transition={{
+            duration: 0.65,
+            delay: scaledDelay,
+            ease: EDITORIAL_EASE,
+          }}
+          className="h-full w-full"
+        >
+          {children}
+        </motion.div>
+      </div>
+    );
+  }
+
+  if (preset === 'terminal-decode') {
+    return (
+      <div ref={sentinelRef} className={className}>
+        <motion.div
+          initial={{ opacity: 0, clipPath: 'inset(0% 100% 0% 0%)' }}
+          animate={
+            revealed
+              ? { opacity: 1, clipPath: 'inset(0% 0% 0% 0%)' }
+              : { opacity: 0, clipPath: 'inset(0% 100% 0% 0%)' }
+          }
+          transition={{
+            duration: 0.42,
+            delay: scaledDelay,
+            ease: 'linear',
+          }}
+          className="h-full w-full"
+        >
+          {children}
         </motion.div>
       </div>
     );
@@ -122,11 +223,11 @@ export default function EditorialReveal({
   return (
     <div ref={sentinelRef} className={className}>
       <motion.div
-        initial={{ opacity: 0, y: yOffset }}
-        animate={{ opacity: revealed ? 1 : 0, y: revealed ? 0 : yOffset }}
+        initial={{ opacity: 0, y: mobileLite ? 8 : yOffset }}
+        animate={{ opacity: revealed ? 1 : 0, y: revealed ? 0 : mobileLite ? 8 : yOffset }}
         transition={{
-          duration: prefersReducedMotion ? 0 : 0.6,
-          delay: prefersReducedMotion ? 0 : delay,
+          duration: mobileLite ? 0.35 : 0.6,
+          delay: scaledDelay,
           ease: EDITORIAL_EASE,
         }}
         className="h-full w-full"
@@ -328,7 +429,14 @@ export function MagneticHover({
   className?: string;
   strength?: number;
 }) {
+  const { siteControls, effectiveRecruiterClean, mobileLite } =
+    useSiteExperience();
   const prefersReducedMotion = useSafeReducedMotion();
+  const disabled =
+    prefersReducedMotion ||
+    mobileLite ||
+    effectiveRecruiterClean ||
+    siteControls.microControls.pointerPhysics !== 'magnetic-cta';
   const containerRef = useRef<HTMLDivElement | null>(null);
   const x = useMotionValue(0);
   const y = useMotionValue(0);
@@ -336,7 +444,7 @@ export function MagneticHover({
   const springY = useSpring(y, { stiffness: 320, damping: 24, mass: 0.22 });
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (prefersReducedMotion || event.pointerType !== 'mouse') return;
+    if (disabled || event.pointerType !== 'mouse') return;
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect) return;
     const dx = event.clientX - (rect.left + rect.width / 2);
@@ -350,7 +458,7 @@ export function MagneticHover({
     y.set(0);
   };
 
-  if (prefersReducedMotion) {
+  if (disabled) {
     return <div className={className}>{children}</div>;
   }
 

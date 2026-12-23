@@ -1,5 +1,11 @@
+import type {
+  AmbientAudioBed,
+  PrinterFoleyProfile,
+  UiSoundscapeMode,
+} from '../../../lib/siteExperience';
+
 /**
- * Procedural Web Audio API synthesizer for AV-WORKBENCH.
+ * Procedural Web Audio API synthesizer for AV-WORKBENCH & modular hero studio.
  * Muted by default; only creates/resumes AudioContext upon explicit user unmute.
  * Zero external audio assets.
  */
@@ -7,6 +13,11 @@ export class AudioSynth {
   private ctx: AudioContext | null = null;
   private muted = true;
   private noiseBuffer: AudioBuffer | null = null;
+  private ambientBed: AmbientAudioBed = 'none';
+  private ambientSource: AudioBufferSourceNode | null = null;
+  private ambientFilter: BiquadFilterNode | null = null;
+  private ambientGain: GainNode | null = null;
+  private vinylPopTimer: number | null = null;
 
   public isMuted(): boolean {
     return this.muted;
@@ -16,6 +27,120 @@ export class AudioSynth {
     this.muted = nextMuted;
     if (!nextMuted) {
       this.ensureContext();
+      this.syncAmbientBed();
+    } else {
+      this.stopAmbientNodes();
+    }
+  }
+
+  public setAmbientBed(bed: AmbientAudioBed): void {
+    this.ambientBed = bed;
+    if (!this.muted) {
+      this.syncAmbientBed();
+    } else {
+      this.stopAmbientNodes();
+    }
+  }
+
+  public getAmbientBed(): AmbientAudioBed {
+    return this.ambientBed;
+  }
+
+  private stopAmbientNodes(): void {
+    if (this.vinylPopTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.vinylPopTimer);
+      this.vinylPopTimer = null;
+    }
+    try {
+      this.ambientSource?.stop();
+    } catch {
+      // Ignore already stopped
+    }
+    try {
+      this.ambientSource?.disconnect();
+      this.ambientFilter?.disconnect();
+      this.ambientGain?.disconnect();
+    } catch {
+      // Ignore disconnect errors
+    }
+    this.ambientSource = null;
+    this.ambientFilter = null;
+    this.ambientGain = null;
+  }
+
+  private syncAmbientBed(): void {
+    this.stopAmbientNodes();
+    if (this.muted || this.ambientBed === 'none') return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const durationSec = 2.0;
+    const buffer = ctx.createBuffer(
+      1,
+      Math.floor(ctx.sampleRate * durationSec),
+      ctx.sampleRate,
+    );
+    const data = buffer.getChannelData(0);
+    let last = 0;
+    let seed = 44719;
+    for (let i = 0; i < data.length; i++) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const white = ((seed >>> 16) / 32768) - 1;
+      if (this.ambientBed === 'rain') {
+        last = (last + 0.08 * white) / 1.08;
+        data[i] = last * 2.2 + white * 0.14;
+      } else if (this.ambientBed === 'vinyl') {
+        last = (last + 0.03 * white) / 1.03;
+        data[i] = last * 0.6;
+      } else {
+        // cafe warm murmur floor
+        last = (last + 0.04 * white) / 1.04;
+        data[i] = last * 1.4;
+      }
+    }
+
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    if (this.ambientBed === 'rain') {
+      filter.type = 'bandpass';
+      filter.frequency.value = 1250;
+      filter.Q.value = 0.65;
+    } else if (this.ambientBed === 'vinyl') {
+      filter.type = 'lowpass';
+      filter.frequency.value = 900;
+    } else {
+      filter.type = 'bandpass';
+      filter.frequency.value = 480;
+      filter.Q.value = 0.9;
+    }
+
+    const gain = ctx.createGain();
+    gain.gain.value =
+      this.ambientBed === 'rain'
+        ? 0.035
+        : this.ambientBed === 'vinyl'
+          ? 0.018
+          : 0.024;
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    source.start();
+
+    this.ambientSource = source;
+    this.ambientFilter = filter;
+    this.ambientGain = gain;
+
+    if (this.ambientBed === 'vinyl' && typeof window !== 'undefined') {
+      this.vinylPopTimer = window.setInterval(() => {
+        if (this.muted || this.ambientBed !== 'vinyl') return;
+        if (Math.random() < 0.35) {
+          this.playFilteredNoise(0.008, 3200 + Math.random() * 1800, 3.0, 0.016, 0);
+        }
+      }, 280);
     }
   }
 
@@ -243,7 +368,88 @@ export class AudioSynth {
     this.playFilteredNoise(0.28, 420, 1.1, 0.09, 0.04);
   }
 
+  public playUiSound(
+    mode: UiSoundscapeMode,
+    kind: 'click' | 'hover' | 'toggle' = 'click',
+  ): void {
+    if (mode === 'silent' || this.muted) return;
+    if (mode === 'mechanical') {
+      if (kind === 'hover') {
+        this.playFilteredNoise(0.01, 3100, 3.2, 0.012, 0);
+      } else {
+        this.playFilteredNoise(0.018, 2200, 2.2, 0.04, 0);
+        this.playTone(kind === 'toggle' ? 760 : 920, 420, 0.024, 'triangle', 0.028, 0.002);
+      }
+    } else if (mode === 'analog-clicks') {
+      if (kind === 'hover') {
+        this.playTone(340, 260, 0.014, 'sine', 0.012, 0);
+      } else {
+        this.playTone(kind === 'toggle' ? 480 : 380, 180, 0.028, 'sine', 0.036, 0);
+      }
+    } else if (mode === 'crt-chirps') {
+      if (kind === 'hover') {
+        this.playTone(880, 1020, 0.018, 'square', 0.01, 0);
+      } else {
+        this.playTone(kind === 'toggle' ? 660 : 580, 940, 0.032, 'square', 0.022, 0);
+      }
+    }
+  }
+
+  public playRelayClick(): void {
+    this.playFilteredNoise(0.022, 1800, 2.6, 0.055, 0);
+    this.playTone(320, 140, 0.028, 'triangle', 0.04, 0.004);
+  }
+
+  public playCoinClink(): void {
+    this.playTone(1760, 2093, 0.08, 'sine', 0.045, 0);
+    this.playTone(2637, 2637, 0.16, 'triangle', 0.032, 0.045);
+  }
+
+  public playWaterPour(): void {
+    for (let i = 0; i < 6; i++) {
+      this.playFilteredNoise(0.09, 1100 + i * 220, 2.0, 0.026, i * 0.08);
+      this.playTone(360 + i * 90, 520 + i * 80, 0.045, 'sine', 0.015, i * 0.085);
+    }
+  }
+
+  public playBrassChime(): void {
+    this.playTone(659.25, 659.25, 0.22, 'sine', 0.04, 0);
+    this.playTone(987.77, 987.77, 0.34, 'triangle', 0.032, 0.06);
+  }
+
+  public playPrinterFoley(
+    profile: PrinterFoleyProfile,
+    phase: 'feed' | 'tear' | 'reload',
+  ): void {
+    if (profile === 'silent' || this.muted) return;
+    if (phase === 'tear') {
+      if (profile === 'mechanical-clicks') {
+        this.playRelayClick();
+      }
+      this.playPaperTear();
+      return;
+    }
+    if (phase === 'reload') {
+      this.playFilteredNoise(0.14, 720, 1.5, 0.04, 0);
+      this.playTone(240, 420, 0.12, 'triangle', 0.028, 0.12);
+      return;
+    }
+    if (profile === 'thermal-whir') {
+      this.playPrinterFeed();
+    } else if (profile === 'mechanical-clicks') {
+      const steps = [0, 0.085, 0.17, 0.255, 0.34, 0.425, 0.51];
+      steps.forEach((d, idx) => {
+        this.playFilteredNoise(0.016, 2100 + (idx % 2) * 200, 2.8, 0.034, d);
+      });
+    } else if (profile === 'dot-matrix-buzz') {
+      for (let i = 0; i < 8; i++) {
+        this.playTone(540 + (i % 3) * 140, 460, 0.042, 'sawtooth', 0.016, i * 0.08);
+      }
+    }
+  }
+
   public dispose(): void {
+    this.stopAmbientNodes();
     if (this.ctx) {
       void this.ctx.close().catch(() => {});
       this.ctx = null;
